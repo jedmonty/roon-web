@@ -1,0 +1,16 @@
+node_modules/
+config.json
+history.json
+auth.json
+genre-images.json
+zone-devices.json
+artist-images.json
+album-cache.json
+thumbs/
+*.log
+*.pem
+roon-web-deploy.tar.gz
+history.json.tmp
+*.tmp
+desktop.ini
+Screenshots 1/

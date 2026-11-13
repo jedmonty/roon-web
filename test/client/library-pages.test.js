@@ -1,0 +1,247 @@
+"use strict";
+// My Albums, My Artists and My Tracks: Deep Roon lists that can be sorted by
+// their columns, filtered to favourites (albums, tracks), and played from.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { bootClient, makeZone, tick } = require("../helpers/client");
+const { startServer, stopServer } = require("../helpers/server");
+const { libraryTools } = require("../helpers/library");
+
+let env;
+test.before(async () => { env = await startServer({ zones: [makeZone()], deep: libraryTools() }); });
+test.after(stopServer);
+
+// 250 tracks instead of the small library (to test paging), and back again
+const { stubDeep } = require("../helpers/server");
+function stubDeepBig(on = true) { stubDeep(env.deep, libraryTools(on ? { big: 250 } : {})); }
+
+const open = async (c, id) => { c.click(`[data-action="nav"][data-id="${id}"]`); await c.until(() => c.run("cur().kind") === "favs" && c.run("cur().items")); };
+const titles = (c, sel) => c.$$(sel).map((e) => e.textContent.trim());
+const lastDeep = (tool) => env.deep.calls.filter((x) => x.tool === tool).at(-1).args;
+
+/* ---------- My Albums ---------- */
+
+test("My Albums is a grid sorted by album title, A to Z, by default", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "albums");
+  assert.equal(c.text(".page-title"), "Albums");
+  assert.equal(c.text(".page-sub"), "3 albums");
+  assert.deepEqual(titles(c, ".grid .card-title"), ["Abbey Road", "Hounds of Love", "Rumours"]);
+  assert.deepEqual(titles(c, ".fsortbar .fsort"), ["Album▲", "Artist", "Year"]);
+  assert.deepEqual(lastDeep("roon_library"), { sort: "title", ascending: true, limit: 100, offset: 0 });
+});
+
+test("My Albums sorts by Year; a second click reverses; the order is remembered", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "albums");
+  c.click('[data-fav-sort="released"]');
+  await c.until(() => c.text(".grid .card-title") === "Abbey Road" && c.text(".fsort.on") === "Year▲");
+  assert.deepEqual(titles(c, ".grid .card-title"), ["Abbey Road", "Rumours", "Hounds of Love"]);
+  c.click('[data-fav-sort="released"]');
+  await c.until(() => c.text(".fsort.on") === "Year▼" && c.text(".grid .card-title") === "Hounds of Love");
+  assert.deepEqual(JSON.parse(c.window.localStorage.getItem("roonweb.sort.albums")), { by: "released", asc: false });
+  assert.equal(c.$(".fsort.on").getAttribute("aria-sort"), "descending");
+});
+
+test("the heart shows only favourite albums, and only on My Albums", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()], storage: { "roonweb.sort.albums": JSON.stringify({ by: "title", asc: true }) } });
+  t.after(c.close);
+  await open(c, "albums");
+  assert.equal(c.$(".fav-toggle").getAttribute("aria-pressed"), "false");
+  c.click(".fav-toggle");
+  await c.until(() => c.text(".page-sub") === "2 favourite albums");
+  assert.deepEqual(titles(c, ".grid .card-title"), ["Hounds of Love", "Rumours"]);
+  assert.equal(c.$(".fav-toggle").getAttribute("aria-pressed"), "true");
+  assert.equal(lastDeep("roon_library").favorites, true);
+  assert.equal(c.window.localStorage.getItem("roonweb.fav.albums"), "on");
+  // Tracks remembers its own choice: still showing everything
+  await open(c, "tracks");
+  assert.equal(c.$(".fav-toggle").getAttribute("aria-pressed"), "false");
+  assert.equal(c.window.localStorage.getItem("roonweb.fav.tracks"), null);
+});
+
+test("an album card opens the album page; its play button plays it on the zone", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "albums");
+  c.click(c.$$(".grid [data-fav-play]")[2]); // Rumours
+  await c.until(() => env.deep.calls.some((x) => x.tool === "roon_play"));
+  assert.deepEqual(lastDeep("roon_play"), { key: "101", zone: "Office", mode: "now" });
+  await c.until(() => /Playing Rumours/.test(c.text("#toast")));
+  c.click(c.$$(".grid [data-fav-open]")[0]);
+  await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Abbey Road"));
+});
+
+/* ---------- My Artists ---------- */
+
+test("My Artists sorts by Name or Albums, has round photos and no heart", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "artists");
+  assert.equal(c.text(".page-sub"), "3 artists");
+  assert.equal(c.$(".fav-toggle"), null);
+  assert.ok(c.$(".grid .card.round"));
+  assert.deepEqual(titles(c, ".fsortbar .fsort"), ["Name▲", "Albums"]);
+  assert.deepEqual(titles(c, ".grid .card-title"), ["Fleetwood Mac", "Kate Bush", "The Beatles"]);
+  assert.deepEqual(titles(c, ".grid .card-sub"), ["7 albums", "3 albums", "12 albums"]);
+  c.click('[data-fav-sort="albums"]'); c.click('[data-fav-sort="albums"]');
+  await c.until(() => c.text(".fsort.on") === "Albums▼" && c.text(".grid .card-title") === "The Beatles");
+  assert.deepEqual(titles(c, ".grid .card-title"), ["The Beatles", "Fleetwood Mac", "Kate Bush"]);
+});
+
+test("clicking an artist opens their page by name", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "artists");
+  c.click(c.$$(".art[data-lib-artist]")[1]);
+  await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Kate Bush"));
+});
+
+test("an artist Roon can't find by name falls back to search results, with a note", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "artists");
+  c.click(c.$$(".art[data-lib-artist]")[0]); // the fake Core's search finds no artists
+  await c.until(() => /Couldn’t open “Fleetwood Mac” directly; showing search results/.test(c.text("#toast")));
+  await c.until(() => c.callsTo("/api/search-overview").some((x) => x.body.query === "Fleetwood Mac"));
+});
+
+/* ---------- My Tracks ---------- */
+
+test("My Tracks is a table: Track name, Artist, Album sort; Length doesn't", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "tracks");
+  assert.equal(c.text(".page-sub"), "4 tracks");
+  const head = c.$(".ftable .fhead");
+  assert.deepEqual([...head.querySelectorAll("[data-fav-sort]")].map((b) => b.dataset.favSort),
+    ["title", "artist", "album", "released", "most_played", "last_played"]);
+  assert.equal(head.querySelector(".f-len-head").textContent, "Length");
+  assert.equal(head.querySelector(".f-len-head [data-fav-sort]"), null);
+  assert.equal(head.querySelector(".f-format [data-fav-sort]"), null, "Format isn't sortable");
+  assert.deepEqual(titles(c, ".frow .f-name"), ["Come Together", "Dreams", "Hey Jude", "Running Up That Hill"]);
+  // the track's own artist, not the compilation's "Various Artists"
+  assert.equal(c.$$(".frow")[2].querySelector(".f-artist").textContent, "The Beatles");
+});
+
+test("a track's artist and album open their own pages (not the track's menu)", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "tracks");
+  const heyJude = c.$$(".frow")[2];
+  const artist = heyJude.querySelector('.f-artist [data-action="open-artist"]');
+  assert.equal(artist.dataset.name, "The Beatles");
+  const album = heyJude.querySelector('.f-album [data-action="open-album"]');
+  // A compilation: looked up as Various Artists' album "1", not The Beatles'
+  assert.deepEqual([album.dataset.title, album.dataset.artist], ["1", "Various Artists"]);
+  c.click(artist);
+  await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "The Beatles"));
+  assert.equal(c.$("#popover").hidden, true, "the row's menu didn't open");
+  // An album by one artist is looked up with that artist
+  await open(c, "tracks");
+  const dreams = c.$$(".frow")[1].querySelector('.f-album [data-action="open-album"]');
+  assert.deepEqual([dreams.dataset.title, dreams.dataset.artist], ["Rumours", "Fleetwood Mac"]);
+});
+
+test("My Tracks columns come in the order Year, Plays, Last played, Format (before Length)", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "tracks");
+  const cls = [...c.$(".frow").children].map((e) => e.className.split(" ").pop());
+  assert.deepEqual(cls, ["f-art", "f-title", "f-artist", "f-album", "f-year", "f-plays", "f-last", "f-format", "f-len", "h-more"]);
+  const headCls = [...c.$(".fhead").children].map((e) => (e.className.split(" ").pop() || e.tagName));
+  assert.deepEqual(headCls.slice(4, 9), ["f-year", "f-plays", "f-last", "f-format", "f-len-head"]);
+});
+
+test("sorting My Tracks by Artist asks Roon for that order and remembers it", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "tracks");
+  c.click('[data-fav-sort="artist"]');
+  await c.until(() => c.text(".fsort.on") === "Artist▲" && c.text(".frow .f-name") === "Dreams");
+  assert.deepEqual(lastDeep("roon_tracks"), { sort: "artist", ascending: true, limit: 100, offset: 0 });
+  assert.deepEqual(JSON.parse(c.window.localStorage.getItem("roonweb.sort.tracks")), { by: "artist", asc: true });
+  c.click('[data-fav-sort="artist"]');
+  await c.until(() => c.text(".fsort.on") === "Artist▼" && lastDeep("roon_tracks").ascending === false);
+  // Z to A: The Beatles (×2), Kate Bush, Fleetwood Mac
+  await c.until(() => c.$$(".frow .f-artist").map((e) => e.textContent).join() === "The Beatles,The Beatles,Kate Bush,Fleetwood Mac");
+});
+
+test("the heart on My Tracks shows only favourite tracks", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "tracks");
+  c.click(".fav-toggle");
+  await c.until(() => c.text(".page-sub") === "2 favourite tracks");
+  assert.deepEqual(titles(c, ".frow .f-name"), ["Dreams", "Running Up That Hill"]);
+  assert.equal(c.window.localStorage.getItem("roonweb.fav.tracks"), "on");
+});
+
+test("a track's menu plays it, plays from it (the next 60), or queues it", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "tracks");
+  c.click(c.$$(".frow")[1]); // Dreams
+  await c.until(() => !c.$("#popover").hidden);
+  assert.deepEqual(titles(c, "#popover .menu-item span"), ["Play Now", "Play From Here", "Add Next", "Queue"]);
+  c.click(c.$$("#popover .menu-item")[1]);
+  await c.until(() => env.deep.calls.some((x) => x.tool === "roon_play_tracks"));
+  assert.deepEqual(lastDeep("roon_play_tracks"), { keys: ["301", "304", "303"], zone: "Office", mode: "now" });
+  c.click(c.$$(".frow")[3].querySelector("[data-fav-more]")); // last row
+  await c.until(() => !c.$("#popover").hidden);
+  assert.deepEqual(titles(c, "#popover .menu-item span"), ["Play Now", "Add Next", "Queue"]);
+  c.click(c.$$("#popover .menu-item")[2]);
+  await c.until(() => lastDeep("roon_play_tracks").mode === "queue");
+  assert.deepEqual(lastDeep("roon_play_tracks").keys, ["303"]);
+});
+
+test("scrolling to the end adds the next page to the table without redrawing it", async (t) => {
+  stubDeepBig();
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(async () => { await c.close(); stubDeepBig(false); });
+  await open(c, "tracks");
+  assert.equal(c.$$(".frow").length, 100);
+  const first = c.$(".frow");
+  await c.run("loadFavourites(cur(), false)");
+  assert.equal(c.$$(".frow").length, 200);
+  assert.equal(c.$(".frow"), first, "the rows already shown stay as they are");
+  assert.equal(c.$$(".frow")[150].dataset.favTrack, "150");
+  assert.ok(c.$("#fSentinel"), "more to come");
+  await c.run("loadFavourites(cur(), false)");
+  assert.equal(c.$$(".frow").length, 250);
+  assert.equal(c.$("#fSentinel"), null, "the end: no more loading");
+  assert.equal(c.$("#view .spinner"), null);
+});
+
+test("list covers ask the connector for a small version", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "tracks");
+  assert.equal(c.$(".frow img").getAttribute("src"), "/api/dimage/imga?w=128");
+  await open(c, "albums");
+  assert.match(c.$(".grid img").getAttribute("src"), /^\/api\/dimage\/\w+\?w=400$/);
+  // Roon's own (official API) images are already sized: left alone
+  assert.equal(c.run(`thumb("https://x.example/a.jpg", 128)`), "https://x.example/a.jpg");
+});
+
+test("long lists let the browser skip off-screen rows (CSS)", () => {
+  const css = require("fs").readFileSync(require("path").join(__dirname, "..", "..", "public", "app.css"), "utf8");
+  assert.match(css, /\.frow, \.hrow \{ content-visibility: auto; contain-intrinsic-size: auto 66px; \}/);
+});
+
+test("the table header is pinned while scrolling (sticky)", () => {
+  const css = require("fs").readFileSync(require("path").join(__dirname, "..", "..", "public", "app.css"), "utf8");
+  assert.match(css, /\.ftable \.fhead \{[^}]*position: sticky;[^}]*top: 0/);
+  assert.match(css, /\.fsortbar \{[^}]*position: sticky;[^}]*top: 0/);
+});
+
+test("without Deep Roon, My Tracks falls back to Roon's own list", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()], routes: { "GET /api/favourites": () => ({ __status: 503, body: { error: "Deep Roon isn’t running" } }) } });
+  t.after(c.close);
+  c.click('[data-action="nav"][data-id="tracks"]');
+  await c.until(() => c.run("cur().kind") === "list");
+  assert.equal(c.text(".page-title"), "Tracks");
+  assert.equal(c.$(".ftable"), null);
+});

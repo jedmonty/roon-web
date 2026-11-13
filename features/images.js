@@ -1,0 +1,109 @@
+"use strict";
+// Cover and artist images: Roon's own image service (/api/image) and the
+// Core's web server, which serves the internal protocol's images (/api/dimage).
+
+const fs = require("fs");
+const path = require("path");
+const express = require("express");
+const deep = require("../deeproon");
+const { state, DATA_DIR } = require("../lib/context");
+const { requireCore } = require("../lib/http");
+const { Memo } = require("../lib/memo");
+
+const router = express.Router();
+
+// Images that come from the internal protocol live on the Core's own web server,
+// always at full size (often 1000+ px and 0.3–0.7 MB). Lists show them small,
+// so ?w=N returns a JPEG shrunk to fit N×N (rounded up to one of THUMB_SIZES),
+// made once and kept in DATA_DIR/thumbs. Without sharp, the original is sent.
+let sharp = null;
+try { sharp = require("sharp"); sharp.cache(false); } catch (e) { console.warn(`[images] sharp unavailable, covers stay full size: ${e.message}`); }
+const THUMB_SIZES = [64, 128, 256, 400, 640, 1280]; // 1280: genre page banners
+const THUMB_DIR = path.join(DATA_DIR, "thumbs");
+const thumbPending = new Map(); // "key_w" -> Promise<Buffer>
+const coreImageUrl = (key) => `http://${deep.coreAddress}:9330/image/${key}.jpg`;
+
+async function coreImage(key) {
+  const r = await fetch(coreImageUrl(key), { signal: AbortSignal.timeout(20000) });
+  if (!r.ok) { const e = new Error("not found"); e.status = 404; throw e; }
+  return { type: r.headers.get("content-type") || "image/jpeg", body: Buffer.from(await r.arrayBuffer()) };
+}
+async function thumbnail(key, w) {
+  const file = path.join(THUMB_DIR, `${key}_${w}.jpg`);
+  try { return await fs.promises.readFile(file); } catch { /* not made yet */ }
+  const id = `${key}_${w}`;
+  if (!thumbPending.has(id)) {
+    thumbPending.set(id, (async () => {
+      const { body } = await coreImage(key);
+      const out = await sharp(body).resize(w, w, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+      await fs.promises.mkdir(THUMB_DIR, { recursive: true });
+      await fs.promises.writeFile(file, out).catch(() => {});
+      return out;
+    })().finally(() => thumbPending.delete(id)));
+  }
+  return thumbPending.get(id);
+}
+
+// Does the Core really serve this image? (Roon sometimes lists keys it can't.)
+// Answers are remembered for a day; each check gives up after 5 s, and one
+// that timed out or couldn't reach the Core isn't remembered.
+const imageOk = new Memo({ max: 5000 });
+function coreImageExists(key) {
+  if (!key || !deep.coreAddress) return Promise.resolve(false);
+  return imageOk.get(key, 86400000, async () => {
+    const ac = new AbortController();
+    const r = await fetch(coreImageUrl(key), { signal: AbortSignal.any([ac.signal, AbortSignal.timeout(5000)]) });
+    ac.abort(); // only the status matters
+    return r.ok;
+  }).catch(() => false);
+}
+
+// The thumbnails folder would only ever grow (every cover ever shown, in each
+// size asked for). At start-up, thumbnails not made or used for 90 days go;
+// any still needed are simply made again.
+async function pruneThumbs(maxAgeDays = 90) {
+  let names;
+  try { names = await fs.promises.readdir(THUMB_DIR); } catch { return 0; } // none yet
+  const cutoff = Date.now() - maxAgeDays * 86400000;
+  let removed = 0;
+  for (const n of names) {
+    if (!/^[a-z0-9]+_\d+\.jpg$/i.test(n)) continue;
+    const file = path.join(THUMB_DIR, n);
+    try {
+      const st = await fs.promises.stat(file);
+      if (Math.max(st.mtimeMs, st.atimeMs) < cutoff) { await fs.promises.unlink(file); removed++; }
+    } catch { /* gone already */ }
+  }
+  if (removed) console.log(`[images] removed ${removed} thumbnails unused for ${maxAgeDays} days`);
+  return removed;
+}
+
+router.get("/api/dimage/:key", async (req, res) => {
+  const key = req.params.key;
+  if (!/^[a-z0-9]+$/i.test(key) || !deep.coreAddress) return res.status(404).end();
+  const want = Number(req.query.w) || 0;
+  const w = want > 0 ? THUMB_SIZES.find((s) => s >= want) || THUMB_SIZES[THUMB_SIZES.length - 1] : 0;
+  res.set("Cache-Control", "public, max-age=2592000, immutable");
+  try {
+    if (w && sharp) {
+      try { res.set("Content-Type", "image/jpeg"); return res.end(await thumbnail(key, w)); }
+      catch (e) { if (e.status === 404) throw e; /* a file sharp can't read: send it as it is */ }
+    }
+    const img = await coreImage(key);
+    res.set("Content-Type", img.type);
+    res.end(img.body);
+  } catch (e) { res.status(e.status || 502).end(); }
+});
+
+router.get("/api/image/:key", requireCore, (req, res) => {
+  const w = Math.min(Number(req.query.w) || 300, 2000);
+  const h = Math.min(Number(req.query.h) || w, 2000);
+  state.image.get_image(req.params.key, { scale: "fit", width: w, height: h, format: "image/jpeg" }, (err, type, body) => {
+    if (err) return res.status(404).end();
+    res.set("Content-Type", type);
+    res.set("Cache-Control", "public, max-age=604800, immutable");
+    res.end(body);
+  });
+});
+
+module.exports = { router, coreImageExists, pruneThumbs, THUMB_DIR };

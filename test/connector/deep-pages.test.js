@@ -1,0 +1,62 @@
+"use strict";
+// What album and playlist pages get from Deep Roon: an album's track lengths
+// (with plays and last played), and a playlist's tracks with their albums.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { startServer, stopServer, stubDeep, api, srv } = require("../helpers/server");
+
+let env;
+const tools = {
+  roon_search: () => ({ rows: [{ kind: "album", key: "a1", title: "Rumours", artist: "Fleetwood Mac", year: 1977 }] }),
+  roon_review: () => { throw new Error("no review"); },
+  roon_album: (a) => ({ tracks: a.key === "a1" ? [
+    { key: "t1", n: 1, title: "Second Hand News", length: "2:43" },
+    { key: "t2", n: 2, title: "Dreams", length: "4:14" },
+  ] : [] }),
+  roon_playlist: (a) => {
+    if (a.key !== "Road Trip") throw new Error("Unknown playlist");
+    return { name: "Road Trip", total: 2, rows: [
+      { n: 1, key: "t2", title: "Dreams", artist: "Fleetwood Mac", album: "Rumours", album_key: "a1", length: "4:14", image: "imgr" },
+      { n: 2, key: "t9", title: "Hey Jude", artist: "Various Artists", track_artist: "The Beatles", album: "1", album_key: "a9", length: "7:11" },
+    ] };
+  },
+};
+
+test.before(async () => {
+  env = await startServer({ deep: tools });
+  srv.playStats.byKey = new Map(); srv.playStats.byName = new Map();
+  srv.addPlays([{ track_key: "t2", title: "Dreams", artist: "Fleetwood Mac", at: "2026-11-01 10:00" }, { track_key: "t2", title: "Dreams", artist: "Fleetwood Mac", at: "2026-11-02 21:30" }]);
+  srv.playStats.built = Date.now();
+});
+test.after(stopServer);
+
+test("an album's details include each track's length, plays and last played", async () => {
+  const r = (await api(env.base, "/api/deep/album?title=Rumours&artist=Fleetwood%20Mac")).body;
+  assert.equal(r.found, true);
+  assert.deepEqual(r.tracks.map((t) => [t.n, t.title, t.length, t.plays]), [[1, "Second Hand News", "2:43", 0], [2, "Dreams", "4:14", 2]]);
+  assert.equal(new Date(r.tracks[1].last_played).getDate(), 2, "the latest play");
+  assert.deepEqual(srv.deep.calls.find((c) => c.tool === "roon_album").args, { key: "a1" });
+});
+
+test("plays are counted when asked, not kept with the album", async () => {
+  srv.addPlays([{ track_key: "t1", title: "Second Hand News", artist: "Fleetwood Mac", at: "2026-11-03 08:00" }]);
+  const r = (await api(env.base, "/api/deep/album?title=Rumours&artist=Fleetwood%20Mac")).body;
+  assert.equal(r.tracks[0].plays, 1);
+  assert.equal(srv.deep.calls.filter((c) => c.tool === "roon_album").length, 1, "the album itself came from the cache");
+});
+
+test("a playlist's tracks: track artist, the album and whose it is, length, plays", async () => {
+  const r = (await api(env.base, "/api/deep/playlist?name=Road%20Trip")).body;
+  assert.equal(r.found, true);
+  assert.equal(r.total, 2);
+  assert.deepEqual(r.rows[0], { title: "Dreams", artist: "Fleetwood Mac", album: "Rumours", album_artist: "Fleetwood Mac", length: "4:14", year: null, plays: 2, last_played: r.rows[0].last_played, format: null, image_src: "/api/dimage/imgr" });
+  assert.deepEqual([r.rows[1].artist, r.rows[1].album_artist, r.rows[1].plays], ["The Beatles", "Various Artists", 0]);
+  assert.deepEqual(srv.deep.calls.find((c) => c.tool === "roon_playlist").args, { key: "Road Trip", limit: 300 });
+});
+
+test("a playlist Deep Roon doesn't know (or no Deep Roon) is simply not found", async () => {
+  assert.deepEqual((await api(env.base, "/api/deep/playlist?name=Nope")).body, { found: false });
+  srv.deep.ready = false;
+  assert.deepEqual((await api(env.base, "/api/deep/playlist?name=Road%20Trip")).body, { found: false });
+  stubDeep(srv.deep, tools);
+});

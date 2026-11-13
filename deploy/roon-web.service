@@ -1,0 +1,37 @@
+# Roon Web connector as a systemd service.
+# Installed by deploy/install-ubuntu.sh, which fills in the paths and user.
+# Settings (PORT, ALLOWED_ORIGINS, TLS_CERT …) go in /etc/roon-web.env.
+
+[Unit]
+Description=Roon Web connector (web remote for Roon)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@USER@
+# config.json (Roon pairing), auth.json, history.json and genre-images.json
+# are written here, next to server.js.
+WorkingDirectory=@APP_DIR@
+# deep-roon keeps its own pairing under $HOME/.config/deep-roon-mcp.
+Environment=HOME=@HOME_DIR@
+Environment=NODE_ENV=production
+EnvironmentFile=-/etc/roon-web.env
+ExecStart=@NODE@ server.js
+# On stop, systemd sends SIGTERM to the whole group: the server saves its
+# history and stops deep-roon; anything left is killed after the timeout.
+TimeoutStopSec=15
+Restart=on-failure
+RestartSec=5
+
+# Light hardening; the app only needs to write to its own folder and $HOME.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+
+[Install]
+WantedBy=multi-user.target

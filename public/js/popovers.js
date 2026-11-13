@@ -1,0 +1,174 @@
+"use strict";
+// Roon Web: Popovers: zone picker, volume and action menus.
+// Plain script sharing one global scope with the others; index.html loads them in order.
+
+/* ======================================================================
+   Popovers: zones, volume, actions
+   ====================================================================== */
+
+const popEl = $("#popover");
+// Where the last mouse/touch click landed (keyboard clicks have detail 0 and
+// no meaningful point). Track menus opened by clicking the row itself open at
+// that spot; menus opened from a "…" button keep hanging off the button.
+let lastClick = null;
+const MENU_BUTTONS = "[data-more], [data-hmore], [data-fav-more], [data-action='page-play-menu']";
+function clickPointIn(anchor) {
+  if (!lastClick || !anchor || anchor.matches(MENU_BUTTONS)) return null;
+  if (!anchor.contains(lastClick.target) || lastClick.target.closest(MENU_BUTTONS)) return null;
+  return { x: lastClick.x };
+}
+
+function openPopover(anchor, kind, html, handlers = {}) {
+  closePopover();
+  S.pop = { kind, anchor, at: kind === "actions" ? clickPointIn(anchor) : null, ...handlers };
+  popEl.className = `popover ${kind}`;
+  popEl._html = null; // a new popover: always drawn
+  patch(popEl, html);
+  popEl.hidden = false;
+  positionPopover(anchor);
+  const first = popEl.querySelector("button, input");
+  if (first && kind !== "volume" && kind !== "signal") first.focus({ preventScroll: true });
+}
+// The element a popover hangs from. Transport buttons are redrawn on every
+// zone update, so a remembered button may no longer be on the page; find its
+// replacement by the same data-action instead of measuring a detached node.
+function popAnchor() {
+  if (!S.pop) return null;
+  const a = S.pop.anchor;
+  if (a && !a.isConnected && a.dataset && a.dataset.action) {
+    const fresh = document.querySelector(`[data-action="${CSS.escape(a.dataset.action)}"]`);
+    if (fresh) S.pop.anchor = fresh;
+  }
+  return S.pop.anchor && S.pop.anchor.isConnected ? S.pop.anchor : null;
+}
+
+function positionPopover(anchor) {
+  if (S.pop && (!anchor || anchor === S.pop.anchor)) anchor = popAnchor() || anchor;
+  if (anchor && !anchor.isConnected) return; // nothing sensible to measure; keep the current spot
+  const r = anchor ? anchor.getBoundingClientRect() : { left: innerWidth / 2, right: innerWidth / 2, top: innerHeight / 2, bottom: innerHeight / 2 };
+  const pw = popEl.offsetWidth, ph = popEl.offsetHeight;
+  if (S.pop && S.pop.at && anchor) {
+    // Row click: top level with the row's top, starting just left of the click.
+    // Near the bottom of the screen, line its bottom up with the row's bottom instead.
+    const left = Math.min(Math.max(12, S.pop.at.x - 16), innerWidth - pw - 12);
+    let top = r.top;
+    if (top + ph > innerHeight - 12) top = r.bottom - ph;
+    top = Math.min(Math.max(12, top), innerHeight - ph - 12);
+    popEl.style.left = `${left}px`;
+    popEl.style.top = `${top}px`;
+    return;
+  }
+  let left = Math.min(Math.max(12, r.right - pw), innerWidth - pw - 12);
+  if (r.left + pw < innerWidth - 12 && r.right - pw < 12) left = r.left;
+  if (S.pop && (S.pop.kind === "signal" || S.pop.kind === "dsp")) left =Math.min(Math.max(12, r.left + r.width / 2 - pw / 2), innerWidth - pw - 12);
+  let top = r.bottom + 8;
+  if (top + ph > innerHeight - 12) top = Math.max(12, r.top - ph - 8);
+  popEl.style.left = `${left}px`;
+  popEl.style.top = `${top}px`;
+}
+function closePopover(handled) {
+  if (!S.pop) return;
+  const p = S.pop;
+  S.pop = null;
+  popEl.hidden = true;
+  patch(popEl, "");
+  if (!handled && p.onDismiss) p.onDismiss();
+}
+popEl.addEventListener("click", (e) => {
+  const btn = e.target.closest(".menu-item");
+  if (btn && S.pop && S.pop.onPick) S.pop.onPick(btn);
+});
+
+// What Roon offers for a track or album, for menus Roon doesn't build itself
+// (search results, History).
+const PLAY_ACTIONS = ["Play Now", "Add Next", "Queue", "Start Radio"];
+// A menu of actions under a title. Each entry is { title, icon?, run }; the
+// icon defaults to the one for its title. Picking one closes the menu and
+// runs it; closing it any other way (Esc, a click elsewhere) runs onDismiss.
+function actionMenu(anchor, title, entries, { onDismiss } = {}) {
+  openPopover(anchor, "actions",
+    `<div class="pop-title">${esc(title)}</div>` +
+    entries.map((m, i) => `<button class="menu-item" data-idx="${i}">${icon(m.icon || actionIcon(m.title))}<span>${esc(m.title)}</span></button>`).join(""),
+    {
+      onPick: (btn) => {
+        const m = entries[Number(btn.dataset.idx)];
+        closePopover(true);
+        if (m) m.run();
+      },
+      onDismiss,
+    });
+}
+
+function zonesHTML() {
+  const zones = [...S.zones.values()];
+  if (!zones.length) return `<div class="pop-title">Zones</div><div class="menu-item">No zones available</div>`;
+  return `<div class="pop-title">Zones</div>` + zones.map((z) => {
+    const np = z.now_playing;
+    const sel = z.zone_id === S.zoneId;
+    return `<button class="menu-item zitem${sel ? " sel" : ""}" data-zone="${esc(z.zone_id)}">
+      ${np && np.image_key ? `<img src="${esc(img(np.image_key, 96))}" alt="">` : `<span class="ph"></span>`}
+      <div><span class="zname" title="${esc(zoneDeviceTitle(z))}">${zoneIcon(z)}${esc(z.display_name)}</span><small>${np ? esc(clean(np.one_line.line1)) : "Nothing playing"}${z.state === "playing" ? " · Playing" : ""}</small></div>
+      ${sel ? icon("check") : "<span></span>"}
+    </button>`;
+  }).join("");
+}
+function renderZonesPopover() { if (S.pop && S.pop.kind === "zones") patch(popEl, zonesHTML()); }
+function openZones(anchor) {
+  openPopover(anchor, "zones", zonesHTML(), {
+    onPick: (btn) => { setZone(btn.dataset.zone); closePopover(true); },
+  });
+}
+
+function volumeHTML() {
+  const z = zone();
+  if (!z) return "";
+  return `<div class="pop-title">Volume · ${esc(z.display_name)}</div>` + (z.outputs || []).map((o) => {
+    const v = o.volume;
+    if (!v) return `<div class="vol-out"><div class="vol-name"><span>${esc(o.display_name)}</span><span>Fixed</span></div></div>`;
+    const unit = v.type === "db" ? " dB" : "";
+    const mute = `<button class="icon-btn${v.is_muted ? " on" : ""}" data-vol-mute="${esc(o.output_id)}" aria-label="${v.is_muted ? "Unmute" : "Mute"}">${icon(v.is_muted ? "mute" : "speaker")}</button>`;
+    const ctl = v.type === "incremental"
+      ? `<button class="icon-btn" data-vol-step="-1" data-out="${esc(o.output_id)}" aria-label="Volume down">${icon("minus")}</button>
+         <span style="flex:1"></span>
+         <button class="icon-btn" data-vol-step="1" data-out="${esc(o.output_id)}" aria-label="Volume up">${icon("plus")}</button>`
+      : `<input type="range" min="${v.min}" max="${v.max}" step="${v.step || 1}" value="${v.value}" data-vol="${esc(o.output_id)}" aria-label="Volume for ${esc(o.display_name)}">`;
+    return `<div class="vol-out">
+      <div class="vol-name"><span>${esc(o.display_name)}</span><span data-vol-label="${esc(o.output_id)}">${v.value != null ? esc(v.value + unit) : ""}</span></div>
+      <div class="vol-ctl">${mute}${ctl}</div>
+    </div>`;
+  }).join("");
+}
+function renderVolumePopover() { if (S.pop && S.pop.kind === "volume") patch(popEl, volumeHTML()); }
+function openVolume(anchor) { openPopover(anchor, "volume", volumeHTML()); }
+
+Object.assign(ACTIONS, {
+  "zones": (a) => (S.pop && S.pop.kind === "zones" ? closePopover() : openZones(a)),
+  "volume": (a) => (S.pop && S.pop.kind === "volume" ? closePopover() : openVolume(a)),
+  "select-zone": (a) => setZone(a.dataset.id), // a zone card on Home
+});
+
+let volTimer = null;
+popEl.addEventListener("input", (e) => {
+  const r = e.target.closest("input[data-vol]");
+  if (!r) return;
+  Player.dragging = { type: "volume" };
+  const out = r.dataset.vol;
+  const lbl = popEl.querySelector(`[data-vol-label="${CSS.escape(out)}"]`);
+  const o = (zone().outputs || []).find((x) => x.output_id === out);
+  if (lbl && o) lbl.textContent = r.value + (o.volume.type === "db" ? " dB" : "");
+  clearTimeout(volTimer);
+  volTimer = setTimeout(() => api("/api/transport/volume", { output_id: out, how: "absolute", value: Number(r.value) }).catch((er) => toast(er.message)), 80);
+});
+popEl.addEventListener("change", (e) => {
+  if (e.target.closest("input[data-vol]")) setTimeout(() => { Player.dragging = null; }, 400);
+});
+popEl.addEventListener("click", (e) => {
+  const m = e.target.closest("[data-vol-mute]");
+  if (m) {
+    const o = (zone().outputs || []).find((x) => x.output_id === m.dataset.volMute);
+    api("/api/transport/mute", { output_id: m.dataset.volMute, how: o && o.volume.is_muted ? "unmute" : "mute" }).catch((er) => toast(er.message));
+    return;
+  }
+  const s = e.target.closest("[data-vol-step]");
+  if (s) api("/api/transport/volume", { output_id: s.dataset.out, how: "relative_step", value: Number(s.dataset.volStep) }).catch((er) => toast(er.message));
+});

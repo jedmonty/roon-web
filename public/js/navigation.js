@@ -1,0 +1,426 @@
+"use strict";
+// Roon Web: Navigation: the page stack (mirroring Roon's browse sessions), browser history and page addresses, and browse actions.
+// Plain script sharing one global scope with the others; index.html loads them in order.
+
+/* ======================================================================
+   Navigation (mirrors Roon's per-session browse stack)
+   ====================================================================== */
+
+function setBusy(on) { document.body.classList.toggle("busy", on); }
+
+async function openNav(id, opts = {}) {
+  const nav = NAV.find((n) => n.id === id);
+  if (!nav) return;
+  S.navId = id;
+  renderNav();
+  closeSidebar();
+  closeNowPlaying({ leaving: true });
+  const t = ++S.token;
+  const route = id === "home" ? "/" : `/nav/${id}`;
+  // Clicking the page you're already on reopens it: no second entry.
+  if (S.stack.length === 1 && S.stack[0].route === route) S.replaceNext = true;
+  if (id === "home") {
+    S.stack = [{ kind: "home" }];
+    render();
+    navigated(cur(), route);
+    return;
+  }
+  if (id === "history") {
+    S.stack = [{ kind: "history", items: null, total: 0 }];
+    render();
+    navigated(cur(), route);
+    loadHistory(cur(), true);
+    return;
+  }
+  // Tracks is always the sortable table (all tracks, or favourites only);
+  // Albums only switches to the favourites grid when its heart is on.
+  // opts.browse forces Roon's plain list (used when Deep Roon can't help).
+  if (LIB_SORTS[id] && !opts.browse) {
+    S.stack = [{ kind: "favs", nav, favKind: id, all: !Library.favOn[id], sort: libSort(id), items: null, total: 0 }];
+    render();
+    navigated(cur(), route);
+    loadFavourites(cur(), true);
+    return;
+  }
+  S.stack = [{ kind: "loading", title: nav.pageTitle || nav.title }];
+  render();
+  if (!S.paired) return render();
+  try {
+    const body = bbase(nav.hierarchy);
+    if (nav.path) body.path = nav.path; else body.pop_all = true;
+    const r = await api("/api/browse", body);
+    if (t !== S.token) return;
+    S.stack = [makePage(r, { hierarchy: nav.hierarchy, nav })];
+    render();
+  } catch (e) {
+    if (t !== S.token) return;
+    S.stack = [{ kind: "error", message: e.message }];
+    render();
+  }
+  navigated(cur(), route);
+}
+
+async function openSearch(q) {
+  q = q.trim();
+  if (!q) return;
+  S.navId = null;
+  renderNav();
+  closeSidebar();
+  closeNowPlaying({ leaving: true });
+  const t = ++S.token;
+  S.stack = [{ kind: "loading", title: `Search` }];
+  render();
+  try {
+    const r = await api("/api/browse", { ...bbase("search"), pop_all: true, input: q });
+    if (t !== S.token) return;
+    const page = makePage(r, { hierarchy: "search" });
+    page.titleOverride = `“${q}”`;
+    page.subOverride = "Search results";
+    page.query = q;
+    S.stack = [page];
+    render();
+  } catch (e) {
+    if (t !== S.token) return;
+    S.stack = [{ kind: "error", message: e.message }];
+    render();
+  }
+  navigated(cur(), `/search/${enc(q)}`);
+}
+
+function makePage(r, ctx) {
+  return {
+    kind: "list",
+    hierarchy: ctx.hierarchy,
+    list: r.list || { title: "", count: 0, level: 0 },
+    items: r.items || [],
+    nav: ctx.nav || null,
+    round: !!ctx.round,
+    from: ctx.from || null,
+    session: ctx.session || null,
+    filter: "",
+    scroll: 0,
+  };
+}
+
+async function openItem(item, anchor, opts = {}) {
+  const page = cur();
+  if (!page || page.kind !== "list") return;
+  if (item.hint === "header") return;
+  if (item.hint === "action_list") return showActions(item, anchor);
+  if (item.hint === "action") return runAction(item);
+
+  const body = { ...bbase(page.hierarchy, page), item_key: item.item_key };
+  if (item.input_prompt) {
+    const v = window.prompt(item.input_prompt.prompt || "Enter text", item.input_prompt.value || "");
+    if (!v) return;
+    body.input = v;
+  }
+  const t = ++S.token;
+  page.scroll = view.scrollTop;
+  setBusy(true);
+  try {
+    const r = await api("/api/browse", body);
+    if (t !== S.token) return;
+    if (r.action === "list") {
+      const round = opts.round || page.hierarchy === "artists" || /^\d+ albums?$/i.test(clean(item.subtitle));
+      const next = makePage(r, { hierarchy: page.hierarchy, round, from: item, session: page.session });
+      if (page.genrePath) next.genrePath = [...page.genrePath, clean(item.title)]; // a subgenre of a pill-opened genre
+      S.stack.push(next);
+      render();
+      view.scrollTop = 0;
+      navigated(next, `${page.route || ""}/${opts.round ? "@" : ""}${itemSeg(page, item)}`);
+    } else if (r.message) toast(r.message);
+  } catch (e) { toast(e.message); }
+  finally { setBusy(false); }
+}
+
+// Back (Backspace / Alt+←) is the browser's Back (see "browser history" below).
+// Pages opened only on the way to something else (a genre's Albums list when
+// you picked an album from its shelf, a search section, a versions page) are
+// marked `transit`: they get no history entry of their own, so Back skips them.
+function back() {
+  if (history.state && history.state.app && history.state.pos > 0) return history.back();
+  // No earlier entry of ours (opened straight at a deep address): go up a page.
+  let i = S.stack.length - 2;
+  while (i > 0 && S.stack[i].transit) i--;
+  if (i >= 0) popTo(i);
+}
+const markTransit = (page) => { if (page && page.kind === "list") page.transit = true; };
+
+// Back to S.stack[i]: drop the pages above it and pop Roon's browse stack by
+// the same number of levels (per browse session).
+// Back to S.stack[i]: drop the pages above it, then put Roon's browse position
+// back to that page's exact level (not "up N levels": a click still loading
+// when Back was pressed would leave Roon one level off). The connector runs
+// a session's requests in order, so the click finishes first, then this
+// restore; it also hands back the list's current item keys.
+async function popTo(i) {
+  S.stack.splice(i + 1);
+  const prev = cur();
+  ++S.token;
+  render();
+  view.scrollTop = prev.scroll || 0;
+  if (prev.kind !== "list") return; // Home, History, library pages hold no Roon position
+  try {
+    const r = await api("/api/action", { ...bbase(prev.hierarchy, prev), restore_level: prev.list.level, reload: prev.items.length });
+    if (cur() !== prev) return;
+    if (r.lost) { // Roon is shallower than this page (reset elsewhere): open it again from its address
+      if (prev.route) { S.stack.pop(); await openAt(prev.route); }
+      return;
+    }
+    applyFresh(prev, r);
+  } catch { /* the page still shows; a click will report any problem */ }
+}
+
+async function refreshCurrent() {
+  // The page was loaded at an address (reload, bookmark): open it once paired.
+  if (S.pendingRoute && S.paired) { const r = S.pendingRoute; S.pendingRoute = null; return openAt(r); }
+  if (S.pendingRoute) return;
+  S.replaceNext = true; // the same page again: no new history entry
+  if (S.navId) return openNav(S.navId);
+  return openNav("home");
+}
+// Open an address into the current history entry (no new entry).
+function openAt(route) {
+  const st = history.state && history.state.app ? history.state : null;
+  restoring = { seq: (st && st.seq) || `${LOAD_ID}.${++navN}`, pos: st ? st.pos : 0 };
+  return openRoute(route).finally(() => { restoring = null; });
+}
+
+/* ---------- browser history: Back / Forward and page addresses ----------
+   Every page the app opens gets an address after the # (so it works on any
+   static host) and a browser history entry. The app's back button and the
+   browser's Back / Forward then move through the same list. Going back to a
+   page still in memory is instant; anything else (Forward after Back, a
+   reload, a bookmarked address) is opened again from its address:
+     #/                          Home
+     #/nav/albums                a sidebar page (albums, tracks, genres, history …)
+     #/nav/genres/Pop%2FRock     …and pages opened from it, by title
+     #/search/dreams[/Albums/…]  search results and pages opened from them
+     #/album/<title>/<artist>    an album opened by name (Home, History, links)
+     #/artist/<name>             an artist opened by name
+     #/genre/Pop%2FRock/Art%20Rock  a genre opened from a pill (and pages opened from it)
+   A title that appears twice in its list carries its subtitle ("~~Simply Red");
+   "@" marks an artist page opened from a list. Now Playing gets an entry too. */
+const LOAD_ID = Math.random().toString(36).slice(2, 8); // entries from another page load never match ours
+let navN = 0;
+let restoring = null; // { seq, pos } while re-opening an address for an existing entry
+const enc = encodeURIComponent;
+function itemSeg(parent, item) {
+  const t = clean(item.title);
+  const twin = parent && parent.items && parent.items.some((i) => i !== item && clean(i.title) === t);
+  return enc(t) + (twin && item.subtitle ? `~~${enc(clean(item.subtitle))}` : "");
+}
+// Record a page that's now showing: a new entry, or (re-opening an address,
+// replacing a passed-through page, refreshing) the current one.
+function navigated(page, route) {
+  if (!page || cur() !== page) return;
+  page.route = route;
+  const url = `${location.pathname}${location.search}#${route}`;
+  let st;
+  if (restoring) {
+    for (const p of S.stack) if (p !== page && p.seq === restoring.seq) p.seq = null;
+    st = { app: true, seq: restoring.seq, pos: restoring.pos };
+    history.replaceState(st, "", url);
+  } else {
+    const before = S.stack[S.stack.length - 2];
+    const now = history.state && history.state.app ? history.state : null;
+    const replace = S.replaceNext || !now || (before && before.transit);
+    S.replaceNext = false;
+    st = { app: true, seq: `${LOAD_ID}.${++navN}`, pos: replace ? (now ? now.pos : 0) : now.pos + 1 };
+    (replace ? history.replaceState : history.pushState).call(history, st, "", url);
+  }
+  page.seq = st.seq;
+}
+// Open the page at an address (Forward, reload, bookmark).
+async function openRoute(route) {
+  const segs = String(route || "").replace(/^\/+/, "").split("/").filter(Boolean);
+  const dec = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+  const [kind, a, b] = segs;
+  let rest = [];
+  if (!kind) return openNav("home");
+  if (kind === "nav" && NAV.some((n) => n.id === a)) { await openNav(a); rest = segs.slice(2); }
+  else if (kind === "search" && a) { await openSearch(dec(a)); rest = segs.slice(2); }
+  else if (kind === "album" || kind === "artist") {
+    // An album or artist opened by name sits on top of Home (so it shows as a page, not a top level)
+    S.navId = null; renderNav();
+    S.stack = [{ kind: "home" }];
+    if (kind === "album") await openAlbumByName(dec(a || ""), dec(b || ""));
+    else await openArtistByName(dec(a || ""));
+    // Then pages opened from it (an album on the artist's page). Not if it
+    // wasn't found (that shows search results instead).
+    const p = cur();
+    if (!p || !p.route || !p.route.startsWith(`/${kind}/`)) return;
+    rest = segs.slice(kind === "album" ? 3 : 2);
+  } else if (kind === "genre" && a) {
+    // A genre opened from a pill (and pages opened from it), on top of Home
+    S.navId = null; renderNav();
+    S.stack = [{ kind: "home" }];
+    try { await openGenrePath(segs.slice(1).map(dec)); } catch { toast("Couldn’t find that genre any more"); openNav("home"); }
+    return;
+  } else return openNav("home");
+  // Walk the rest of the way by title, as if clicking through.
+  await walk(rest.map((seg) => {
+    const [title, sub] = seg.replace(/^@/, "").split("~~").map(dec);
+    return { title, sub, round: seg.startsWith("@") };
+  }), { notFound: (s) => toast(`Couldn’t find “${s.title}” any more`) });
+}
+
+/* ---------- walking through lists ----------
+   Opening something several clicks deep (an address, a genre from Home, a
+   search result, an album from a genre's shelf) clicks through Roon's lists
+   by title, from the current page. A step is
+     { title, sub?, preferSub?, index?, list?, round?, through?, versions?, item? }
+   - sub: the subtitle must match too (twins in one list); preferSub: rather
+     this subtitle, but any will do; index: where it should be (non-header
+     rows), checked first; list: only lists (not tracks or actions); item: the
+     row itself, already found.
+   - round: it opens an artist's page.
+   - through: the page this step starts from is only passed through, so it
+     gets no history entry of its own and Back skips it (unless the walk ends
+     there).
+   - versions: if it opens a page listing an album's versions, step into the
+     first (as Roon's search does for albums).
+   Returns true when the whole walk was made. */
+const sameTitle = (a, b) => clean(a).trim().toLowerCase() === clean(b).trim().toLowerCase();
+// A page that only lists the versions of one album (all of them called `title`).
+const isVersionsPage = (items, title) => items.length > 0 && items.every((i) => i.hint === "list" && sameTitle(i.title, title));
+function findStep(page, s) {
+  if (s.item) return page.items.includes(s.item) ? s.item : null;
+  const rows = page.items.filter((i) => i.hint !== "header" && (!s.list || i.hint === "list"));
+  const titled = (i) => sameTitle(i.title, s.title);
+  if (s.index != null && rows[s.index] && titled(rows[s.index])) return rows[s.index];
+  if (s.sub !== undefined) return rows.find((i) => titled(i) && sameTitle(i.subtitle, s.sub)) || null;
+  if (s.preferSub !== undefined) return rows.find((i) => titled(i) && sameTitle(i.subtitle, s.preferSub)) || rows.find(titled) || null;
+  return rows.find(titled) || null;
+}
+async function walk(steps, { notFound } = {}) {
+  for (const s of steps) {
+    const page = cur();
+    if (!page || page.kind !== "list") return false;
+    const item = findStep(page, s);
+    if (!item) { if (notFound) notFound(s); return false; }
+    if (s.through) markTransit(page);
+    await openItem(item, null, { round: !!s.round });
+    if (cur() === page) { if (s.through) page.transit = false; return false; } // didn't get further; keep the page reachable
+    const p = cur();
+    if (s.versions && p.kind === "list" && isVersionsPage(p.items, item.title)) {
+      markTransit(p);
+      await openItem(p.items[0], null);
+      if (cur() === p) p.transit = false;
+    }
+  }
+  return true;
+}
+async function onHistory(st) {
+  // Now Playing has an entry of its own (pushed when it opens)
+  const npOpen = !$("#nowPlaying").hidden;
+  if (st && st.np) { if (!npOpen) openNowPlaying({ fromHistory: true }); return; }
+  if (npOpen) closeNowPlaying({ fromHistory: true });
+  const seq = st && st.app ? st.seq : null;
+  const i = seq ? S.stack.findIndex((p) => p.seq === seq) : -1;
+  if (i >= 0) {
+    if (i < S.stack.length - 1) await popTo(i);
+    return;
+  }
+  // Not in memory (Forward after Back, an address typed or reloaded): open it again.
+  restoring = st && st.app ? { seq, pos: st.pos } : { seq: `${LOAD_ID}.${++navN}`, pos: 0 };
+  try { await openRoute(location.hash.replace(/^#/, "")); } finally { restoring = null; }
+}
+window.addEventListener("popstate", (e) => { onHistory(e.state); });
+
+/* ---------- actions ---------- */
+
+async function showActions(item, anchor) {
+  const page = cur();
+  const level = page.list ? page.list.level : 0;
+  setBusy(true);
+  let r;
+  try { r = await api("/api/browse", { ...bbase(page.hierarchy, page), item_key: item.item_key }); }
+  catch (e) { setBusy(false); return toast(e.message); }
+  setBusy(false);
+  if (r.action !== "list") { if (r.message) toast(r.message); return; }
+  const actions = (r.items || []).filter((i) => i.hint === "action");
+  const restore = () => api("/api/action", { ...bbase(page.hierarchy, page), restore_level: level, reload: page.items.length })
+    .then((res) => applyFresh(page, res)).catch(() => {});
+  if (!actions.length) { restore(); return toast("No actions available"); }
+  // Roon has no "Play From Here"; offer our own (connector runs Play Now, then
+  // Add Next on the later tracks) when this is a track with tracks after it.
+  const at = page.items.indexOf(item);
+  const fromHere = at >= 0 && !PLAY_GROUP.test(item.title) && actions.some((a) => /^play now$/i.test(a.title))
+    && page.items.slice(at + 1).some((i) => i.hint === "action_list" && !PLAY_GROUP.test(i.title));
+  const menu = actions.map((a) => ({
+    title: a.title,
+    run: async () => {
+      try {
+        const res = await api("/api/action", { ...bbase(page.hierarchy, page), item_key: a.item_key, restore_level: level, reload: page.items.length });
+        applyFresh(page, res);
+        feedback(res, `${a.title}: ${clean(item.title)}`);
+      } catch (e) { toast(e.message); }
+    },
+  }));
+  if (fromHere) {
+    const p = menu.findIndex((m) => /^play now$/i.test(m.title));
+    menu.splice(p + 1, 0, { title: "Play From Here", icon: "playlist", run: () => playFromHere(page, item, at, level) });
+  }
+  actionMenu(anchor, clean(item.title), menu, { onDismiss: restore });
+}
+
+async function runAction(item) {
+  const page = cur();
+  try {
+    const res = await api("/api/action", { ...bbase(page.hierarchy, page), item_key: item.item_key, restore_level: page.list.level, reload: page.items.length });
+    applyFresh(page, res);
+    feedback(res, clean(item.title));
+  } catch (e) { toast(e.message); }
+}
+
+async function quickPlay(item, page = cur(), action) {
+  if (!S.zoneId) return toast("Pick a zone first");
+  try {
+    const res = await api("/api/quickplay", {
+      ...bbase(page.hierarchy, page), item_key: item.item_key, restore_level: page.list.level, action, reload: page.items.length,
+    });
+    applyFresh(page, res);
+    feedback(res, `Playing ${clean(item.title).replace(/^play\s+/i, "")}`);
+  } catch (e) { toast(e.message); }
+}
+
+// Swap in the item keys the connector re-read after an action (Roon may have
+// rebuilt the list). Same items in the same order: just update them in place.
+function applyFresh(page, res) {
+  if (!res || !Array.isArray(res.items) || !page || page.kind !== "list") return;
+  const same = res.items.length === page.items.length && res.items.every((it, i) => it.title === page.items[i].title);
+  const playTitle = page.playItem && page.playItem.title;
+  page.items = res.items;
+  if (res.list) page.list = { ...page.list, ...res.list };
+  if (playTitle) page.playItem = page.items.find((i) => i.title === playTitle) || null;
+  if (!same && cur() === page) {
+    const top = view.scrollTop;
+    render();
+    view.scrollTop = top;
+  }
+}
+
+// (PLAY_GROUP, rows that play a whole group rather than a single track, is in shared.js.)
+async function playFromHere(page, item, index, level) {
+  if (!S.zoneId) { restoreQuiet(page, level); return toast("Pick a zone first"); }
+  setBusy(true);
+  toast("Playing from here…");
+  try {
+    const res = await api("/api/play-from-here", { ...bbase(page.hierarchy, page), index, title: item.title, restore_level: level, reload: page.items.length });
+    applyFresh(page, res);
+    feedback(res, `Playing from ${clean(item.title)}`);
+  } catch (e) { toast(e.message); restoreQuiet(page, level); }
+  finally { setBusy(false); }
+}
+function restoreQuiet(page, level) {
+  api("/api/action", { ...bbase(page.hierarchy, page), restore_level: level, reload: page.items.length })
+    .then((res) => applyFresh(page, res)).catch(() => {});
+}
+
+function feedback(res, fallback) {
+  if (res.message) toast(res.message);
+  else if (res.is_error) toast("Something went wrong");
+  else toast(fallback);
+}

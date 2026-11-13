@@ -1,0 +1,131 @@
+"use strict";
+// Play counts, last-played times, years, lengths and formats the connector
+// works out for My Tracks and History, and how it keeps them current.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { startServer, stopServer, stubDeep, api, srv } = require("../helpers/server");
+const { libraryTools, plays } = require("../helpers/library");
+
+let env;
+test.before(async () => { env = await startServer({ deep: libraryTools() }); });
+test.after(stopServer);
+
+const P = (at, title, key, pct = 100) => ({ at, title, artist: "A", album: "B", played_pct: pct, track_key: key, album_key: "9" });
+function reset() {
+  srv.playStats.byKey = new Map();
+  srv.playStats.byName = new Map();
+  srv.playStats.tail = [];
+  srv.playStats.tailDay = null;
+  srv.playStats.built = 0;
+}
+
+test("every play counts, however short (as Roon's own most-played does), plus the last time", () => {
+  reset();
+  const list = [P("2026-11-13 10:00", "Dreams", "1", 5), P("2026-11-12 09:00", "Dreams", "1", 100), P("2026-11-12 09:00", "Dreams", "1", 100)];
+  srv.addPlays(list);
+  const s = srv.playStats.byKey.get("1");
+  assert.equal(s.plays, 3, "two plays in the same minute are two plays");
+  assert.equal(new Date(s.last).getDate(), 13);
+});
+
+test("a top-up replaces the newest day's plays, so nothing is counted twice", () => {
+  reset();
+  const all = [P("2026-11-13 10:00", "T", "1"), P("2026-11-13 08:00", "T", "1"), P("2026-11-12 08:00", "T", "1")];
+  srv.addPlays(all);
+  srv.setTail(all);
+  assert.equal(srv.playStats.tailDay, "2026-11-13");
+  assert.equal(srv.playStats.tail.length, 2);
+  // Ten minutes later Roon's history for "since 2026-11-13" has one more play
+  const fresh = [P("2026-11-13 10:30", "T", "1"), ...all.slice(0, 2)];
+  srv.addPlays(srv.playStats.tail, -1);
+  srv.addPlays(fresh);
+  srv.setTail(fresh);
+  assert.equal(srv.playStats.byKey.get("1").plays, 4);
+  // A quiet top-up (no new plays) leaves the count alone
+  srv.addPlays(srv.playStats.tail, -1);
+  srv.addPlays(fresh);
+  srv.setTail(fresh);
+  assert.equal(srv.playStats.byKey.get("1").plays, 4);
+});
+
+test("a top-up across midnight moves to the new day", () => {
+  reset();
+  const all = [P("2026-11-13 23:50", "T", "1")];
+  srv.addPlays(all); srv.setTail(all);
+  const fresh = [P("2026-11-14 00:10", "T", "1"), P("2026-11-13 23:50", "T", "1")];
+  srv.addPlays(srv.playStats.tail, -1); srv.addPlays(fresh); srv.setTail(fresh);
+  assert.equal(srv.playStats.byKey.get("1").plays, 2);
+  assert.equal(srv.playStats.tailDay, "2026-11-14");
+  assert.deepEqual(srv.playStats.tail.map((p) => p.at), ["2026-11-14 00:10"]);
+});
+
+test("the full rebuild reads all of Roon's history (500 at a time) and the album years", async () => {
+  reset();
+  stubDeep(srv.deep, libraryTools());
+  await srv.refreshTrackExtras();
+  const reads = srv.deep.calls.filter((c) => c.tool === "roon_history");
+  assert.deepEqual(reads[0].args, { limit: 500, offset: 0 });
+  assert.equal(srv.playStats.byKey.get("301").plays, plays.filter((p) => p.track_key === "301").length);
+  assert.equal(srv.albumYears.get("103"), 1985);
+  assert.ok(srv.playStats.built);
+  // within 6 hours the next run only reads the newest day
+  srv.deep.calls.length = 0;
+  await srv.refreshTrackExtras();
+  assert.deepEqual(srv.deep.calls.map((c) => c.tool), ["roon_history"]);
+  assert.equal(srv.deep.calls[0].args.since, "2026-11-13");
+  assert.equal(srv.playStats.byKey.get("301").plays, 2, "same count after a quiet top-up");
+});
+
+test("album formats are spelt out like track formats", () => {
+  assert.equal(srv.longFormat("FLAC 44/16"), "FLAC 44.1kHz 16bit");
+  assert.equal(srv.longFormat("FLAC 96/24"), "FLAC 96kHz 24bit");
+  assert.equal(srv.longFormat("ALAC 88/24"), "ALAC 88.2kHz 24bit");
+  assert.equal(srv.longFormat("DSF DSD64"), "DSF DSD64");
+  assert.equal(srv.longFormat("FLAC 44.1kHz 16bit"), "FLAC 44.1kHz 16bit");
+  assert.equal(srv.longFormat(null), null);
+});
+
+test("a track's extras: by key, or by title and artist; 0 plays once counted, blank before", () => {
+  reset();
+  assert.equal(srv.trackExtras({ track_key: "x" }).plays, null, "not counted yet");
+  srv.addPlays([{ at: "2026-11-01 10:00", title: "Song", artist: "Band", played_pct: 100 }]); // no key (e.g. a stream)
+  srv.playStats.built = Date.now();
+  assert.equal(srv.trackExtras({ title: "SONG", artist: "band" }).plays, 1);
+  assert.equal(srv.trackExtras({ track_key: "never" }).plays, 0);
+});
+
+test("History's missing details are looked up per album in the background", async () => {
+  for (const k of Object.keys(srv.albumCache)) delete srv.albumCache[k];
+  stubDeep(srv.deep, libraryTools());
+  const items = [{ track_key: "301", album_key: "101", title: "Dreams", artist: "Fleetwood Mac" }];
+  const first = (await api(env.base, "/api/track-extras", { items })).body;
+  assert.equal(first.pending, true);
+  for (let i = 0; i < 100 && !srv.albumCache["101"]; i++) await new Promise((r) => setTimeout(r, 10));
+  const again = (await api(env.base, "/api/track-extras", { items })).body;
+  assert.equal(again.pending, false);
+  assert.deepEqual((({ length, year, format }) => ({ length, year, format }))(again.extras[0]), { length: "4:14", year: 1977, format: "FLAC 96kHz 24bit" });
+  assert.equal(srv.deep.calls.filter((c) => c.tool === "roon_album").length, 1, "each album once");
+});
+
+test("a compilation track's performer comes from its album's details; older saved albums are looked up again for it", async () => {
+  stubDeep(srv.deep, libraryTools());
+  // Saved before performers were kept: no version mark, so it's looked up again
+  srv.albumCache["104"] = { at: Date.now(), year: 2000, format: "FLAC 44/16", tracks: { 304: { length: "7:11", format: null } } };
+  const items = [{ track_key: "304", album_key: "104", title: "Hey Jude", artist: "Various Artists" }];
+  const first = (await api(env.base, "/api/track-extras", { items })).body;
+  assert.equal(first.extras[0].track_artist, null);
+  for (let i = 0; i < 100 && !srv.albumCache["104"].v; i++) await new Promise((r) => setTimeout(r, 10));
+  const again = (await api(env.base, "/api/track-extras", { items })).body;
+  assert.equal(again.extras[0].track_artist, "The Beatles");
+  assert.equal(srv.trackExtras({ track_key: "301", album_key: "101" }).track_artist, null, "not on a band's own album");
+});
+
+test("an album that can't be looked up is tried again the next day, not every time", async () => {
+  stubDeep(srv.deep, { roon_album: () => { throw new Error("gone"); } });
+  delete srv.albumCache["555"];
+  await api(env.base, "/api/track-extras", { items: [{ album_key: "555" }] });
+  for (let i = 0; i < 100 && !srv.albumCache["555"]; i++) await new Promise((r) => setTimeout(r, 10));
+  await api(env.base, "/api/track-extras", { items: [{ album_key: "555" }] });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(srv.deep.calls.filter((c) => c.tool === "roon_album").length, 1);
+});

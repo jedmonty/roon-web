@@ -1,0 +1,303 @@
+"use strict";
+// An album's page (a Roon browse list): the hero, the track rows, the "Play now"
+// button, and each track's menu: Play Now / Play From Here / Add Next / Queue /
+// Start Radio, where it opens, and what each choice asks Roon to do.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { bootClient, makeZone, tick } = require("../helpers/client");
+const { startServer, stopServer } = require("../helpers/server");
+
+let env;
+test.before(async () => { env = await startServer({ zones: [makeZone()] }); });
+test.after(stopServer);
+test.beforeEach(() => { env.browse.actionsRun.length = 0; });
+
+// Open Library → Albums → Rumours, as the user would.
+async function openRumours(c) {
+  await c.run(`(async () => { S.navId = null; const r = await api("/api/browse", { ...bbase("browse"), path: ["Library", "Albums"] });
+    S.stack = [makePage(r, { hierarchy: "browse" })]; render(); })()`);
+  await c.until(() => c.$$(".card").length === 3);
+  c.click(c.$$(".card .art[data-i]")[0]);
+  await c.until(() => c.$$(".row").length === 4);
+  Object.defineProperty(c.$("#popover"), "offsetWidth", { value: 240, configurable: true });
+  Object.defineProperty(c.$("#popover"), "offsetHeight", { value: 220, configurable: true });
+}
+const row = (c, n) => c.$$(".row")[n - 1];
+const menu = (c) => c.$$("#popover .menu-item span").map((s) => s.textContent);
+async function pick(c, label) {
+  const b = c.$$("#popover .menu-item").find((m) => m.textContent.trim() === label);
+  assert.ok(b, `menu has ${label}`);
+  c.click(b);
+  await tick(5);
+}
+
+test("the album page shows a hero, numbered tracks and a Play now button", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await openRumours(c);
+  assert.equal(c.text(".hero-title"), "Rumours");
+  assert.equal(c.text(".hero-sub"), "Fleetwood Mac");
+  assert.equal(c.text(".hero-kicker"), "Album");
+  assert.deepEqual(c.$$(".row .num").map((n) => n.textContent), ["1", "2", "3", "4"]);
+  assert.deepEqual(c.$$(".row .row-title").map((n) => n.textContent), ["Second Hand News", "Dreams", "Never Going Back Again", "Don't Stop"]);
+  // "Play Album" isn't a row; it's the Play now button
+  assert.ok(c.$('[data-action="page-play"]'));
+  c.click('[data-action="page-play"]');
+  await c.until(() => env.browse.actionsRun.length === 1);
+  assert.deepEqual(env.browse.actionsRun[0], { action: "Play Now", target: "Rumours", zone: "z1" });
+});
+
+test("a track's menu offers Play From Here after Play Now, except on the last track", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await openRumours(c);
+  c.click(row(c, 2));
+  await c.until(() => !c.$("#popover").hidden);
+  assert.equal(c.text("#popover .pop-title"), "2. Dreams");
+  assert.deepEqual(menu(c), ["Play Now", "Play From Here", "Add Next", "Queue", "Start Radio"]);
+  c.run("closePopover()");
+  await tick(20);
+  c.click(row(c, 4));
+  await c.until(() => !c.$("#popover").hidden);
+  assert.deepEqual(menu(c), ["Play Now", "Add Next", "Queue", "Start Radio"]);
+});
+
+test("Play Now plays the track; playing a second track afterwards still works (no InvalidItemKey)", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await openRumours(c);
+  c.click(row(c, 2));
+  await c.until(() => !c.$("#popover").hidden);
+  await pick(c, "Play Now");
+  await c.until(() => env.browse.actionsRun.length === 1);
+  await tick(30);
+  // Roon re-keyed every item after that action; the page must have the new keys.
+  c.click(row(c, 3));
+  await c.until(() => !c.$("#popover").hidden && c.text("#popover .pop-title") === "3. Never Going Back Again");
+  await pick(c, "Queue");
+  await c.until(() => env.browse.actionsRun.length === 2);
+  assert.deepEqual(env.browse.actionsRun.map((a) => `${a.action}: ${a.target}`), ["Play Now: 2. Dreams", "Queue: 3. Never Going Back Again"]);
+  assert.match(c.text("#toast"), /Queue: 3\. Never Going Back Again/);
+});
+
+test("Play From Here plays the track, then adds the later tracks in album order", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await openRumours(c);
+  c.click(row(c, 2));
+  await c.until(() => !c.$("#popover").hidden);
+  await pick(c, "Play From Here");
+  await c.until(() => env.browse.actionsRun.length === 3, 3000);
+  // Play Now on the track, then Add Next on the later ones last-first, so they end up in order.
+  assert.deepEqual(env.browse.actionsRun.map((a) => `${a.action}: ${a.target}`),
+    ["Play Now: 2. Dreams", "Add Next: 4. Don't Stop", "Add Next: 3. Never Going Back Again"]);
+  await c.until(() => /2 more tracks queued/.test(c.text("#toast")));
+});
+
+test("without a zone, Play From Here asks for one and plays nothing", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await openRumours(c);
+  c.click(row(c, 1));
+  await c.until(() => !c.$("#popover").hidden);
+  c.run("S.zoneId = null");
+  await pick(c, "Play From Here");
+  await c.until(() => /Pick a zone first/.test(c.text("#toast")));
+  await tick(30);
+  assert.equal(env.browse.actionsRun.length, 0);
+});
+
+test("clicking a row opens its menu where you clicked, top level with the row", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await openRumours(c);
+  const r = c.place(row(c, 2), { left: 200, top: 300, width: 700, height: 56 });
+  c.click(r.querySelector(".row-title"), { x: 450, y: 320 });
+  await c.until(() => !c.$("#popover").hidden);
+  assert.equal(c.$("#popover").style.top, "300px");
+  assert.equal(c.$("#popover").style.left, "434px"); // 16px left of the click
+});
+
+test("near the bottom of the screen the menu lines up with the row's bottom instead", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await openRumours(c);
+  const h = c.window.innerHeight;
+  const r = c.place(row(c, 2), { left: 200, top: h - 70, width: 700, height: 56 });
+  c.click(r.querySelector(".row-title"), { x: 450, y: h - 50 });
+  await c.until(() => !c.$("#popover").hidden);
+  assert.equal(c.$("#popover").style.top, `${h - 70 + 56 - 220}px`);
+});
+
+test("the … button keeps its menu just below the button", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await openRumours(c);
+  const more = c.place(row(c, 2).querySelector("[data-more]"), { left: 860, top: 310, width: 34, height: 34 });
+  c.click(more, { x: 870, y: 320 });
+  await c.until(() => !c.$("#popover").hidden);
+  assert.equal(c.$("#popover").style.top, `${310 + 34 + 8}px`);
+  assert.equal(c.$("#popover").style.left, `${860 + 34 - 240}px`); // right edges line up
+});
+
+test("a keyboard-opened menu (Enter) uses the button-style placement", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await openRumours(c);
+  const r = c.place(row(c, 2), { left: 200, top: 300, width: 700, height: 56 });
+  c.click(r, { keyboard: true });
+  await c.until(() => !c.$("#popover").hidden);
+  assert.equal(c.$("#popover").style.top, `${300 + 56 + 8}px`);
+});
+
+/* ---------- artist links ---------- */
+
+// An album page as Roon sends it: album artist as the list's subtitle, track
+// credits (performers, then composers) as each track's subtitle.
+function albumRoutes(albumArtist, credits) {
+  return {
+    "/api/browse": (req) => req.body.input
+      ? { action: "list", list: { title: "Search", count: 0, level: 0 }, items: [] } // the artist lookup
+      : { action: "list", list: { title: "Some Album", subtitle: albumArtist, count: credits.length + 1, level: 2, image_key: "a1" },
+        items: [{ title: "Play Album", hint: "action_list", item_key: "p" }, ...credits.map((cr, i) => ({ title: `${i + 1}. Track ${i + 1}`, subtitle: cr, hint: "action_list", item_key: `k${i}` }))] },
+    "/api/search-overview": () => ({ sections: [] }),
+  };
+}
+async function openAlbum(c) {
+  await c.run(`(async () => { const r = await api("/api/browse", { ...bbase("browse"), item_key: "x" }); S.stack = [S.stack[0], makePage(r, { hierarchy: "browse" })]; render(); navigated(cur(), "/album/Some%20Album/x"); })()`);
+  await c.until(() => c.$(".hero-title"));
+}
+
+test("the album's artist in the header is a link to the artist's page", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: albumRoutes("Fleetwood Mac", ["Fleetwood Mac"]) });
+  t.after(c.close);
+  await openAlbum(c);
+  const link = c.$(".hero-sub .artist-link");
+  assert.equal(link.textContent, "Fleetwood Mac");
+  assert.equal(link.title, "Go to Fleetwood Mac");
+  c.click(link);
+  await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Fleetwood Mac"));
+});
+
+test("each artist credited on a track is its own link, and clicking one doesn't open the track's menu", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: albumRoutes("Various Artists", ["Deep Forest, Traditional, Michel Sanchez", "Earth, Wind & Fire", "Crosby, Stills, Nash & Young, Neil Young"]) });
+  t.after(c.close);
+  await openAlbum(c);
+  const names = (r) => [...c.$$(".row")[r].querySelectorAll(".artist-link")].map((b) => b.dataset.name);
+  assert.deepEqual(names(0), ["Deep Forest", "Traditional", "Michel Sanchez"]);
+  assert.deepEqual(names(1), ["Earth, Wind & Fire"], "band names with a comma stay whole");
+  assert.deepEqual(names(2), ["Crosby, Stills, Nash & Young", "Neil Young"]);
+  assert.equal(c.$$(".row")[0].querySelector(".row-sub").textContent, "Deep Forest, Traditional, Michel Sanchez", "reads as before");
+  c.click(c.$$(".row")[0].querySelectorAll(".artist-link")[1]);
+  await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Traditional"));
+  await tick(20);
+  assert.equal(c.$("#popover").hidden, true, "no track menu");
+});
+
+test("Various Artists isn't a link; the album header of an artist page isn't either", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: albumRoutes("Various Artists", ["Enigma"]) });
+  t.after(c.close);
+  await openAlbum(c);
+  assert.equal(c.text(".hero-sub"), "Various Artists");
+  assert.equal(c.$(".hero-sub .artist-link"), null);
+  // An artist's own page ("12 Albums" under the name) has no artist link
+  c.run(`S.stack.push(makePage({ list: { title: "Enigma", subtitle: "12 Albums", count: 1, level: 3, image_key: "e" }, items: [{ title: "MCMXC a.D.", subtitle: "Enigma", hint: "list", item_key: "z" }] }, { hierarchy: "browse", round: true })); render(); navigated(cur(), "/artist/Enigma");`);
+  assert.equal(c.text(".hero-sub"), "12 Albums");
+  assert.equal(c.$(".hero-sub .artist-link"), null);
+  assert.ok(c.$(".page.wide"), "an artist's page uses the full width, like My Artists");
+  c.window.history.back();
+  await c.until(() => c.text(".hero-title") === "Some Album");
+  assert.equal(c.$(".page.wide"), null, "an album page keeps its normal width");
+});
+
+test("an artist's page shows Appearances above Similar artists; a cover opens that album", async (t) => {
+  const deepArtist = {
+    found: true, name: "Benny Andersson", genres: [], bio: null,
+    appearances: [{ title: "Voyage", artist: "ABBA", year: 2021, image_src: "/api/dimage/v" }, { title: "Chess", artist: "Various Artists", year: 1984, image_src: null }],
+    similar: [{ name: "Björn Ulvaeus", image_src: null }],
+  };
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/deep/artist": () => deepArtist,
+    "/api/browse": () => ({ action: "list", list: { title: "Search", count: 0, level: 0 }, items: [] }),
+    "/api/search-overview": () => ({ sections: [] }),
+  } });
+  t.after(c.close);
+  c.run(`S.stack = [{ kind: "home" }, makePage({ list: { title: "Benny Andersson", subtitle: "2 Albums", count: 1, level: 3, image_key: "b" }, items: [{ title: "Piano", subtitle: "Benny Andersson", hint: "list", item_key: "z", image_key: "p" }] }, { hierarchy: "browse", round: true })]; render();`);
+  await c.until(() => c.$(".appears .app-card"));
+  // top to bottom: Main albums (the artist's own), then Appearances, then Similar artists
+  assert.deepEqual(c.$$(".page .section-title").map((h) => h.textContent), ["Main albums", "Appearances", "Similar artists"]);
+  const pos = (el) => [...c.$(".page").querySelectorAll("*")].indexOf(el);
+  assert.ok(pos(c.$("#listBody .card")) < pos(c.$(".appears")), "the albums come before Appearances");
+  assert.ok(pos(c.$("#deepInfo")) < pos(c.$("#listBody")), "the biography stays above the albums");
+  const cards = c.$$(".appears .app-card");
+  assert.deepEqual(cards.map((b) => `${b.querySelector(".app-title").textContent} — ${b.querySelector(".app-sub").textContent}`), ["Voyage — ABBA · 2021", "Chess — Various Artists · 1984"]);
+  assert.equal(cards[0].querySelector("img").getAttribute("src"), "/api/dimage/v?w=320", "a small cover");
+  c.click(cards[0]);
+  await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Voyage"));
+});
+
+const artistPage = (image) => `S.stack = [{ kind: "home" }, makePage({ list: { title: "X", subtitle: "1 Album", count: 1, level: 3, image_key: ${image ? '"b"' : "null"} }, items: [{ title: "A", hint: "list", item_key: "z", image_key: "p" }] }, { hierarchy: "browse", round: true })]; render();`;
+
+test("artist info shows 'Loading…' while it's on its way, then the info", async (t) => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/deep/artist": async () => { await gate; return { found: true, name: "X", genres: [], bio: { text: "A long story." }, appearances: [], similar: [] }; } } });
+  t.after(c.close);
+  c.run(artistPage(true));
+  await c.until(() => c.$("#deepInfo .deep-loading"));
+  assert.equal(c.text("#deepInfo"), "Loading artist info…");
+  c.run("render()"); // a redraw meanwhile keeps the note and doesn't ask twice
+  assert.equal(c.text("#deepInfo"), "Loading artist info…");
+  release();
+  await c.until(() => c.$("#deepInfo .longtext"));
+  assert.match(c.text("#deepInfo .lt-body"), /A long story\./);
+  assert.equal(c.callsTo("/api/deep/artist").length, 1);
+});
+
+test("an artist page with no albums of their own has no Main albums heading", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/deep/artist": () => ({ found: true, name: "X", genres: [], bio: null, appearances: [{ title: "Chess", artist: "Various Artists" }], similar: [] }) } });
+  t.after(c.close);
+  c.run(`S.stack = [{ kind: "home" }, makePage({ list: { title: "X", subtitle: "0 Albums", count: 0, level: 3, image_key: "b" }, items: [] }, { hierarchy: "browse", round: true })]; render();`);
+  await c.until(() => c.$("#deepMore .appears"));
+  assert.deepEqual(c.$$(".page .section-title").map((h) => h.textContent), ["Appearances"]);
+});
+
+test("an artist without a photo gets their info too; no biography says so", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/deep/artist": () => ({ found: true, name: "X", genres: [], bio: null, appearances: [], similar: [] }) } });
+  t.after(c.close);
+  c.run(artistPage(false));
+  assert.equal(c.$(".hero"), null, "no photo: plain header");
+  await c.until(() => c.$("#deepInfo .deep-none"));
+  assert.equal(c.text("#deepInfo .deep-none"), "Roon has no biography for this artist.");
+});
+
+test("if the artist info request fails, it's tried again", async (t) => {
+  let n = 0;
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/deep/artist": () => (++n === 1 ? { __status: 500, body: { error: "connector restarting" } } : { found: true, name: "X", genres: [], bio: { text: "Back again." }, appearances: [], similar: [] }) } });
+  t.after(c.close);
+  c.run(artistPage(true));
+  await c.until(() => c.$("#deepInfo .longtext"), 5000);
+  assert.equal(n, 2);
+});
+
+test("an artist with no appearances has no Appearances section", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/deep/artist": () => ({ found: true, name: "X", genres: [], bio: null, appearances: [], similar: [{ name: "Y" }] }) } });
+  t.after(c.close);
+  c.run(`S.stack = [{ kind: "home" }, makePage({ list: { title: "X", subtitle: "1 Album", count: 1, level: 3, image_key: "b" }, items: [{ title: "A", hint: "list", item_key: "z", image_key: "p" }] }, { hierarchy: "browse", round: true })]; render();`);
+  await c.until(() => c.$("#deepMore .section-title"));
+  assert.deepEqual(c.$$(".page .section-title").map((h) => h.textContent), ["Main albums", "Similar artists"]);
+});
+
+test("closing a menu without choosing puts Roon's browse position back", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await openRumours(c);
+  c.click(row(c, 1));
+  await c.until(() => !c.$("#popover").hidden);
+  const before = c.callsTo("/api/action").length;
+  c.document.body.dispatchEvent(new c.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await c.until(() => c.callsTo("/api/action").length === before + 1);
+  assert.equal(c.$("#popover").hidden, true);
+  assert.equal(c.callsTo("/api/action").at(-1).body.restore_level, 3);
+  assert.equal(env.browse.actionsRun.length, 0);
+});

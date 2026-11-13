@@ -1,0 +1,59 @@
+"use strict";
+// Layout rules that live in app.css. The simulated browser does no layout, so
+// these check the rules themselves: which columns join as tables widen and in
+// what order, which pages use the full width, and the genre mosaic.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+
+const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
+
+// Every "@container <name> (min-width: Npx) { … .f-xxx { display: block; } }" → [N, column]
+function columnSteps(name) {
+  const re = new RegExp(`@container ${name} \\(min-width: (\\d+)px\\) \\{([^\\n]*)\\}`, "g");
+  return [...css.matchAll(re)].map((m) => [Number(m[1]), (/\.(f-\w+) \{ display: block; \}/.exec(m[2]) || [])[1]]);
+}
+
+for (const [table, page] of [["ftable", "My Tracks"], ["htable", "History"]]) {
+  test(`${page}: Year, Plays, Last played and Format join in that order as the table widens`, () => {
+    const steps = columnSteps(table);
+    assert.deepEqual(steps.map((s) => s[1]), ["f-year", "f-plays", "f-last", "f-format"]);
+    const widths = steps.map((s) => s[0]);
+    assert.deepEqual(widths, [...widths].sort((a, b) => a - b), "each needs more room than the one before");
+    assert.match(css, new RegExp(`\\.${table === "ftable" ? "ftable" : "htable"} \\{[^}]*container: ${table} / inline-size`), "measured from the table's own width (live on resize)");
+  });
+}
+
+test("each step adds exactly one column width to the grid", () => {
+  const re = /@container ftable \(min-width: \d+px\) \{ \.fhead, \.frow \{ --fx: ([^;]*); \}/g;
+  const counts = [...css.matchAll(re)].map((m) => m[1].trim().split(/\s+/).length);
+  assert.deepEqual(counts, [1, 2, 3, 4]);
+});
+
+test("extra columns are hidden until there's room, and on phones", () => {
+  assert.match(css, /\.f-x \{ display: none;/);
+  assert.match(css, /@media \(max-width: 820px\) \{[\s\S]*?\.f-artist, \.f-album, \.f-len, \.frow \.f-x \{ display: none; \}/);
+  assert.match(css, /\.h-when, \.h-pct, \.h-len, \.h-artist, \.h-album, \.hrow \.f-x \{ display: none; \}/);
+});
+
+test("Home, the library pages, genre pages and History use widths up to 2200px", () => {
+  assert.match(css, /\.page\.home, \.page\.wide, \.page\.genre-page \{ max-width: 2200px; \}/);
+  assert.match(css, /\.page\.history \{ max-width: 2200px; \}/);
+  assert.match(css, /\.page\.wide \.grid \{ grid-template-columns: repeat\(auto-fill, minmax\(150px, 1fr\)\)/, "fixed-size covers: wider shows more");
+});
+
+test("the Genres mosaic grows to 6 then 8 columns, one wide tile per row", () => {
+  assert.match(css, /@media \(min-width: 1500px\) \{\s*\.page\.wide \.genre-grid \{ grid-template-columns: repeat\(6,[\s\S]*?nth-child\(5n\+3\) \{ grid-column: span 2;/);
+  assert.match(css, /@media \(min-width: 2000px\) \{\s*\.page\.wide \.genre-grid \{ grid-template-columns: repeat\(8,[\s\S]*?nth-child\(7n\+4\) \{ grid-column: span 2;/);
+});
+
+test("cover strips (Home, genre pages) fit whole covers: 3 to 11 across", () => {
+  const ns = [...css.matchAll(/\.home \.strip, \.genre-page \.strip \{ --n: (\d+);/g)].map((m) => Number(m[1]));
+  assert.deepEqual(ns, [3, 4, 5, 6, 7, 8, 9, 10, 11]);
+});
+
+test("the level meter panel is see-through", () => {
+  const m = /\.np-scope \{[^}]*background: rgba\(8, 8, 16, ([\d.]+)\)/.exec(css);
+  assert.ok(m && Number(m[1]) <= 0.3);
+});

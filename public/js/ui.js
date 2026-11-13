@@ -1,0 +1,141 @@
+"use strict";
+// Roon Web: Everything else on screen: toasts, scrolling, click delegation, keyboard, the theme switch.
+// Plain script sharing one global scope with the others; index.html loads them in order.
+
+/* ======================================================================
+   Misc UI
+   ====================================================================== */
+
+let toastTimer;
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+}
+
+function openSidebar() { $("#sidebar").classList.add("open"); $("#scrim").classList.add("show"); }
+function closeSidebar() { $("#sidebar").classList.remove("open"); $("#scrim").classList.remove("show"); }
+// Scroll a sideways strip (shelves, Recent activity) by most of its width.
+function scrollStrip(st, dir) { if (st) st.scrollBy({ left: Number(dir) * st.clientWidth * 0.8, behavior: "smooth" }); }
+
+Object.assign(ACTIONS, {
+  "open-sidebar": () => openSidebar(),
+  "close-sidebar": () => closeSidebar(),
+  "focus-search": () => $("#searchInput").focus(),
+  "toggle-theme": () => toggleTheme(),
+});
+
+function onScroll() {
+  $("#topbarTitle").classList.toggle("show", view.scrollTop > 140);
+}
+view.addEventListener("scroll", onScroll, { passive: true });
+
+/* ---------- global click delegation ---------- */
+
+document.addEventListener("pointerdown", (e) => {
+  if (!S.pop) return;
+  if (popEl.contains(e.target)) return;
+  const anchor = popAnchor();
+  if (anchor && anchor.contains(e.target)) return;
+  closePopover();
+});
+
+document.addEventListener("click", (e) => {
+  if (!popEl.contains(e.target)) lastClick = e.detail > 0 ? { x: e.clientX, target: e.target } : null;
+  // Buttons that say what they do (data-action): each script registers its own in ACTIONS.
+  const a = e.target.closest("[data-action]");
+  const run = a && ACTIONS[a.dataset.action];
+  if (run) return run(a, e);
+  // Rows, cards and links inside the page, by what they point at.
+  if (!view.contains(e.target)) return;
+  const page = cur();
+  const hm = e.target.closest("[data-hmore]");
+  if (hm && page && page.kind === "history") return showHistoryActions(page.items[Number(hm.dataset.hmore)], hm);
+  if (page && page.kind === "favs") {
+    const fs = e.target.closest("[data-fav-sort]");
+    if (fs) return sortLibrary(page, fs.dataset.favSort);
+    if (!page.items) return;
+    const la = e.target.closest("[data-lib-artist]");
+    if (la) { const ar = page.items[Number(la.dataset.libArtist)]; return ar && openArtistByName(ar.name); }
+    const fp = e.target.closest("[data-fav-play]");
+    if (fp) { const al = page.items[Number(fp.dataset.favPlay)]; return al && playFavourites({ kind: "album", key: al.key, mode: "now" }, `Playing ${al.title}`); }
+    const fo = e.target.closest("[data-fav-open]");
+    if (fo) { const al = page.items[Number(fo.dataset.favOpen)]; return al && openAlbumByName(al.title, clean(al.artist || "")); }
+    const fm = e.target.closest("[data-fav-more]");
+    if (fm) return showFavTrackActions(page, Number(fm.dataset.favMore), fm);
+    const fr = e.target.closest("[data-fav-track]");
+    if (fr) return showFavTrackActions(page, Number(fr.dataset.favTrack), fr);
+    return;
+  }
+  if (!page || page.kind !== "list") return;
+  const play = e.target.closest("[data-play]");
+  if (play) return quickPlay(page.items[Number(play.dataset.play)], page);
+  const more = e.target.closest("[data-more]");
+  if (more) return showActions(page.items[Number(more.dataset.more)], more);
+  const it = e.target.closest("[data-i]");
+  if (it) return openItem(page.items[Number(it.dataset.i)], it, { round: it.dataset.round === "1" });
+});
+
+view.addEventListener("keydown", (e) => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches(".row[data-i], .frow[data-fav-track], .frow[data-i]")) { e.preventDefault(); e.target.click(); }
+});
+view.addEventListener("input", (e) => {
+  if (e.target.id === "srFilter") { const p = cur(); p.srFilter = e.target.value; renderSearchBody(p); return; }
+  if (e.target.id !== "filterInput") return;
+  const page = cur();
+  page.filter = e.target.value;
+  // Long lists: redraw once typing pauses, not on every key.
+  clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => { if (cur() === page) renderListBody(page); }, page.items.length > 300 ? 150 : 0);
+});
+let filterTimer = null;
+
+$("#searchForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const q = $("#searchInput").value;
+  $("#searchInput").blur();
+  openSearch(q);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (S.pop) return closePopover();
+    if (!$("#queueDrawer").hidden) { $("#queueDrawer").hidden = true; return; }
+    if (!$("#nowPlaying").hidden) return closeNowPlaying();
+    closeSidebar();
+    return;
+  }
+  const typing = e.target.closest("input, textarea, [contenteditable]");
+  if (typing) return;
+  if (e.key === " " && !e.target.closest("button, [role=button]")) { e.preventDefault(); control("playpause"); }
+  else if (e.key === "/") { e.preventDefault(); $("#searchInput").focus(); }
+  else if (e.key === "Backspace" || (e.altKey && e.key === "ArrowLeft")) { e.preventDefault(); back(); }
+});
+
+window.addEventListener("resize", () => { if (S.pop) positionPopover(S.pop.anchor); tick(); });
+const mq = matchMedia("(prefers-color-scheme: dark)");
+(mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(() => { readColors(); tick(); renderThemeBtn(); });
+
+/* ---------- light / dark switch (beside the logo) ---------- */
+// Until it's used, the page follows the device's setting. A choice is saved
+// per browser and applied in index.html before anything is drawn.
+const effectiveTheme = () => document.documentElement.dataset.theme || (mq.matches ? "dark" : "light");
+function renderThemeBtn() {
+  const btn = $("#themeBtn");
+  if (!btn) return;
+  const dark = effectiveTheme() === "dark";
+  const label = dark ? "Switch to light mode" : "Switch to dark mode";
+  btn.innerHTML = icon(dark ? "sun" : "moon");
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+}
+function toggleTheme() {
+  const next = effectiveTheme() === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  lsSet("roonweb.theme", next);
+  readColors(); // the seek bar is drawn on a canvas with the theme's colours
+  tick();
+  renderThemeBtn();
+}

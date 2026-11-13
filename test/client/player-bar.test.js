@@ -1,0 +1,216 @@
+"use strict";
+// The player bar: what's playing (with its format), the transport buttons,
+// shuffle / repeat, the signal-path crystal, DSP presets (button, popup and
+// the label under the zone), the zone picker and volume.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { bootClient, makeZone, tick } = require("../helpers/client");
+
+const ok = () => ({ ok: true });
+const dspState = { zone_id: "z1", available: true, on: true, preset: "LoungeCasual+4", modified: true, presets: ["ADAM D3V", "LoungeCasual+4", "Nothing"], parts: [] };
+const boot = (o = {}) => bootClient({
+  zones: o.zones || [makeZone()],
+  routes: {
+    "/api/transport/control": ok, "/api/transport/settings": ok, "/api/transport/volume": ok, "/api/transport/mute": ok,
+    "GET /api/dsp": () => o.dsp || dspState,
+    "POST /api/dsp": (req) => ({ ...dspState, ...(req.body.preset ? { preset: req.body.preset, modified: false } : { on: req.body.enabled }), changed: true }),
+    "/api/signal-path/z1": () => null,
+    ...(o.routes || {}),
+  },
+});
+const btn = (c, ctl) => c.$(`#transportButtons [data-ctl="${ctl}"]`);
+
+test("the bar shows the track, artist and format; the tab title follows", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  c.push({ type: "formats", formats: { z1: { format: "FLAC 96kHz 24bit", channels: 2, quality: "lossless" } } });
+  assert.equal(c.text("#npMini .t"), "Dream On");
+  assert.equal(c.text("#npMini .s"), "Aerosmith · Aerosmith"); // artist · album (makeZone's album is named after the band)
+  assert.equal(c.text("#npMini .f"), "FLAC 96kHz 24bit 2ch");
+  assert.equal(c.document.title, "Dream On · Aerosmith");
+});
+
+test("the bar's artist and album are links; the rest of the track opens Now Playing", async (t) => {
+  const c = await boot({ zones: [makeZone({ now_playing: { three_line: { line1: "Islands in the Stream", line2: "Kenny Rogers / Dolly Parton", line3: "Eyes That See in the Dark" } } })] });
+  t.after(c.close);
+  const s = c.$("#npMini .s");
+  assert.deepEqual([...s.querySelectorAll('[data-action="open-artist"]')].map((b) => b.dataset.name), ["Kenny Rogers", "Dolly Parton"]);
+  assert.equal(s.querySelector('[data-action="open-album"]').dataset.title, "Eyes That See in the Dark");
+  c.click(s.querySelector('[data-action="open-artist"]'));
+  await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Kenny Rogers"));
+  assert.equal(c.$("#nowPlaying").hidden, true, "an artist link doesn't open Now Playing");
+  c.click("#npMini .t");
+  await c.until(() => !c.$("#nowPlaying").hidden);
+});
+
+test("Now Playing's album and artists are links; one closes Now Playing and opens the page", async (t) => {
+  const c = await boot({ zones: [makeZone({ now_playing: { three_line: { line1: "Dream On", line2: "Aerosmith", line3: "Aerosmith (1973)" } } })] });
+  t.after(c.close);
+  c.click("#npMini .np-open");
+  await c.until(() => c.$(".np-line [data-action]"));
+  assert.equal(c.$('.np-line [data-action="open-album"]').dataset.title, "Aerosmith (1973)");
+  c.click('.np-line [data-action="open-artist"]');
+  await c.until(() => c.$("#nowPlaying").hidden);
+  await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Aerosmith"));
+});
+
+test("previous, play/pause and next send their command to the zone", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  assert.equal(btn(c, "playpause").getAttribute("aria-label"), "Pause"); // playing
+  for (const ctl of ["previous", "playpause", "next"]) c.click(btn(c, ctl));
+  await c.until(() => c.callsTo("/api/transport/control").length === 3);
+  assert.deepEqual(c.callsTo("/api/transport/control").map((x) => x.body.control), ["previous", "playpause", "next"]);
+  assert.equal(c.callsTo("/api/transport/control")[0].body.zone_id, "z1");
+});
+
+test("buttons Roon says aren't allowed are disabled", async (t) => {
+  const c = await boot({ zones: [makeZone({ is_next_allowed: false, state: "paused" })] });
+  t.after(c.close);
+  assert.equal(btn(c, "next").disabled, true);
+  assert.equal(btn(c, "playpause").getAttribute("aria-label"), "Play");
+});
+
+test("shuffle toggles; repeat cycles off → all → one → off", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  c.click(btn(c, "shuffle"));
+  await c.until(() => c.callsTo("/api/transport/settings").length === 1);
+  assert.deepEqual(c.callsTo("/api/transport/settings")[0].body.settings, { shuffle: true });
+  const loops = [];
+  for (const loop of ["disabled", "loop", "loop_one"]) {
+    c.push({ type: "zones", zones: [makeZone({ settings: { shuffle: false, loop } })] });
+    c.click(btn(c, "loop"));
+    await c.until(() => c.callsTo("/api/transport/settings").length === loops.length + 2);
+    loops.push(c.callsTo("/api/transport/settings").at(-1).body.settings.loop);
+  }
+  assert.deepEqual(loops, ["loop", "loop_one", "disabled"]);
+  assert.equal(btn(c, "loop").getAttribute("aria-label"), "Repeat one");
+});
+
+test("the signal-path crystal takes Roon's colour and opens its panel; off when nothing plays", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  c.push({ type: "formats", formats: { z1: { format: "FLAC", quality: "enhanced" } } });
+  const crystal = c.$(".crystal-btn");
+  assert.ok(crystal.querySelector("svg.crystal.q-enhanced"));
+  assert.match(crystal.getAttribute("aria-label"), /^Signal path: /);
+  c.click(crystal);
+  await c.until(() => !c.$("#popover").hidden && c.$("#popover").classList.contains("signal"));
+  c.push({ type: "zones", zones: [makeZone({ now_playing: null, state: "stopped" })] });
+  assert.equal(c.$(".crystal-btn").disabled, true);
+});
+
+test("the zone button shows the current DSP preset, * when edited in Roon", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  await c.until(() => c.text("#zoneBtn .zone-dsp") === "LoungeCasual+4*");
+  assert.match(c.$("#zoneBtn").title, /Office · .*LoungeCasual\+4\*/);
+  assert.ok(c.$('[data-action="dsp"]').classList.contains("on"), "the DSP button shows DSP is on");
+});
+
+test("a DSP change made in another tab shows here at once", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  await c.until(() => c.text("#zoneBtn .zone-dsp") === "LoungeCasual+4*");
+  c.push({ type: "dsp", zone_id: "z1", dsp: { ...dspState, preset: "Nothing", modified: false } });
+  assert.equal(c.text("#zoneBtn .zone-dsp"), "Nothing");
+  // another zone's change doesn't touch this one's label
+  c.push({ type: "dsp", zone_id: "z9", dsp: { ...dspState, zone_id: "z9", preset: "ADAM D3V" } });
+  assert.equal(c.text("#zoneBtn .zone-dsp"), "Nothing");
+});
+
+test("the DSP label says DSP off (greyed) or DSP on, and nothing without DSP", async (t) => {
+  for (const [d, label, off] of [[{ ...dspState, on: false }, "DSP off", true], [{ ...dspState, preset: null }, "DSP on", false]]) {
+    const c = await boot({ dsp: d });
+    await c.until(() => c.text("#zoneBtn .zone-dsp") === label);
+    assert.equal(c.$("#zoneBtn .zone-dsp").classList.contains("off"), off);
+    c.close();
+  }
+  const c = await boot({ dsp: { available: false, reason: "No DSP" } });
+  t.after(c.close);
+  await tick(30);
+  assert.equal(c.$("#zoneBtn .zone-dsp"), null);
+});
+
+test("the DSP popup lists the presets (active ticked) and loads the one picked", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  c.click('[data-action="dsp"]');
+  await c.until(() => c.$$("#popover [data-dsp-preset]").length === 3);
+  assert.equal(c.text("#popover .pop-title"), "DSP · Office");
+  assert.equal(c.text("#popover .dsp-pill"), "On");
+  assert.equal(c.$("#popover .menu-item.sel").dataset.dspPreset, "LoungeCasual+4");
+  assert.equal(c.text("#popover .dsp-mod"), "edited");
+  c.click('[data-dsp-preset="ADAM D3V"]');
+  await c.until(() => c.callsTo("/api/dsp", "POST").length);
+  assert.deepEqual(c.callsTo("/api/dsp", "POST")[0].body, { zone_id: "z1", preset: "ADAM D3V" });
+  await c.until(() => c.text("#zoneBtn .zone-dsp") === "ADAM D3V");
+  assert.equal(c.text("#toast"), "DSP preset: ADAM D3V");
+});
+
+test("the DSP engine switch turns DSP off", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  c.click('[data-action="dsp"]');
+  await c.until(() => c.$("#popover [data-dsp-toggle]"));
+  c.click("#popover [data-dsp-toggle]");
+  await c.until(() => c.callsTo("/api/dsp", "POST").length);
+  assert.deepEqual(c.callsTo("/api/dsp", "POST")[0].body, { zone_id: "z1", enabled: false });
+  await c.until(() => c.text("#zoneBtn .zone-dsp") === "DSP off");
+});
+
+test("the DSP popup explains when a zone has no DSP", async (t) => {
+  const c = await boot({ dsp: { available: false, reason: "This zone's device has no DSP settings in Roon" } });
+  t.after(c.close);
+  c.click('[data-action="dsp"]');
+  await c.until(() => /no DSP settings/.test(c.text("#popover")));
+  assert.equal(c.$("#popover [data-dsp-preset]"), null);
+});
+
+test("the zone picker lists zones, ticks the current one and switches", async (t) => {
+  const c = await boot({ zones: [makeZone(), makeZone({ zone_id: "z2", display_name: "Lounge", state: "paused" })] });
+  t.after(c.close);
+  c.click("#zoneBtn");
+  await c.until(() => c.$$("#popover .zitem").length === 2);
+  assert.equal(c.$("#popover .zitem.sel").dataset.zone, "z1");
+  c.click('#popover [data-zone="z2"]');
+  assert.equal(c.run("S.zoneId"), "z2");
+  assert.match(c.text("#zoneBtn"), /Lounge/);
+  assert.equal(c.$("#popover").hidden, true);
+});
+
+test("volume: the slider sets the level, the speaker mutes", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  c.click("#volBtn");
+  await c.until(() => c.$("#popover input[data-vol]"));
+  const r = c.$("#popover input[data-vol]");
+  r.value = "55";
+  r.dispatchEvent(new c.window.Event("input", { bubbles: true }));
+  assert.equal(c.text('[data-vol-label="o1"]'), "55");
+  await c.until(() => c.callsTo("/api/transport/volume").length);
+  assert.deepEqual(c.callsTo("/api/transport/volume")[0].body, { output_id: "o1", how: "absolute", value: 55 });
+  c.click("#popover [data-vol-mute]");
+  await c.until(() => c.callsTo("/api/transport/mute").length);
+  assert.deepEqual(c.callsTo("/api/transport/mute")[0].body, { output_id: "o1", how: "mute" });
+});
+
+test("volume on step-only devices uses − and + buttons", async (t) => {
+  const z = makeZone({ outputs: [{ output_id: "o9", display_name: "Amp", volume: { type: "incremental", is_muted: false } }] });
+  const c = await boot({ zones: [z] });
+  t.after(c.close);
+  c.click("#volBtn");
+  await c.until(() => c.$("#popover [data-vol-step]"));
+  c.click('#popover [data-vol-step="1"]');
+  await c.until(() => c.callsTo("/api/transport/volume").length);
+  assert.deepEqual(c.callsTo("/api/transport/volume")[0].body, { output_id: "o9", how: "relative_step", value: 1 });
+});
+
+test("zones get a device icon from their name", async (t) => {
+  const c = await boot({ zones: [makeZone({ display_name: "Living Room TV" })] });
+  t.after(c.close);
+  assert.equal(c.run("deviceKind(zone())"), "tv");
+  assert.equal(c.run(`deviceKind({ zone_id: "x", display_name: "Kitchen CCA", outputs: [] })`), "cast");
+  assert.equal(c.run(`deviceKind({ zone_id: "x", display_name: "Mystery", outputs: [] })`), null);
+});

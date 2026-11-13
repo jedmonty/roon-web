@@ -1,0 +1,94 @@
+"use strict";
+// Roon Web: building blocks the pages share: cover art, cover cards, strip
+// cards, and infinite loading for long lists.
+// Plain script sharing one global scope with the others; index.html loads them in order.
+
+/* ---------- updating only what changed ---------- */
+
+// Set an element's content, unless it's exactly what's already there. Zone
+// updates arrive often (any zone's volume, any zone starting a track) and most
+// change nothing a given block shows; rebuilding it anyway re-creates its
+// images, loses focus and hover, and forces layout. Every write to a patched
+// element must go through patch (or clear el._html), or it may be skipped.
+function patch(el, html) {
+  if (!el || el._html === html) return false;
+  el._html = html;
+  el.innerHTML = html;
+  return true;
+}
+
+/* ---------- cover art and cards ---------- */
+
+// A picture (src: a finished URL from img() or thumb()), or for a person
+// without one their initials, or nothing (the placeholder colour shows).
+function artImg(src, { round = false, name = "", lazy = true } = {}) {
+  if (src) return `<img${lazy ? ' loading="lazy" decoding="async"' : ""} src="${esc(src)}" alt="">`;
+  return round && name ? `<span class="initials">${esc(initials(name))}</span>` : "";
+}
+
+// A cover in a grid (albums, artists, playlists …): the art and the text open
+// it, an optional Play button shows on hover. `open` and `play` are the data
+// attributes that say what clicking does (already escaped), e.g. 'data-i="3"'.
+function coverCard({ src, round = false, title, sub, open, play }) {
+  return `<div class="card${round ? " round" : ""}">
+    <div class="art-wrap">
+      <button class="art${src ? "" : " placeholder"}" ${open} aria-label="${esc(title)}">${artImg(src, { round, name: title })}</button>
+      ${play ? `<button class="hover-play" ${play} aria-label="Play ${esc(title)}">${icon("play")}</button>` : ""}
+    </div>
+    <button class="card-text" ${open} tabindex="-1">
+      <div class="card-title">${esc(title)}</div>
+      ${sub ? `<div class="card-sub">${esc(sub)}</div>` : ""}
+    </button>
+  </div>`;
+}
+
+// A card in a sideways-scrolling strip (Home's Recent activity, a genre's
+// shelves): one button. `attrs` say what clicking does (already escaped).
+function stripCard({ src, round = false, title, sub, kicker, attrs }) {
+  return `<button class="strip-card${round ? " round" : ""}" ${attrs}>
+    <div class="art${src ? "" : " placeholder"}">${artImg(src, { round, name: title })}</div>
+    ${kicker != null ? `<div class="kicker">${esc(kicker)}</div>` : ""}
+    <div class="card-title">${esc(title)}</div>
+    ${sub ? `<div class="card-sub">${esc(sub)}</div>` : ""}
+  </button>`;
+}
+
+/* ---------- infinite loading ----------
+   Long lists (browse lists, Albums / Artists / Tracks, History) load 100
+   rows at a time. Each draws an end-of-list marker (a "sentinel", followed by
+   a spinner) while there's more; the pager loads the next page when the marker
+   comes within LIST_AHEAD of the bottom of the view. Only the page showing
+   loads, so one watcher serves them all. */
+const LIST_AHEAD = "2000px";
+const pager = {
+  observer: null,
+  // After a list is drawn: watch its marker (if it has one).
+  watch(page, sel, load) {
+    this.stop();
+    const s = view.querySelector(sel);
+    if (!s) return;
+    this.observer = new IntersectionObserver((en) => {
+      if (en.some((x) => x.isIntersecting) && cur() === page) load();
+    }, { root: view, rootMargin: LIST_AHEAD });
+    this.observer.observe(s);
+  },
+  // After rows were added to the end: drop the marker (and its spinner) when
+  // everything's here, or, if the marker is still close (short rows), go
+  // straight on to the next page.
+  added(page, sel, load, more) {
+    const s = view.querySelector(sel);
+    if (!s) return;
+    if (!more) {
+      this.stop();
+      if (s.nextElementSibling && s.nextElementSibling.classList.contains("spinner")) s.nextElementSibling.remove();
+      s.remove();
+      return;
+    }
+    if (s.getBoundingClientRect().top - view.getBoundingClientRect().bottom < parseInt(LIST_AHEAD, 10)) {
+      setTimeout(() => { if (cur() === page) load(); }, 0);
+    }
+  },
+  stop() { if (this.observer) this.observer.disconnect(); this.observer = null; },
+};
+// The end-of-list marker a paged list draws while there's more to load.
+const sentinelHTML = (id) => `<div class="sentinel" id="${id}"></div><div class="spinner"></div>`;

@@ -1,0 +1,332 @@
+"use strict";
+// The connector's HTTP API, against a fake Roon Core and a stubbed Deep Roon.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { startServer, stopServer, stubDeep, api, srv } = require("../helpers/server");
+const { libraryTools } = require("../helpers/library");
+
+const SITE = "https://roonweb.example.net";
+const zone = (over = {}) => ({
+  zone_id: "z1", display_name: "Office", state: "playing", settings: {},
+  outputs: [{ output_id: "o1", display_name: "Office", volume: { type: "number", value: 40 } }], ...over,
+});
+let env;
+test.before(async () => { env = await startServer({ zones: [zone()], deep: libraryTools() }); });
+test.after(stopServer);
+test.beforeEach(() => { env.browse.actionsRun.length = 0; env.transport.calls.length = 0; stubDeep(srv.deep, libraryTools()); });
+const call = (p, body, headers) => api(env.base, p, body, headers);
+const level = async (session) => (await call("/api/load", { hierarchy: "browse", session, offset: 0, count: 1 })).body.list.level;
+
+/* ---------- pairing and cross-site access ---------- */
+
+test("ping: the connector's own pages are always authorised; other sites need a token", async () => {
+  assert.equal((await call("/api/ping")).body.authorized, true);
+  const r = await call("/api/ping", undefined, { Origin: SITE });
+  assert.equal(r.body.app, "roon-web");
+  assert.equal(r.body.core, "Test Core");
+  assert.equal(r.body.authorized, false);
+});
+
+test("another site without a token gets 401 (asking it to pair); images stay open", async () => {
+  const r = await call("/api/status", undefined, { Origin: SITE });
+  assert.equal(r.status, 401);
+  assert.equal(r.body.pair, true);
+  assert.equal(r.headers.get("access-control-allow-origin"), SITE);
+  assert.equal((await call("/api/image/abc", undefined, { Origin: SITE })).status, 200);
+});
+
+test("pairing: same-host pages don't pair; a wrong code fails; the right code gives a working token", async () => {
+  assert.equal((await call("/api/pair", { code: "123456" })).status, 400);
+  const wrong = srv.auth.code === "000000" ? "111111" : "000000";
+  assert.equal((await call("/api/pair", { code: wrong }, { Origin: SITE })).status, 401);
+  const ok = await call("/api/pair", { code: srv.auth.code, name: "Laptop" }, { Origin: SITE });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.core, "Test Core");
+  const auth = { Origin: SITE, Authorization: `Bearer ${ok.body.token}` };
+  assert.equal((await call("/api/status", undefined, auth)).status, 200);
+  assert.equal((await call("/api/status", undefined, { ...auth, Origin: "https://other.example" })).status, 401);
+  // Disconnect revokes it
+  await fetch(env.base + "/api/pair", { method: "DELETE", headers: auth });
+  assert.equal((await call("/api/status", undefined, auth)).status, 401);
+});
+
+test("CORS preflight is answered, including Chrome's private-network check", async () => {
+  const r = await fetch(env.base + "/api/browse", { method: "OPTIONS", headers: { Origin: SITE, "Access-Control-Request-Private-Network": "true" } });
+  assert.equal(r.status, 204);
+  assert.equal(r.headers.get("access-control-allow-private-network"), "true");
+  assert.match(r.headers.get("access-control-allow-headers"), /Authorization/);
+});
+
+/* ---------- browsing and actions ---------- */
+
+test("browse by path walks Roon's lists", async () => {
+  const r = await call("/api/browse", { hierarchy: "browse", session: "p1", path: ["Library", "Albums"] });
+  assert.equal(r.body.list.title, "Albums");
+  assert.equal(r.body.list.level, 2);
+  assert.equal((await call("/api/browse", { hierarchy: "browse", session: "p1", path: ["Library", "Nope"] })).status, 500);
+});
+
+test("an action goes back to the page's level and hands back the re-keyed items", async () => {
+  const s = "a1";
+  const albums = await call("/api/browse", { hierarchy: "browse", session: s, path: ["Library", "Albums"] });
+  const album = await call("/api/browse", { hierarchy: "browse", session: s, item_key: albums.body.items[0].item_key });
+  const track = album.body.items[2]; // 2. Dreams
+  const acts = await call("/api/browse", { hierarchy: "browse", session: s, item_key: track.item_key });
+  const playNow = acts.body.items.find((i) => i.title === "Play Now");
+  const r = await call("/api/action", { hierarchy: "browse", session: s, zone_id: "z1", item_key: playNow.item_key, restore_level: 3, reload: 5 });
+  assert.deepEqual(env.browse.actionsRun, [{ action: "Play Now", target: "2. Dreams", zone: "z1" }]);
+  assert.equal(r.body.items.length, 5);
+  assert.notEqual(r.body.items[2].item_key, track.item_key, "Roon re-keyed the list");
+  assert.equal(await level(s), 3);
+  // The old key fails like Roon's does; the fresh one works
+  const stale = await call("/api/browse", { hierarchy: "browse", session: s, item_key: track.item_key });
+  assert.equal(stale.status, 409, "a stale key is reported as such");
+  assert.deepEqual(stale.body, { error: "That list has changed in Roon", stale: true });
+  assert.equal((await call("/api/browse", { hierarchy: "browse", session: s, item_key: r.body.items[2].item_key })).body.action, "list");
+});
+
+test("quick play picks Play Now from an album's play menu, then restores the list", async () => {
+  const s = "q1";
+  const albums = await call("/api/browse", { hierarchy: "browse", session: s, path: ["Library", "Albums"] });
+  const r = await call("/api/quickplay", { hierarchy: "browse", session: s, zone_id: "z1", item_key: albums.body.items[1].item_key, restore_level: 2, reload: 3 });
+  assert.equal(r.status, 200);
+  assert.deepEqual(env.browse.actionsRun.map((a) => `${a.action}: ${a.target}`), ["Play Now: Greatest Hits"]);
+  assert.equal(await level(s), 2);
+  assert.equal(r.body.items.length, 3);
+});
+
+test("Play From Here: Play Now on the track, then Add Next on later tracks last-first (skipping Play Album)", async () => {
+  const s = "f1";
+  const albums = await call("/api/browse", { hierarchy: "browse", session: s, path: ["Library", "Albums"] });
+  await call("/api/browse", { hierarchy: "browse", session: s, item_key: albums.body.items[0].item_key });
+  const r = await call("/api/play-from-here", { hierarchy: "browse", session: s, zone_id: "z1", index: 1, title: "1. Second Hand News", restore_level: 3, reload: 5 });
+  assert.equal(r.status, 200);
+  assert.deepEqual(env.browse.actionsRun.map((a) => `${a.action}: ${a.target}`), [
+    "Play Now: 1. Second Hand News", "Add Next: 4. Don't Stop", "Add Next: 3. Never Going Back Again", "Add Next: 2. Dreams",
+  ]);
+  assert.match(r.body.message, /3 more tracks queued/);
+  assert.equal(r.body.items.length, 5, "the page gets its fresh list back");
+  assert.equal(await level(s), 3);
+});
+
+test("Play From Here finds the track by title if the list moved, and says when it's gone", async () => {
+  const s = "f2";
+  const albums = await call("/api/browse", { hierarchy: "browse", session: s, path: ["Library", "Albums"] });
+  await call("/api/browse", { hierarchy: "browse", session: s, item_key: albums.body.items[0].item_key });
+  const r = await call("/api/play-from-here", { hierarchy: "browse", session: s, zone_id: "z1", index: 0, title: "3. Never Going Back Again", restore_level: 3 });
+  assert.deepEqual(env.browse.actionsRun.map((a) => a.target), ["3. Never Going Back Again", "4. Don't Stop"]);
+  const gone = await call("/api/play-from-here", { hierarchy: "browse", session: s, zone_id: "z1", index: 0, title: "No Such Track", restore_level: 3 });
+  assert.equal(gone.body.is_error, true);
+  assert.equal((await call("/api/play-from-here", { hierarchy: "browse", session: s, index: 0, title: "x" })).status, 400, "needs restore_level");
+});
+
+test("the last track plays with nothing to queue", async () => {
+  const s = "f3";
+  const albums = await call("/api/browse", { hierarchy: "browse", session: s, path: ["Library", "Albums"] });
+  await call("/api/browse", { hierarchy: "browse", session: s, item_key: albums.body.items[0].item_key });
+  const r = await call("/api/play-from-here", { hierarchy: "browse", session: s, zone_id: "z1", index: 4, title: "4. Don't Stop", restore_level: 3 });
+  assert.equal(r.body.message, "Playing (no later tracks to queue)");
+  assert.equal(env.browse.actionsRun.length, 1);
+});
+
+/* ---------- transport ---------- */
+
+test("transport commands reach the zone or output", async () => {
+  await call("/api/transport/control", { zone_id: "z1", control: "next" });
+  await call("/api/transport/seek", { zone_id: "z1", seconds: 61.6 });
+  await call("/api/transport/volume", { output_id: "o1", how: "absolute", value: 55 });
+  await call("/api/transport/mute", { output_id: "o1", how: "mute" });
+  await call("/api/transport/settings", { zone_id: "z1", settings: { shuffle: true } });
+  await call("/api/transport/play_from_here", { zone_id: "z1", queue_item_id: 7 });
+  assert.deepEqual(env.transport.calls, [
+    { name: "control", args: ["z1", "next"] },
+    { name: "seek", args: ["z1", "absolute", 62] },
+    { name: "change_volume", args: ["o1", "absolute", 55] },
+    { name: "mute", args: ["o1", "mute"] },
+    { name: "change_settings", args: ["z1", { shuffle: true }] },
+    { name: "play_from_here", args: ["z1", 7] },
+  ]);
+});
+
+test("an unknown zone or output is an error", async () => {
+  const r = await call("/api/transport/control", { zone_id: "nope", control: "play" });
+  assert.equal(r.status, 404);
+  assert.equal(r.body.error, "Unknown zone");
+  assert.equal((await call("/api/transport/mute", { output_id: "nope", how: "mute" })).body.error, "Unknown output");
+});
+
+test("Clear queue goes through Deep Roon by zone name; without it, says so", async () => {
+  stubDeep(srv.deep, { roon_queue_clear: () => ({ removed: 3 }) });
+  const r = await call("/api/transport/clear_queue", { zone_id: "z1" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(srv.deep.calls, [{ tool: "roon_queue_clear", args: { zone: "Office" } }]);
+  srv.deep.ready = false;
+  const off = await call("/api/transport/clear_queue", { zone_id: "z1" });
+  assert.equal(off.status, 503);
+  assert.match(off.body.error, /needs Deep Roon/);
+});
+
+/* ---------- DSP ---------- */
+
+const dspRow = (over = {}) => ({ zone: "Office", dsp_on: true, preset: "Lounge", preset_modified: true, presets: ["Lounge", "Night"], parts: [{ part: "eq", on: true, gain: 3 }], ...over });
+
+test("DSP: the zone's state, active preset (edited) and presets", async () => {
+  stubDeep(srv.deep, { roon_dsp: () => ({ zones: [dspRow(), dspRow({ zone: "Kitchen" })] }), roon_dsp_set: () => ({}) });
+  const r = await call("/api/dsp?zone_id=z1");
+  assert.deepEqual(r.body, { zone_id: "z1", available: true, output: null, grouped: false, on: true, preset: "Lounge", modified: true, presets: ["Lounge", "Night"], parts: [{ part: "eq", on: true }] });
+  assert.deepEqual(srv.deep.calls[0], { tool: "roon_dsp", args: { zone: "Office" } });
+});
+
+test("DSP: a device without DSP, a grouped zone, and when it can't be used", async () => {
+  stubDeep(srv.deep, { roon_dsp: () => ({ zones: [{ zone: "Office", dsp: "not available" }] }), roon_dsp_set: () => ({}) });
+  assert.match((await call("/api/dsp?zone_id=z1")).body.reason, /no DSP settings/);
+  stubDeep(srv.deep, { roon_dsp: () => ({ zones: [dspRow({ output: "Left" }), dspRow({ output: "Right" })] }), roon_dsp_set: () => ({}) });
+  const g = (await call("/api/dsp?zone_id=z1")).body;
+  assert.equal(g.grouped, true); assert.equal(g.output, "Left");
+  stubDeep(srv.deep, { roon_dsp: () => ({ zones: [] }) }); // read-only Deep Roon: no roon_dsp_set
+  assert.match((await call("/api/dsp?zone_id=z1")).body.reason, /read-only/);
+  srv.deep.ready = false;
+  assert.match((await call("/api/dsp?zone_id=z1")).body.reason, /need Deep Roon/);
+  assert.equal((await call("/api/dsp?zone_id=nope")).status, 404);
+});
+
+test("DSP: loading a preset or switching DSP, then reading it back", async () => {
+  let state = dspRow();
+  stubDeep(srv.deep, {
+    roon_dsp: () => ({ zones: [state] }),
+    roon_dsp_set: (a) => { if (a.preset) state = { ...state, preset: a.preset, preset_modified: false }; else state = { ...state, dsp_on: a.enabled }; return { ok: true }; },
+  });
+  const p = await call("/api/dsp", { zone_id: "z1", preset: "Night" });
+  assert.equal(p.body.preset, "Night"); assert.equal(p.body.modified, false); assert.equal(p.body.changed, true);
+  assert.deepEqual(srv.deep.calls.find((c) => c.tool === "roon_dsp_set").args, { zone: "Office", preset: "Night" });
+  const off = await call("/api/dsp", { zone_id: "z1", enabled: false });
+  assert.equal(off.body.on, false);
+  assert.equal((await call("/api/dsp", { zone_id: "z1" })).status, 400, "say what to change");
+  assert.equal((await call("/api/dsp", { zone_id: "z1", enabled: "yes" })).status, 400);
+});
+
+test("DSP: tabs asking within 30 s share one answer; a change reaches every tab", async () => {
+  const ctx = require("../../lib/context");
+  let state = dspRow();
+  stubDeep(srv.deep, {
+    roon_dsp: () => ({ zones: [state] }),
+    roon_dsp_set: (a) => { state = { ...state, preset: a.preset, preset_modified: false }; return { ok: true }; },
+  });
+  await Promise.all([call("/api/dsp?zone_id=z1"), call("/api/dsp?zone_id=z1"), call("/api/dsp?zone_id=z1")]);
+  assert.equal(srv.deep.calls.filter((c) => c.tool === "roon_dsp").length, 1, "three tabs, one Deep Roon call");
+  // Changing the preset (from one tab) tells every open tab
+  const sent = [];
+  const realWss = ctx.hub.wss;
+  ctx.hub.wss = { clients: [{ readyState: 1, authed: true, send: (s) => sent.push(JSON.parse(s)) }] };
+  try { await call("/api/dsp", { zone_id: "z1", preset: "Night" }); } finally { ctx.hub.wss = realWss; }
+  assert.deepEqual(sent.map((m) => [m.type, m.zone_id, m.dsp.preset]), [["dsp", "z1", "Night"]]);
+  // …and the next tab to ask gets the new state without another call
+  const before = srv.deep.calls.length;
+  assert.equal((await call("/api/dsp?zone_id=z1")).body.preset, "Night");
+  assert.equal(srv.deep.calls.length, before);
+});
+
+/* ---------- library lists (My Albums / Artists / Tracks) ---------- */
+
+test("library lists pass the sort through, and fall back to a safe one", async () => {
+  await call("/api/favourites?kind=albums&all=1&sort=released&asc=0");
+  assert.deepEqual(srv.deep.calls.at(-1), { tool: "roon_library", args: { sort: "released", ascending: false, limit: 100, offset: 0 } });
+  await call("/api/favourites?kind=albums&all=1&sort=DROP%20TABLE");
+  assert.equal(srv.deep.calls.at(-1).args.sort, "title");
+  await call("/api/favourites?kind=tracks&sort=most_played&offset=100");
+  assert.deepEqual(srv.deep.calls.at(-1), { tool: "roon_tracks", args: { favorites: true, sort: "most_played", ascending: true, limit: 100, offset: 100 } });
+  await call("/api/favourites?kind=artists&sort=albums");
+  assert.deepEqual(srv.deep.calls.at(-1), { tool: "roon_artists", args: { sort: "albums", ascending: true, limit: 100, offset: 0 } }, "artists: no favourites filter");
+  await call("/api/favourites?kind=weird");
+  assert.equal(srv.deep.calls.at(-1).tool, "roon_library");
+});
+
+test("library rows: albums, artists and tracks (the track's own artist), with image links", async () => {
+  const a = (await call("/api/favourites?kind=albums&all=1")).body;
+  assert.deepEqual(a.rows[0], { key: "102", title: "Abbey Road", artist: "The Beatles", year: 1969, format: "FLAC 44/16", image_src: "/api/dimage/imga" });
+  const ar = (await call("/api/favourites?kind=artists")).body;
+  assert.deepEqual(ar.rows.map((x) => [x.name, x.albums]), [["Fleetwood Mac", 7], ["Kate Bush", 3], ["The Beatles", 12]]);
+  const t = (await call("/api/favourites?kind=tracks&all=1")).body;
+  assert.equal(t.total, 4);
+  assert.equal(t.rows.find((x) => x.title === "Hey Jude").artist, "The Beatles");
+  srv.deep.ready = false;
+  assert.equal((await call("/api/favourites?kind=tracks&all=1")).status, 503);
+});
+
+test("playing favourites checks its keys and passes at most 60 tracks", async () => {
+  await call("/api/favourites/play", { zone_id: "z1", kind: "album", key: "101" });
+  assert.deepEqual(srv.deep.calls.at(-1), { tool: "roon_play", args: { key: "101", zone: "Office", mode: "now" } });
+  const keys = Array.from({ length: 80 }, (_, i) => String(i + 1));
+  await call("/api/favourites/play", { zone_id: "z1", kind: "tracks", keys, mode: "queue" });
+  assert.equal(srv.deep.calls.at(-1).args.keys.length, 60);
+  assert.equal(srv.deep.calls.at(-1).args.mode, "queue");
+  assert.equal((await call("/api/favourites/play", { zone_id: "z1", kind: "tracks", keys: ["1; rm -rf"] })).status, 400);
+  assert.equal((await call("/api/favourites/play", { zone_id: "z1", kind: "album" })).status, 400);
+  await call("/api/favourites/play", { zone_id: "z1", kind: "album", key: "101", mode: "sideways" });
+  assert.equal(srv.deep.calls.at(-1).args.mode, "now", "unknown modes play now");
+});
+
+/* ---------- artist info: appearances ---------- */
+
+function artistTools(libraryRows, matched) {
+  return {
+    roon_search: () => ({ rows: [{ kind: "artist", key: "a1", name: "Benny Andersson", image: "img" }] }),
+    roon_bio: () => ({ artist: { name: "Benny Andersson" }, texts: [], similar: [{ name: "Björn Ulvaeus" }] }),
+    roon_library: (a) => ({ matched: { artist: matched === undefined ? a.artist : matched }, total: libraryRows.length, rows: libraryRows }),
+  };
+}
+
+test("an artist's Appearances: albums crediting them, newest first, without their own albums", async () => {
+  stubDeep(srv.deep, artistTools([
+    { title: "Voyage", artist: "ABBA", year: 2021, image: "v" },
+    { title: "Benny's Own Album", artist: "Benny Andersson", year: 2017 },
+    { title: "Duet", artist: "Benny Andersson / Björn Ulvaeus", year: 2010 },
+    { title: "Chess", artist: "Various Artists", year: 1984, image: "c" },
+  ]));
+  srv.deep.invalidate("artist:");
+  const d = (await call("/api/deep/artist?name=Benny%20Andersson")).body;
+  assert.equal(d.found, true);
+  assert.deepEqual(d.appearances, [
+    { title: "Voyage", artist: "ABBA", year: 2021, image_src: "/api/dimage/v" },
+    { title: "Chess", artist: "Various Artists", year: 1984, image_src: "/api/dimage/c" },
+  ]);
+  assert.deepEqual(srv.deep.calls.find((c) => c.tool === "roon_library").args, { artist: "Benny Andersson", sort: "released", ascending: false, limit: 100 });
+});
+
+test("an artist with no biography still gets the rest of the info", async () => {
+  const tools = artistTools([{ title: "Voyage", artist: "ABBA", year: 2021 }]);
+  tools.roon_bio = () => { throw new Error("no text for this artist"); };
+  stubDeep(srv.deep, tools);
+  srv.deep.invalidate("artist:");
+  const d = (await call("/api/deep/artist?name=Benny%20Andersson")).body;
+  assert.equal(d.found, true);
+  assert.equal(d.bio, null);
+  assert.equal(d.appearances.length, 1);
+});
+
+test("no Appearances when Roon matched a different artist, or the lookup fails", async () => {
+  stubDeep(srv.deep, artistTools([{ title: "Wrong", artist: "X" }], "Benny Andersson Band"));
+  srv.deep.invalidate("artist:");
+  assert.deepEqual((await call("/api/deep/artist?name=Benny%20Andersson")).body.appearances, []);
+  const tools = artistTools([]);
+  tools.roon_library = () => { throw new Error("No artist in the library"); };
+  stubDeep(srv.deep, tools);
+  srv.deep.invalidate("artist:");
+  const d = (await call("/api/deep/artist?name=Benny%20Andersson")).body;
+  assert.equal(d.found, true, "the rest of the artist info still comes");
+  assert.deepEqual(d.appearances, []);
+});
+
+/* ---------- history ---------- */
+
+test("History comes from Roon's own play history, or Roon Web's when Deep Roon fails", async () => {
+  const r = (await call("/api/history?offset=0&limit=10")).body;
+  assert.equal(r.source, "roon");
+  assert.equal(r.total, 3);
+  assert.deepEqual(Object.keys(r.items[0]).sort(), ["album", "album_key", "artist", "at", "format", "id", "image_src", "last_played", "length", "percent", "plays", "title", "track_artist", "track_key", "year"]);
+  assert.equal(r.items[1].percent, 20);
+  stubDeep(srv.deep, { roon_history: () => { throw new Error("internal protocol down"); } });
+  srv.deep.invalidate("hist:");
+  const local = (await call("/api/history?offset=0&limit=10")).body;
+  assert.equal(local.source, "local");
+});

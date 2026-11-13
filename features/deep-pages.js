@@ -1,0 +1,115 @@
+"use strict";
+// What artist, album and playlist pages add from Roon's internal protocol:
+// biography, genres, similar artists and appearances; album reviews, details
+// and track lengths; a playlist's albums and lengths.
+
+const express = require("express");
+const deep = require("../deeproon");
+const { wrap } = require("../lib/http");
+const { dimg, same } = require("../lib/text");
+const { trackExtras } = require("./track-extras");
+
+const router = express.Router();
+
+router.get("/api/deep/artist", wrap(async (req, res) => {
+  const name = String(req.query.name || "").trim();
+  if (!name || !deep.ready) return res.json({ found: false });
+  const data = await deep.cached(`artist:${name.toLowerCase()}`, 3600000, async () => {
+    const s = await deep.call("roon_search", { query: name });
+    const artists = (s.rows || []).filter((r) => r.kind === "artist");
+    const hit = artists.find((r) => same(r.name, name)) || null;
+    if (!hit) return { found: false };
+    // No biography (or Roon couldn't give one) still leaves the rest to show.
+    let b = {};
+    try { b = await deep.call("roon_bio", { key: hit.key, max_chars: 6000 }); } catch { /* keep going */ }
+    const a = b.artist || {};
+    const t = (b.texts || [])[0] || null;
+    // Appearances: albums in the library that credit this artist (Roon's Focus
+    // "performers" covers everyone credited, e.g. Benny Andersson on ABBA's
+    // albums), except the artist's own albums, which the page already lists.
+    let appearances = [];
+    try {
+      const l = await deep.call("roon_library", { artist: name, sort: "released", ascending: false, limit: 100 });
+      if (l.matched && same(l.matched.artist || "", name)) {
+        const own = (x) => String(x || "").split(/\s*\/\s*|,\s+/).some((p) => same(p, name));
+        appearances = (l.rows || []).filter((x) => !own(x.artist))
+          .map((x) => ({ title: x.title, artist: x.artist, year: x.year || null, image_src: dimg(x.image) }));
+      }
+    } catch { /* not credited anywhere, or Roon refused: no section */ }
+    return {
+      found: true,
+      name: a.name || hit.name,
+      country: a.country, from: a.from, active_since: a.active_since,
+      genres: a.genres || [],
+      image_src: dimg(a.image || hit.image),
+      bio: t ? { text: t.text, author: t.author, source: t.source, truncated: !!t.truncated } : null,
+      similar: (b.similar || []).slice(0, 12).map((x) => ({ name: x.name, image_src: dimg(x.image) })),
+      appearances,
+    };
+  });
+  res.json(data);
+}));
+
+router.get("/api/deep/album", wrap(async (req, res) => {
+  const title = String(req.query.title || "").trim();
+  const artist = String(req.query.artist || "").trim();
+  if (!title || !deep.ready) return res.json({ found: false });
+  const data = await deep.cached(`album:${title.toLowerCase()}|${artist.toLowerCase()}`, 3600000, async () => {
+    const s = await deep.call("roon_search", { query: artist ? `${title} ${artist}` : title });
+    const albums = (s.rows || []).filter((r) => r.kind === "album");
+    const hit = albums.find((r) => same(r.title, title) && (!artist || same(r.artist, artist)))
+      || albums.find((r) => same(r.title, title));
+    if (!hit) return { found: false };
+    let review = null;
+    try {
+      const rv = await deep.call("roon_review", { key: hit.key, max_chars: 6000 });
+      const t = (rv.texts || [])[0];
+      if (t) review = { text: t.text, author: t.author, source: t.source, truncated: !!t.truncated };
+    } catch { /* no review for this album */ }
+    // Each track's length, for the album page's Length column (Roon's browse rows have none).
+    let tracks = [];
+    try {
+      const al = await deep.call("roon_album", { key: hit.key });
+      tracks = (al.tracks || []).map((t) => ({ key: t.key || null, disc: t.disc || 1, n: t.n == null ? null : t.n, title: t.title, length: t.length || null }));
+    } catch { /* no track details: the columns stay empty */ }
+    return {
+      found: true,
+      title: hit.title, artist: hit.artist, year: hit.year, label: hit.label, format: hit.format,
+      stars: hit.stars, genres: hit.genres || [], review, tracks,
+    };
+  });
+  // Plays and last played change as music plays: added now, not kept with the album.
+  res.json(data.found ? { ...data, tracks: (data.tracks || []).map((t) => withPlays(t, data.artist)) } : data);
+}));
+
+// Play count and last played for one track (from the connector's play stats).
+function withPlays(t, artist) {
+  const ex = trackExtras({ track_key: t.key, title: t.title, artist });
+  return { ...t, plays: ex.plays, last_played: ex.last_played };
+}
+
+// A playlist's tracks as the playlist page shows them: album (and whose it
+// is), length, year, plays and last played, in playlist order. Roon's browse
+// rows have only title and artists. Deep Roon gives the first 300 tracks.
+router.get("/api/deep/playlist", wrap(async (req, res) => {
+  const name = String(req.query.name || "").trim();
+  if (!name || !deep.ready) return res.json({ found: false });
+  let data;
+  try {
+    data = await deep.cached(`playlist:${name.toLowerCase()}`, 5 * 60000, () => deep.call("roon_playlist", { key: name, limit: 300 }));
+  } catch { return res.json({ found: false }); } // renamed or gone: the page shows Roon's rows alone
+  res.json({
+    found: true,
+    total: Number(data.total) || 0,
+    rows: (data.rows || []).map((x) => {
+      const artist = x.track_artist || x.artist || "";
+      const ex = trackExtras({ track_key: x.key, album_key: x.album_key, title: x.title, artist });
+      return {
+        title: x.title, artist, album: x.album || null, album_artist: x.artist || null, length: x.length || null,
+        year: ex.year, plays: ex.plays, last_played: ex.last_played, format: ex.format, image_src: dimg(x.image),
+      };
+    }),
+  });
+}));
+
+module.exports = { router };

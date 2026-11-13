@@ -1,0 +1,26 @@
+{
+  "name": "roon-web",
+  "version": "1.0.0",
+  "description": "A web remote for Roon, running as a Roon extension",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test --test-timeout=30000 \"test/**/*.test.js\""
+  },
+  "license": "MIT",
+  "dependencies": {
+    "deep-roon-mcp": "0.5.8",
+    "express": "^4.21.2",
+    "node-roon-api": "file:./node-roon-api-master",
+    "node-roon-api-browse": "https://github.com/roonlabs/node-roon-api-browse/archive/refs/heads/master.tar.gz",
+    "node-roon-api-image": "https://github.com/roonlabs/node-roon-api-image/archive/refs/heads/master.tar.gz",
+    "node-roon-api-status": "https://github.com/roonlabs/node-roon-api-status/archive/refs/heads/master.tar.gz",
+    "node-roon-api-transport": "https://github.com/roonlabs/node-roon-api-transport/archive/refs/heads/master.tar.gz",
+    "sharp": "^0.34.5",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}

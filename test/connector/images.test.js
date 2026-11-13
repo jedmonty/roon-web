@@ -1,0 +1,105 @@
+"use strict";
+// Covers from Deep Roon come full size from the Core; the connector shrinks
+// them for lists (?w=…), keeps the result on disk, and passes originals through.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const http = require("http");
+const path = require("path");
+const sharp = require("sharp");
+const { startServer, stopServer, srv, DATA, libraryTools, stubDeep } = (() => {
+  const h = require("../helpers/server");
+  return { ...h, libraryTools: require("../helpers/library").libraryTools };
+})();
+
+let env, core, coreHits = 0, big;
+test.before(async () => {
+  env = await startServer({ deep: libraryTools() });
+  big = await sharp({ create: { width: 1200, height: 1000, channels: 3, background: "#7166f0" } }).jpeg({ quality: 95 }).toBuffer();
+  // The Core's image server (port 9330 in real life): /image/<key>.jpg, full size only
+  core = http.createServer((req, res) => {
+    coreHits++;
+    const m = /^\/image\/(\w+)\.jpg$/.exec(req.url.split("?")[0]);
+    if (!m || m[1] === "missing") { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { "Content-Type": "image/jpeg" });
+    res.end(m[1] === "notjpeg" ? Buffer.from("not an image") : big);
+  });
+  await new Promise((r) => core.listen(0, "127.0.0.1", r));
+  srv.deep.coreAddress = "127.0.0.1";
+  // The connector asks for port 9330; send those requests to the fake Core instead.
+  const real = globalThis.fetch;
+  globalThis.fetch = (u, o) => real(String(u).replace("127.0.0.1:9330", `127.0.0.1:${core.address().port}`), o);
+});
+test.after(async () => { core.close(); await stopServer(); });
+
+const get = async (p) => { const r = await fetch(env.base + p); return { status: r.status, type: r.headers.get("content-type"), cache: r.headers.get("cache-control"), body: Buffer.from(await r.arrayBuffer()) }; };
+
+test("without a size, the cover comes as the Core has it", async () => {
+  const r = await get("/api/dimage/abc");
+  assert.equal(r.status, 200);
+  assert.equal(r.body.length, big.length);
+  assert.match(r.cache, /immutable/);
+});
+
+test("?w= shrinks it to fit, rounded up to a standard size, as a much smaller JPEG", async () => {
+  const r = await get("/api/dimage/abc?w=100");
+  assert.equal(r.type, "image/jpeg");
+  const m = await sharp(r.body).metadata();
+  assert.equal(m.width, 128, "100 rounds up to 128");
+  assert.equal(m.height, Math.round(1000 * 128 / 1200));
+  assert.ok(r.body.length < big.length / 10, `${r.body.length} bytes vs ${big.length}`);
+  const big640 = await sharp((await get("/api/dimage/abc?w=600")).body).metadata();
+  assert.equal(big640.width, 640);
+  const huge = await sharp((await get("/api/dimage/abc?w=5000")).body).metadata();
+  assert.equal(huge.width, 1200, "the largest size is 1280, and a 1200 px original isn't enlarged");
+});
+
+test("each size is made once and then read from disk", async () => {
+  coreHits = 0;
+  await get("/api/dimage/disk1?w=256");
+  await get("/api/dimage/disk1?w=200"); // same size bucket
+  assert.equal(coreHits, 1);
+  assert.ok(fs.existsSync(path.join(DATA, "thumbs", "disk1_256.jpg")));
+  // two requests at the same moment share one job
+  coreHits = 0;
+  await Promise.all([get("/api/dimage/twin?w=64"), get("/api/dimage/twin?w=64")]);
+  assert.equal(coreHits, 1);
+});
+
+test("thumbnails unused for 90 days are removed at start-up; recent ones and other files stay", async () => {
+  const { pruneThumbs } = require("../../features/images");
+  const dir = path.join(DATA, "thumbs");
+  await get("/api/dimage/fresh1?w=128");
+  const old = path.join(dir, "stale1_128.jpg"), other = path.join(dir, "notes.txt");
+  fs.writeFileSync(old, "x");
+  fs.writeFileSync(other, "keep me");
+  const longAgo = new Date(Date.now() - 100 * 86400000);
+  fs.utimesSync(old, longAgo, longAgo);
+  fs.utimesSync(other, longAgo, longAgo);
+  assert.equal(await pruneThumbs(90), 1);
+  assert.equal(fs.existsSync(old), false);
+  assert.ok(fs.existsSync(path.join(dir, "fresh1_128.jpg")));
+  assert.ok(fs.existsSync(other), "only thumbnails are touched");
+});
+
+test("a missing cover is a 404; something that isn't an image is passed through untouched", async () => {
+  assert.equal((await get("/api/dimage/missing?w=128")).status, 404);
+  const odd = await get("/api/dimage/notjpeg?w=128");
+  assert.equal(odd.status, 200);
+  assert.equal(odd.body.toString(), "not an image");
+  assert.equal((await get("/api/dimage/..%2Fsecret?w=128")).status, 404, "only plain keys");
+});
+
+test("library lists fetch the next page in the background while you look at this one", async () => {
+  stubDeep(srv.deep, libraryTools({ big: 250 }));
+  srv.deep.coreAddress = "127.0.0.1";
+  await fetch(`${env.base}/api/favourites?kind=tracks&all=1&sort=title&asc=1&offset=0`);
+  for (let i = 0; i < 50 && srv.deep.calls.length < 2; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(srv.deep.calls.map((c) => c.args.offset), [0, 100]);
+  const t0 = Date.now();
+  await fetch(`${env.base}/api/favourites?kind=tracks&all=1&sort=title&asc=1&offset=100`);
+  assert.equal(srv.deep.calls.filter((c) => c.args.offset === 100).length, 1, "the second page came from the prefetch");
+  await new Promise((r) => setTimeout(r, 30));
+  assert.ok(!srv.deep.calls.some((c) => c.args.offset === 300), "nothing past the end");
+  assert.ok(Date.now() - t0 < 2000);
+});

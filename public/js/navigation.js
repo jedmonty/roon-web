@@ -258,7 +258,13 @@ async function openRoute(route) {
     S.stack = [{ kind: "home" }];
     try { await openGenrePath(segs.slice(1).map(dec)); } catch { toast("Couldn’t find that genre any more"); openNav("home"); }
     return;
-  } else return openNav("home");
+  } else if (NAV.some((n) => n.id === kind)) {
+    // A short address for a sidebar page (#/history for #/nav/history); the address bar gets the full one
+    await openNav(kind); rest = segs.slice(1);
+  } else {
+    toast(`There’s no page at “#${String(route).replace(/^\/*/, "/")}”, so here’s Home`);
+    return openNav("home");
+  }
   // Walk the rest of the way by title, as if clicking through.
   await walk(rest.map((seg) => {
     const [title, sub] = seg.replace(/^@/, "").split("~~").map(dec);

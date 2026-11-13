@@ -108,6 +108,24 @@ test("loading the page at an address opens that page (reload, bookmark)", async 
   assert.equal(c.window.history.length, 1, "no extra entries");
 });
 
+test("a short address for a sidebar page opens it, and the address bar gets the full one", async (t) => {
+  const c = await bootClient({ server: base, zones: [makeZone()], routes: gimg, url: "http://192.168.5.133:3000/#/genres/R%26B" });
+  t.after(c.close);
+  await c.until(() => c.text(".gh-title") === "R&B");
+  assert.equal(c.text("#nav .nav-item.active"), "Genres");
+  assert.equal(hash(c), "#/nav/genres/R%26B");
+  assert.equal(c.$("#toast").hidden, true, "no complaint");
+});
+
+test("an address that isn't a page says so, and shows Home", async (t) => {
+  const c = await bootClient({ server: base, zones: [makeZone()], url: "http://192.168.5.133:3000/#/nowhere/at-all" });
+  t.after(c.close);
+  await c.until(() => !c.$("#toast").hidden);
+  assert.equal(c.text("#toast"), "There’s no page at “#/nowhere/at-all”, so here’s Home");
+  await c.until(() => c.run("cur().kind") === "home");
+  assert.equal(c.text("#nav .nav-item.active"), "Home");
+});
+
 test("an address for an album or artist opened by name opens it by name", async (t) => {
   const c = await bootClient({ server: base, zones: [makeZone()], routes: { "/api/deep/artist": () => ({ found: false }) }, url: "http://192.168.5.133:3000/#/artist/Kate%20Bush" });
   t.after(c.close);

@@ -180,6 +180,23 @@ test("transport commands reach the zone or output", async () => {
   ]);
 });
 
+test("a seek or volume change without a proper number is refused before it reaches Roon", async () => {
+  for (const body of [{ zone_id: "z1" }, { zone_id: "z1", seconds: "soon" }, { zone_id: "z1", seconds: null }, { zone_id: "z1", seconds: "" }, { zone_id: "z1", seconds: true }]) {
+    const r = await call("/api/transport/seek", body);
+    assert.equal(r.status, 400, JSON.stringify(body));
+    assert.match(r.body.error, /seconds/);
+  }
+  for (const body of [{ output_id: "o1", how: "absolute" }, { output_id: "o1", how: "absolute", value: "loud" }, { output_id: "o1", how: "sideways", value: 5 }]) {
+    assert.equal((await call("/api/transport/volume", body)).status, 400, JSON.stringify(body));
+  }
+  assert.deepEqual(env.transport.calls, [], "nothing was sent to Roon");
+  // A number sent as text still works; an unknown zone is still a 404
+  await call("/api/transport/seek", { zone_id: "z1", seconds: "30" });
+  await call("/api/transport/volume", { output_id: "o1", how: "relative_step", value: -1 });
+  assert.deepEqual(env.transport.calls, [{ name: "seek", args: ["z1", "absolute", 30] }, { name: "change_volume", args: ["o1", "relative_step", -1] }]);
+  assert.equal((await call("/api/transport/seek", { zone_id: "nope" })).status, 404);
+});
+
 test("an unknown zone or output is an error", async () => {
   const r = await call("/api/transport/control", { zone_id: "nope", control: "play" });
   assert.equal(r.status, 404);

@@ -19,7 +19,7 @@ const RoonApiBrowse = require("node-roon-api-browse");
 const RoonApiImage = require("node-roon-api-image");
 const deep = require("./deeproon");
 
-const { ROOT, PORT, TLS, PUBLIC_URL, state, broadcast, statusPayload } = require("./lib/context");
+const { ROOT, PORT, TLS, PUBLIC_URL, VERSION, state, broadcast, statusPayload } = require("./lib/context");
 const { pairing, auth } = require("./lib/pairing");
 const { flushAll } = require("./lib/json-store");
 const live = require("./lib/live");
@@ -54,7 +54,7 @@ const observeZone = (z) => {
 const roon = new RoonApi({
   extension_id: "com.roonweb.remote",
   display_name: "Roon Web",
-  display_version: "1.0.0",
+  display_version: VERSION, // from package.json, so Roon's Extensions screen shows which build is running
   publisher: "roon-web",
   email: "n/a",
   website: PUBLIC_URL,

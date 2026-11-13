@@ -5,7 +5,7 @@
 const express = require("express");
 const deep = require("../deeproon");
 const { state, broadcast } = require("../lib/context");
-const { requireCore, wrap, NO_DEEP, zoneOf, outputOf } = require("../lib/http");
+const { requireCore, wrap, HttpError, NO_DEEP, zoneOf, outputOf } = require("../lib/http");
 const { cb2p } = require("../lib/browse");
 
 const router = express.Router();
@@ -19,10 +19,28 @@ function transportCall(handler) {
 
 router.post("/api/transport/control", ...transportCall((b) =>
   cb2p((cb) => state.transport.control(zoneOf(b.zone_id), b.control, cb))));
-router.post("/api/transport/seek", ...transportCall((b) =>
-  cb2p((cb) => state.transport.seek(zoneOf(b.zone_id), "absolute", Math.max(0, Math.round(b.seconds)), cb))));
-router.post("/api/transport/volume", ...transportCall((b) =>
-  cb2p((cb) => state.transport.change_volume(outputOf(b.output_id), b.how || "absolute", b.value, cb))));
+// A number from the request, or a 400: a missing or non-numeric value would
+// otherwise reach Roon as NaN.
+function numberIn(b, field) {
+  const v = b[field];
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+  if (!Number.isFinite(n)) throw new HttpError(400, `“${field}” must be a number`);
+  return n;
+}
+const VOLUME_HOW = new Set(["absolute", "relative", "relative_step"]);
+
+router.post("/api/transport/seek", ...transportCall((b) => {
+  const zone = zoneOf(b.zone_id);
+  const seconds = Math.max(0, Math.round(numberIn(b, "seconds")));
+  return cb2p((cb) => state.transport.seek(zone, "absolute", seconds, cb));
+}));
+router.post("/api/transport/volume", ...transportCall((b) => {
+  const output = outputOf(b.output_id);
+  const how = b.how || "absolute";
+  if (!VOLUME_HOW.has(how)) throw new HttpError(400, "“how” must be absolute, relative or relative_step");
+  const value = numberIn(b, "value");
+  return cb2p((cb) => state.transport.change_volume(output, how, value, cb));
+}));
 router.post("/api/transport/mute", ...transportCall((b) =>
   cb2p((cb) => state.transport.mute(outputOf(b.output_id), b.how, cb))));
 router.post("/api/transport/settings", ...transportCall((b) =>

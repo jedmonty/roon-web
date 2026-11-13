@@ -1,12 +1,17 @@
 # Changelog
 
-What changed in Roon Web, newest first. Dates are when the change was committed.
+What changed in Roon Web, newest first. Dates are when the change was committed. The version is in `package.json`; the connector shows it in Roon → Settings → Extensions and in `/api/diagnostics`, so you can tell which build a machine runs.
 
-## Unreleased
+## 1.1.0 (2026-11-14)
 
 ### Security
 - **The connector skips pairing only when reached by one of its own names**: its IP addresses, `localhost`, its machine name (and `name.local`), `PUBLIC_URL`'s host, or the new `ALLOWED_HOSTS` setting. This stops *DNS rebinding*, where a web page points its own domain name at the connector to control Roon without pairing. Opening the connector's page by any other name shows *Can't open Roon Web at this address* ([TROUBLESHOOTING](TROUBLESHOOTING.md#cant-open-roon-web-at-this-address)).
   - **Check before updating:** if you open the connector by a name on your network other than its IP or machine name (e.g. `roon.lan`), add it to `ALLOWED_HOSTS`. Opening the connector's own page through a public tunnel name no longer works without pairing, which is intended. A paired hosted site works as before.
+
+### Fixed
+- Roon's Extensions screen showed version 1.0.0 whatever was installed; it now shows the version from `package.json`.
+- A seek or volume change without a proper number (e.g. a missing `seconds`) is refused with a 400 instead of reaching Roon as `NaN`.
+- A page address the app doesn't know opened Home without a word; it now says *There's no page at "#/…", so here's Home*. Short addresses for sidebar pages, like `#/history` or `#/albums`, open that page.
 
 ### Changed
 - Node.js 22 or later is now the stated requirement everywhere (`package.json` `engines`, the docs, the installer and `/api/diagnostics`, which now warn below 22 instead of below 20). Roon Web itself still starts on 18.

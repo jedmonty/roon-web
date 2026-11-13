@@ -94,10 +94,16 @@ async function disconnect() {
 
 // Decide where the connector is: this page's own server, or a saved/entered address.
 async function locateConnector() {
-  try {
-    await ping("");
-    return true; // served by the connector itself
-  } catch { /* hosted elsewhere */ }
+  let own = null;
+  try { own = await ping(""); } catch { /* hosted elsewhere */ }
+  if (own) {
+    // Served by the connector itself, but opened by a name it doesn't answer to
+    if (own.unknown_host) {
+      view.innerHTML = `<div class="page narrow"><div class="empty"><div><h2>Can’t open Roon Web at this address</h2><p>${esc(own.error)}</p></div></div></div>`;
+      return false;
+    }
+    return true;
+  }
   C.hosted = true;
   const params = new URLSearchParams(location.search);
   const fromUrl = params.get("connector");

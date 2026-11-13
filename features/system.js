@@ -4,7 +4,7 @@
 
 const express = require("express");
 const deep = require("../deeproon");
-const { sameHost } = require("../auth");
+const { sameHost, knownHost, crossSite } = require("../auth");
 const { state, hub, PUBLIC_URL, VERSION, statusPayload } = require("../lib/context");
 const { requireCore, wrap } = require("../lib/http");
 const { auth, bearer } = require("../lib/pairing");
@@ -33,19 +33,31 @@ function guard(req, res, next) {
   // Cover images are harmless to read and are loaded by <img> tags, which can't send a token.
   if (req.method === "GET" && /^\/api\/(d?image)\//.test(req.path)) return next();
   if (auth.check(bearer(req), origin)) return next();
+  // The connector's own page, opened by a name it doesn't know (or a page
+  // using DNS rebinding to pass for it).
+  if (!crossSite(req)) return res.status(403).json(unknownHost(req));
   res.status(401).json({ error: "This site isn’t paired with the connector", pair: true });
 }
+const unknownHost = (req) => ({
+  error: `The connector doesn’t answer to the name “${String(req.headers.host || "").replace(/:\d+$/, "")}”. ` +
+    "Open it by its IP address, or add this name to ALLOWED_HOSTS on the connector.",
+  unknown_host: true,
+});
 
 router.get("/api/ping", (req, res) => res.json({
   app: "roon-web",
   version: VERSION,
   core: state.core ? state.core.display_name : null,
   authorized: sameHost(req) || auth.check(bearer(req), req.headers.origin),
+  ...(!crossSite(req) && !knownHost(req) ? unknownHost(req) : {}),
 }));
 
 router.post("/api/pair", (req, res) => {
   const origin = req.headers.origin;
-  if (!origin || sameHost(req)) return res.status(400).json({ error: "Pairing is only needed for sites hosted elsewhere" });
+  if (!crossSite(req)) {
+    if (!knownHost(req)) return res.status(403).json(unknownHost(req));
+    return res.status(400).json({ error: "Pairing is only needed for sites hosted elsewhere" });
+  }
   if (!auth.originAllowedToTry(origin)) return res.status(403).json({ error: `${origin} isn’t in ALLOWED_ORIGINS` });
   const r = auth.pair(String((req.body || {}).code || "").trim(), origin, (req.body || {}).name);
   if (r.error) return res.status(r.status).json({ error: r.error });

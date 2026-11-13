@@ -117,6 +117,10 @@ if [[ ! -f "$ENV_FILE" ]]; then
 # Only let your own hosted site pair (strongly recommended once it's hosted)
 #ALLOWED_ORIGINS=https://your-site.example
 #
+# Extra names on your network you open this connector's page by (its IP
+# addresses, localhost and this machine's name always work). Never a public name.
+#ALLOWED_HOSTS=roon.lan
+#
 # Serve over HTTPS (needed for a hosted https:// site used from phones)
 #TLS_CERT=/etc/roon-web/cert.pem
 #TLS_KEY=/etc/roon-web/key.pem

@@ -16,6 +16,7 @@
   - [Cloudflare keeps serving an old version](#cloudflare-keeps-serving-an-old-version)
   - [Browser says Not secure](#browser-says-not-secure)
   - [The site can't reach the connector](#the-site-cant-reach-the-connector)
+  - [Can't open Roon Web at this address](#cant-open-roon-web-at-this-address)
 - [Things that look like bugs but aren't](#things-that-look-like-bugs-but-arent)
 - [Stopping a local copy](#stopping-a-local-copy)
 
@@ -194,7 +195,7 @@ Click **Not secure** in the address bar to see the reason, and check the browser
 | Site opened over `http://` | Cloudflare → SSL/TLS → Edge Certificates → **Always Use HTTPS**; check the custom domain's certificate is *Active* and the DNS record is proxied (orange cloud) |
 | Mixed content: the https site loads something over http | The connector needs an `https://` address (Cloudflare Tunnel, Tailscale, or `TLS_CERT`/`TLS_KEY`); then **Disconnect** in the sidebar and connect again with the https address |
 
-**Security:** give the connector its **own hostname**, e.g. site `roon.example.com`, connector `roon-connector.example.com`. If a Worker or Tunnel serves the connector's API under the **site's own address**, the connector treats requests as coming from its own pages and **skips pairing**, so anyone who finds the site could control your Roon. Also set `ALLOWED_ORIGINS=https://roon.example.com` on the connector.
+**Security:** give the connector its **own hostname**, e.g. site `roon.example.com`, connector `roon-connector.example.com`. Never put either public name in `ALLOWED_HOSTS`: requests by a name in that list are treated as the connector's own pages and **skip pairing**, so anyone who finds the site could control your Roon. Also set `ALLOWED_ORIGINS=https://roon.example.com` on the connector.
 
 ### The site can't reach the connector
 
@@ -202,6 +203,15 @@ Click **Not secure** in the address bar to see the reason, and check the browser
 - **Chrome asks to reach devices on your local network:** allow it.
 - **"This site's pairing has ended":** the token was revoked (Disconnect, or `auth.json` deleted). Pair again with a new code.
 - **Pairing refused with "isn't in ALLOWED_ORIGINS":** add the site's exact origin (scheme + host, no path) to `ALLOWED_ORIGINS` and restart.
+
+### Can't open Roon Web at this address
+
+The connector's own page says **"Can't open Roon Web at this address"**, or the API answers `403` with `unknown_host`. You opened the connector by a name it doesn't know, e.g. `http://roon.lan:3000` or a router-assigned name. It skips pairing only for its own pages, and only when they use one of its own names: its IP addresses, `localhost`, the machine's name (and `name.local`), `PUBLIC_URL`'s host, or a name in `ALLOWED_HOSTS`. Any other name could be a web page using *DNS rebinding* to pass for it.
+
+- Open it by its IP address, e.g. `http://192.168.1.20:3000`, or
+- add the name to `ALLOWED_HOSTS` (comma-separated; `.home.lan` covers every name ending in it), in `/etc/roon-web.env` for the service, then `sudo systemctl restart roon-web`.
+
+Only add names on your own network. Not a public name, such as a Cloudflare Tunnel's: see the **Security** note above.
 
 ---
 

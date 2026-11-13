@@ -3,10 +3,12 @@
 // Pairing between the connector (this server) and a website hosted somewhere
 // else. The connector shows a short code (console + Roon Settings →
 // Extensions); the website trades it once for a long-lived token, bound to the
-// website's origin. Requests from the connector's own pages need no token.
+// website's origin. Requests from the connector's own pages need no token, as
+// long as they reach it by one of its own names (see knownHost below).
 
 const crypto = require("crypto");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 
 // ROONWEB_DATA_DIR moves the connector's data files elsewhere (the tests use a temporary folder).
@@ -101,11 +103,57 @@ class Auth {
   }
 }
 
-// Is this request from one of the connector's own pages (same host)?
-function sameHost(req) {
-  const origin = req.headers.origin;
-  if (!origin) return true; // not a cross-site browser request (curl, <img>, same-origin GET)
-  try { return new URL(origin).host === req.headers.host; } catch { return false; }
+// The names this connector answers to as itself: localhost, this machine's
+// own addresses and host name, PUBLIC_URL's host, and ALLOWED_HOSTS (an entry
+// starting with "." also covers its subdomains). Checking the Host header
+// against them stops DNS rebinding: a web page whose own domain name has been
+// pointed at the connector's address sends its own name as the Host, so it
+// can't pass for one of the connector's pages. Refreshed every 30 s, as
+// addresses can change (DHCP, VPNs).
+const hostName = (h) => {
+  if (!h) return "";
+  try { return new URL(`http://${h}`).hostname.toLowerCase().replace(/\.$/, ""); } catch { return ""; }
+};
+let known = { at: 0, env: null, names: new Set(), suffixes: [] };
+function knownHosts() {
+  const env = `${process.env.ALLOWED_HOSTS || ""}|${process.env.PUBLIC_URL || ""}`;
+  if (Date.now() - known.at < 30000 && known.env === env) return known;
+  const names = new Set(["localhost", "127.0.0.1", "[::1]"]);
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) {
+      const ip = String(a.address).replace(/%.*$/, "").toLowerCase(); // drop an IPv6 zone (fe80::1%eth0)
+      names.add(a.family === "IPv6" || a.family === 6 ? `[${ip}]` : ip);
+    }
+  }
+  const me = os.hostname().toLowerCase();
+  if (me) { names.add(me); names.add(`${me}.local`); }
+  if (process.env.PUBLIC_URL) { try { names.add(new URL(process.env.PUBLIC_URL).hostname.toLowerCase()); } catch { /* not a URL */ } }
+  const suffixes = [];
+  for (let e of (process.env.ALLOWED_HOSTS || "").split(",")) {
+    e = e.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/\/.*$/, "");
+    if (!e) continue;
+    if (e.startsWith(".")) suffixes.push(e);
+    else names.add(hostName(e));
+  }
+  known = { at: Date.now(), env, names, suffixes };
+  return known;
 }
+// Did this request reach the connector by one of its own names?
+function knownHost(req) {
+  const h = hostName(req.headers.host);
+  if (!h) return false;
+  const k = knownHosts();
+  return k.names.has(h) || k.suffixes.some((s) => h.endsWith(s));
+}
+// A browser request from a page on another site (a hosted copy of the website).
+function crossSite(req) {
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  try { return new URL(origin).host !== req.headers.host; } catch { return true; }
+}
+// Is this request from one of the connector's own pages: reached by one of
+// its own names, and not from another site? No Origin means it isn't a
+// cross-site browser request (curl, <img>, a same-origin GET).
+const sameHost = (req) => knownHost(req) && !crossSite(req);
 
-module.exports = { Auth, sameHost };
+module.exports = { Auth, sameHost, knownHost, crossSite };

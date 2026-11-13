@@ -85,7 +85,7 @@ Sood.prototype.query = function(msg) {
         msg['_tid'] =  uuid.v4(); 
     }
     
-    var buf = new Buffer(65535);
+    var buf = Buffer.alloc(65535);
     buf.write("SOOD");
     buf[4] = 2;
     buf.write("Q", 5);

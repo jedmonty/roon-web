@@ -148,7 +148,9 @@ How pairing works:
 - **Tailscale** (`tailscale serve`).
 - **Your own certificate** via `TLS_CERT` / `TLS_KEY`.
 
-Keep the connector on a **different hostname** from the website, never proxied under the site's own address. See [Not secure](TROUBLESHOOTING.md#browser-says-not-secure).
+Keep the connector on a **different hostname** from the website, never proxied under the site's own address. See [Not secure](TROUBLESHOOTING.md#browser-says-not-secure). Don't add a tunnel's public name to `ALLOWED_HOSTS`: requests by that name would then skip pairing, so anyone who could reach it could control your Roon. Without it, the connector's own page refuses to open by that name, while your hosted site, which pairs, works as usual.
+
+**Only its own names skip pairing.** The connector trusts its own pages without a code only when they reach it by one of its own names (IP address, `localhost`, its machine name, `PUBLIC_URL`'s host or `ALLOWED_HOSTS`). This stops *DNS rebinding*, where a web page points its own domain name at your connector to pass for one of its pages.
 
 Try hosted mode locally with `node tools/static-site.js`. It serves only the website on `http://localhost:8080`, which then pairs with a connector.
 
@@ -164,6 +166,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `PUBLIC_URL` | detected | Address shown in Roon's Extensions screen |
 | `TLS_CERT`, `TLS_KEY` | – | Serve over HTTPS (paths to PEM files) |
 | `ALLOWED_ORIGINS` | any | Comma-separated website origins allowed to pair |
+| `ALLOWED_HOSTS` | – | Extra names (comma-separated) you open the connector's own page by, e.g. `roon.lan`; `.example.lan` covers its subdomains. Its IP addresses, `localhost`, the machine's name (and `name.local`) and `PUBLIC_URL`'s host always work. See [Can't open Roon Web at this address](TROUBLESHOOTING.md#cant-open-roon-web-at-this-address) |
 | `DEEP_ROON` | on | `off` disables Deep Roon |
 | `ARTIST_IMAGES` | on | `off` stops looking up artist photos on TheAudioDB |
 | `DEEP_ROON_PORT` | `3101` | Deep Roon's port (local only) |
@@ -210,7 +213,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `auth.js` | Pairing codes and tokens for hosted sites |
 | `history.js` | Fallback play history |
 | `public/` | The web app: `index.html`, `app.css` and `js/`, plain scripts that share one global scope and load in the order `index.html` lists them: `shared.js` (rules the connector uses too), `core.js` (utilities, the shared state `S`, and the `ACTIONS` / `ON_MESSAGE` tables that each page file adds its click actions and live messages to), `components.js` (cover art, cards, infinite loading, action menus, walking Roon's browse lists), the pages (each keeps its own state, e.g. `Player`, `NowPlaying`, `Home`, `Library`), and `boot.js` last. No framework and no build step, so `public/` can be uploaded as it is |
-| `node-roon-api-master/` | Roon's base API library (a local dependency, required) |
+| `node-roon-api-master/` | Roon's base API library (a local dependency, required), with one small patch: see its `LOCAL-CHANGES.md`. The other Roon API packages are pinned to exact commits in `package.json` |
 | `deploy/` | `package.ps1`, `stamp-site.ps1`, `install-ubuntu.sh`, `roon-web.service` |
 | `tools/static-site.js` | Serves only `public/` locally to try hosted mode |
 | `test/` | Automated tests (see below) |

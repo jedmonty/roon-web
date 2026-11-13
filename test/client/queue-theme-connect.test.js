@@ -147,6 +147,19 @@ test("a saved pairing that the connector no longer accepts asks for a new code",
   assert.match(c.text("#connectError"), /pairing with the connector has ended/);
 });
 
+test("the connector's own page, opened by a name it doesn't answer to, says why instead of starting", async (t) => {
+  const error = "The connector doesn’t answer to the name “roon.lan”. Open it by its IP address, or add this name to ALLOWED_HOSTS on the connector.";
+  const c = await bootClient({
+    url: "http://roon.lan:3000/", connect: false,
+    routes: { "/api/ping": () => ({ app: "roon-web", authorized: false, unknown_host: true, error }) },
+  });
+  t.after(c.close);
+  await c.until(() => /Can’t open Roon Web/.test(c.text("#view")));
+  assert.match(c.text("#view"), /ALLOWED_HOSTS/);
+  assert.equal(c.$("#connect").hidden, true, "not the hosted site's pairing form");
+  assert.equal(c.sockets.length, 0, "no live connection is tried");
+});
+
 test("an https site can't reach a plain http address on the network, and says why", async (t) => {
   const c = await bootClient({ url: HOSTED, connect: false, routes: hostedRoutes(() => { throw new TypeError("Failed to fetch"); }) });
   t.after(c.close);

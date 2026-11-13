@@ -8,7 +8,7 @@ const os = require("os");
 const path = require("path");
 
 process.env.ROONWEB_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "roonweb-auth-"));
-const { Auth, sameHost } = require("../../auth");
+const { Auth, sameHost, knownHost, crossSite } = require("../../auth");
 
 const SITE = "https://roonweb.example.net";
 
@@ -102,8 +102,42 @@ test("ALLOWED_ORIGINS limits which sites may try to pair", () => {
 });
 
 test("the connector's own pages (same host, or no Origin) need no pairing", () => {
-  assert.equal(sameHost({ headers: { host: "192.168.5.133:3000" } }), true);
-  assert.equal(sameHost({ headers: { host: "192.168.5.133:3000", origin: "http://192.168.5.133:3000" } }), true);
-  assert.equal(sameHost({ headers: { host: "192.168.5.133:3000", origin: SITE } }), false);
+  assert.equal(sameHost({ headers: { host: "127.0.0.1:3000" } }), true);
+  assert.equal(sameHost({ headers: { host: "127.0.0.1:3000", origin: "http://127.0.0.1:3000" } }), true);
+  assert.equal(sameHost({ headers: { host: "localhost:3000", origin: "http://localhost:3000" } }), true);
+  assert.equal(sameHost({ headers: { host: "[::1]:3000" } }), true);
+  assert.equal(sameHost({ headers: { host: "127.0.0.1:3000", origin: SITE } }), false);
   assert.equal(sameHost({ headers: { host: "x", origin: "not a url" } }), false);
+});
+
+test("the connector answers as itself only to its own names: this machine's addresses and name, PUBLIC_URL, ALLOWED_HOSTS", () => {
+  const os = require("os");
+  const ip = Object.values(os.networkInterfaces()).flat().find((a) => a && (a.family === "IPv4" || a.family === 4));
+  if (ip) assert.equal(sameHost({ headers: { host: `${ip.address}:3000` } }), true, "a network address of this machine");
+  assert.equal(sameHost({ headers: { host: `${os.hostname()}:3000` } }), true, "this machine's name");
+  assert.equal(sameHost({ headers: { host: `${os.hostname().toUpperCase()}.local:3000` } }), true, "…and its .local name, in any case");
+  assert.equal(knownHost({ headers: {} }), false, "no Host header");
+
+  // DNS rebinding: a page whose own domain now points at the connector. It
+  // sends its own name as Host (and as Origin, or none for a plain GET).
+  assert.equal(sameHost({ headers: { host: "evil.example:3000" } }), false);
+  assert.equal(sameHost({ headers: { host: "evil.example:3000", origin: "http://evil.example:3000" } }), false);
+
+  process.env.ALLOWED_HOSTS = "roon.lan, https://connector.example.com:8443/, .ts.net";
+  process.env.PUBLIC_URL = "https://roon-connector.example.org";
+  try {
+    assert.equal(sameHost({ headers: { host: "roon.lan:3000" } }), true);
+    assert.equal(sameHost({ headers: { host: "connector.example.com:8443", origin: "https://connector.example.com:8443" } }), true);
+    assert.equal(sameHost({ headers: { host: "box.tail1234.ts.net" } }), true, "a leading dot covers subdomains");
+    assert.equal(sameHost({ headers: { host: "roon-connector.example.org" } }), true, "PUBLIC_URL's host");
+    assert.equal(sameHost({ headers: { host: "evil.example:3000" } }), false);
+  } finally { delete process.env.ALLOWED_HOSTS; delete process.env.PUBLIC_URL; }
+  assert.equal(sameHost({ headers: { host: "roon.lan:3000" } }), false, "the list is read again when it changes");
+});
+
+test("a request from another site is cross-site; one without an Origin isn't", () => {
+  assert.equal(crossSite({ headers: { host: "127.0.0.1:3000" } }), false);
+  assert.equal(crossSite({ headers: { host: "127.0.0.1:3000", origin: "http://127.0.0.1:3000" } }), false);
+  assert.equal(crossSite({ headers: { host: "127.0.0.1:3000", origin: SITE } }), true);
+  assert.equal(crossSite({ headers: { host: "127.0.0.1:3000", origin: "not a url" } }), true);
 });

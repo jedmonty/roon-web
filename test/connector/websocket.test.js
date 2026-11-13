@@ -101,6 +101,19 @@ test("a queue that's watched again before the release keeps its subscription", a
   } finally { srv.QUEUE.releaseMs = srvQueue; }
 });
 
+test("DNS rebinding: a live connection by a name the connector doesn't know must authenticate", async () => {
+  const port = new URL(env.base).port;
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { Host: `evil.example:${port}`, Origin: `http://evil.example:${port}` } });
+  open.add({ ws });
+  const got = [];
+  ws.on("message", (d) => got.push(JSON.parse(d)));
+  await new Promise((r) => ws.on("open", r));
+  ws.send(JSON.stringify({ type: "queue", zone_id: "z1" }));
+  const code = await new Promise((r) => ws.on("close", r));
+  assert.equal(code, 4001, "closed: not paired");
+  assert.deepEqual(got, [], "no zones or status were sent");
+});
+
 test("Disconnect (revoking a site's pairing) closes that site's open connections", async () => {
   const paired = await api(env.base, "/api/pair", { code: srv.auth.code }, { Origin: SITE });
   const token = paired.body.token;

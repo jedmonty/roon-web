@@ -50,6 +50,38 @@ test("pairing: same-host pages don't pair; a wrong code fails; the right code gi
   assert.equal((await call("/api/status", undefined, auth)).status, 401);
 });
 
+test("DNS rebinding: a page reaching the connector by a name it doesn't know is refused, and can't pair", async () => {
+  // fetch won't send a made-up Host header, so ask with http directly.
+  const http = require("http");
+  const port = new URL(env.base).port;
+  const raw = (method, p, headers, body) => new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port, method, path: p, headers: { Host: `evil.example:${port}`, "Content-Type": "application/json", ...headers } }, (res) => {
+      let text = "";
+      res.on("data", (c) => (text += c));
+      res.on("end", () => resolve({ status: res.statusCode, body: JSON.parse(text || "{}") }));
+    });
+    req.on("error", reject);
+    req.end(body ? JSON.stringify(body) : undefined);
+  });
+  const same = { Origin: `http://evil.example:${port}` };
+  for (const headers of [{}, same]) {
+    const r = await raw("GET", "/api/status", headers);
+    assert.equal(r.status, 403);
+    assert.equal(r.body.unknown_host, true);
+    assert.match(r.body.error, /ALLOWED_HOSTS/);
+    assert.equal((await raw("POST", "/api/transport/control", headers, { zone_id: "z1", control: "pause" })).status, 403);
+  }
+  assert.equal(env.transport.calls.length, 0, "nothing reached Roon");
+  const ping = await raw("GET", "/api/ping", {});
+  assert.equal(ping.body.authorized, false);
+  assert.equal(ping.body.unknown_host, true, "the page can say why");
+  assert.equal((await raw("POST", "/api/pair", same, { code: srv.auth.code })).status, 403, "pairing as its own page is refused too");
+  // A name in ALLOWED_HOSTS works as the connector's own page
+  process.env.ALLOWED_HOSTS = "evil.example";
+  try { assert.equal((await raw("GET", "/api/status", same)).status, 200); }
+  finally { delete process.env.ALLOWED_HOSTS; }
+});
+
 test("CORS preflight is answered, including Chrome's private-network check", async () => {
   const r = await fetch(env.base + "/api/browse", { method: "OPTIONS", headers: { Origin: SITE, "Access-Control-Request-Private-Network": "true" } });
   assert.equal(r.status, 204);

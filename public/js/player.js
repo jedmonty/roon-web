@@ -455,8 +455,10 @@ function tick() {
     drawWave();
   }
   $("#timeEnd").textContent = len ? fmtTime(len) : np ? "Live" : "0:00";
-  wave.setAttribute("aria-valuenow", Math.round(curPos()));
+  const shown = Player.dragging && Player.dragging.type === "seek" ? Player.dragging.frac * len : curPos();
+  wave.setAttribute("aria-valuenow", Math.round(shown));
   wave.setAttribute("aria-valuemax", len || 0);
+  wave.setAttribute("aria-valuetext", np ? (len ? `${fmtTime(shown)} of ${fmtTime(len)}` : "Live") : "Nothing playing");
 }
 setInterval(() => { const z = zone(); if (z && z.state === "playing") tick(); }, 250);
 
@@ -486,6 +488,31 @@ wave.addEventListener("pointerup", async () => {
   try { await api("/api/transport/seek", { zone_id: z.zone_id, seconds }); } catch (e) { toast(e.message); }
 });
 wave.addEventListener("pointercancel", () => { Player.dragging = null; tick(); });
+
+// From the keyboard, once the seek bar has focus (Tab to it): ← / → move 5 s,
+// Page Down / Page Up 30 s, Home goes to the start. Quick presses add up and
+// are sent to Roon as one seek once the keys stop.
+const SEEK_STEPS = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -30, PageUp: 30 };
+let keySeekTimer = null;
+wave.addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return; // Alt+← is Back; Shift+arrows are the player shortcuts
+  if (!(e.key in SEEK_STEPS) && e.key !== "Home") return;
+  e.preventDefault();
+  e.stopPropagation();
+  const z = zone(), np = z && z.now_playing;
+  if (!np || !np.length || !z.is_seek_allowed) return;
+  const len = np.length;
+  const to = e.key === "Home" ? 0 : Math.max(0, Math.min(len - 1, curPos() + SEEK_STEPS[e.key]));
+  Player.keySeek = true; // Roon's position updates wait until this seek has been sent
+  Player.seek = { pos: to, at: performance.now() }; // shown straight away
+  tick();
+  clearTimeout(keySeekTimer);
+  const zoneId = z.zone_id;
+  keySeekTimer = setTimeout(async () => {
+    try { await api("/api/transport/seek", { zone_id: zoneId, seconds: curPos() }); } catch (er) { toast(er.message); }
+    finally { Player.keySeek = false; }
+  }, 350);
+});
 
 // What the connector tells the player bar about each zone's playback.
 Object.assign(ON_MESSAGE, {

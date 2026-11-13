@@ -28,6 +28,8 @@ const initials = (t) => {
   const w = clean(t).replace(/^the\s+/i, "").split(/\s+/).filter(Boolean);
   return ((w[0] || "?")[0] + (w[1] ? w[1][0] : "")).toUpperCase();
 };
+// The device asks for less motion: no smooth scrolling, a calmer level meter (CSS stops the rest).
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const fmtNum = (n) => (n == null ? "—" : Number(n).toLocaleString());
 
 const ICONS = {

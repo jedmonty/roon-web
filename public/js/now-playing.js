@@ -342,7 +342,6 @@ function renderNowPlaying() {
 // middle, the accent purple at the top.
 const scope = { raf: 0, amp: 0, last: 0, phase: 0, ch: [{ lvl: 0, peak: 0, hold: 0 }] };
 const METER_SEGMENTS = 24;
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function startScope() {
   if (!scope.raf && $("#npScope")) scope.raf = requestAnimationFrame(drawScope);
 }

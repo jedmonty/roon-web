@@ -144,6 +144,7 @@ function setZone(id, silent) {
 function requestQueue() { if (S.zoneId) wsSend({ type: "queue", zone_id: S.zoneId }); }
 
 function syncSeek() {
+  if (Player.keySeek) return; // a keyboard seek is on its way (player.js): keep showing where it goes
   const z = zone();
   Player.seek = { pos: z && z.now_playing ? z.now_playing.seek_position || 0 : 0, at: performance.now() };
 }

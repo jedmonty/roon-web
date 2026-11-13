@@ -57,3 +57,21 @@ test("the level meter panel is see-through", () => {
   const m = /\.np-scope \{[^}]*background: rgba\(8, 8, 16, ([\d.]+)\)/.exec(css);
   assert.ok(m && Number(m[1]) <= 0.3);
 });
+
+test("less motion: transitions and animations stop, spinners keep turning slowly, no hover zoom", () => {
+  const m = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/.exec(css);
+  assert.ok(m, "a reduced-motion block");
+  assert.match(m[1], /transition-duration: \.01ms !important/);
+  assert.match(m[1], /animation-duration: \.01ms !important/);
+  assert.match(m[1], /\.spinner[^{]*\{ animation-duration: 1\.6s !important; animation-iteration-count: infinite !important; \}/);
+  assert.match(m[1], /\.tile:hover img[^{]*\{ transform: none; \}/);
+});
+
+test("History's artist and album stop at two lines, so rows stay short at medium widths", () => {
+  // The links are buttons, which wrap inside themselves: they're limited too
+  assert.match(css, /\.h-artist, \.h-album, \.h-artist \.link, \.h-album \.link \{[^}]*-webkit-line-clamp: 2;/);
+});
+
+test("phones show the library counts as one slim row, without icons", () => {
+  assert.match(css, /@media \(max-width: 820px\) \{[\s\S]*?\.stats \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);[\s\S]*?\.stat svg \{ display: none; \}/);
+});

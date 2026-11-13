@@ -147,6 +147,32 @@ Object.assign(ACTIONS, {
   "select-zone": (a) => setZone(a.dataset.id), // a zone card on Home
 });
 
+// From the keyboard (ui.js): Shift+↑ / Shift+↓ change the volume of every
+// output in this tab's zone; M mutes or unmutes them. A toast says what changed.
+const VOLUME_KEY_STEPS = 2; // steps of the output's own size per key press (one for up/down-only devices)
+const keyOutputs = () => ((zone() || {}).outputs || []).filter((o) => o.volume);
+function stepVolume(dir) {
+  const outs = keyOutputs();
+  if (!outs.length) return toast(zone() ? "This zone’s volume is fixed" : "No zone selected");
+  for (const o of outs) {
+    const v = o.volume;
+    const steps = v.type === "incremental" ? 1 : VOLUME_KEY_STEPS;
+    api("/api/transport/volume", { output_id: o.output_id, how: "relative_step", value: dir * steps }).catch((er) => toast(er.message));
+    // Show the new level now; Roon's own update follows. (Quick presses add up.)
+    if (v.type !== "incremental" && typeof v.value === "number") v.value = Math.max(v.min, Math.min(v.max, v.value + dir * steps * (v.step || 1)));
+  }
+  const v = outs[0].volume;
+  toast(v.type === "incremental" ? (dir > 0 ? "Volume up" : "Volume down") : `Volume ${v.value}${v.type === "db" ? " dB" : ""}`);
+  renderVolumePopover();
+}
+function toggleMute() {
+  const outs = keyOutputs();
+  if (!outs.length) return toast(zone() ? "This zone’s volume is fixed" : "No zone selected");
+  const how = outs.some((o) => !o.volume.is_muted) ? "mute" : "unmute";
+  for (const o of outs) api("/api/transport/mute", { output_id: o.output_id, how }).catch((er) => toast(er.message));
+  toast(how === "mute" ? "Muted" : "Unmuted");
+}
+
 let volTimer = null;
 popEl.addEventListener("input", (e) => {
   const r = e.target.closest("input[data-vol]");

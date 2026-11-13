@@ -2,6 +2,17 @@
 
 What changed in Roon Web, newest first. Dates are when the change was committed. The version is in `package.json`; the connector shows it in Roon → Settings → Extensions and in `/api/diagnostics`, so you can tell which build a machine runs.
 
+## Unreleased
+
+### Added
+- **Keyboard control of the player**: <kbd>Shift</kbd>+<kbd>→</kbd> / <kbd>Shift</kbd>+<kbd>←</kbd> next and previous track, <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>Shift</kbd>+<kbd>↓</kbd> volume (with a message showing the level), <kbd>M</kbd> mute, and the media keys.
+- **The seek bar works from the keyboard**: <kbd>Tab</kbd> to it, then arrows (5 s), Page Up / Page Down (30 s) or Home. It tells screen readers where the track is ("1:10 of 4:00").
+- **Less motion**: with the device's *reduce motion* setting on, things change at once instead of sliding, zooming or fading. Loading spinners still turn, slowly.
+
+### Changed
+- History's Artist and Album/Show cells stop at two lines, so a long album name no longer makes rows tall at medium widths.
+- On phones, Home's library counts are one slim row instead of four big tiles, so Recent activity and the zones show sooner.
+
 ## 1.1.0 (2026-11-14)
 
 ### Security

@@ -214,3 +214,79 @@ test("zones get a device icon from their name", async (t) => {
   assert.equal(c.run(`deviceKind({ zone_id: "x", display_name: "Kitchen CCA", outputs: [] })`), "cast");
   assert.equal(c.run(`deviceKind({ zone_id: "x", display_name: "Mystery", outputs: [] })`), null);
 });
+
+/* ---------- keyboard ---------- */
+
+const keyOn = (c, el) => (k, o = {}) => el.dispatchEvent(new c.window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...o }));
+
+test("the seek bar works from the keyboard: quick presses add up to one seek, and it says where it is", async (t) => {
+  const c = await boot({ zones: [makeZone({ state: "paused", is_seek_allowed: true })], routes: { "/api/transport/seek": ok } });
+  t.after(c.close);
+  const wave = c.$("#wave");
+  assert.equal(wave.getAttribute("tabindex"), "0", "reachable with Tab");
+  await c.until(() => wave.getAttribute("aria-valuetext") === "0:30 of 4:00");
+  const key = keyOn(c, wave);
+  key("ArrowRight"); key("ArrowRight"); key("PageUp");
+  assert.equal(wave.getAttribute("aria-valuetext"), "1:10 of 4:00", "shown at once");
+  assert.equal(c.text("#timeNow"), "1:10");
+  await c.until(() => c.callsTo("/api/transport/seek").length);
+  await new Promise((r) => setTimeout(r, 400));
+  assert.deepEqual(c.callsTo("/api/transport/seek").map((x) => x.body), [{ zone_id: "z1", seconds: 70 }], "one seek for the three presses");
+  key("Home");
+  await c.until(() => c.callsTo("/api/transport/seek").length === 2);
+  assert.equal(c.callsTo("/api/transport/seek")[1].body.seconds, 0);
+  key("ArrowRight", { shiftKey: true }); // that's "next track", not a seek
+  await c.until(() => c.callsTo("/api/transport/control").length === 1);
+  assert.equal(c.callsTo("/api/transport/seek").length, 2);
+});
+
+test("a zone that can't seek ignores the seek keys", async (t) => {
+  const c = await boot({ zones: [makeZone({ is_seek_allowed: false })], routes: { "/api/transport/seek": ok } });
+  t.after(c.close);
+  keyOn(c, c.$("#wave"))("ArrowRight");
+  await new Promise((r) => setTimeout(r, 450));
+  assert.equal(c.callsTo("/api/transport/seek").length, 0);
+});
+
+test("shortcuts: Shift+→ / Shift+← next and previous, Shift+↑ / Shift+↓ volume, M mute, media keys", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  const key = keyOn(c, c.document.body);
+  key("ArrowRight", { shiftKey: true });
+  key("ArrowLeft", { shiftKey: true });
+  key("MediaPlayPause");
+  await c.until(() => c.callsTo("/api/transport/control").length === 3);
+  assert.deepEqual(c.callsTo("/api/transport/control").map((x) => x.body.control), ["next", "previous", "playpause"]);
+
+  key("ArrowUp", { shiftKey: true });
+  assert.equal(c.text("#toast"), "Volume 42");
+  key("ArrowUp", { shiftKey: true });
+  assert.equal(c.text("#toast"), "Volume 44", "quick presses add up");
+  key("ArrowDown", { shiftKey: true });
+  await c.until(() => c.callsTo("/api/transport/volume").length === 3);
+  assert.deepEqual(c.callsTo("/api/transport/volume").map((x) => x.body), [
+    { output_id: "o1", how: "relative_step", value: 2 },
+    { output_id: "o1", how: "relative_step", value: 2 },
+    { output_id: "o1", how: "relative_step", value: -2 },
+  ]);
+
+  key("m");
+  await c.until(() => c.callsTo("/api/transport/mute").length === 1);
+  assert.deepEqual(c.callsTo("/api/transport/mute")[0].body, { output_id: "o1", how: "mute" });
+  assert.equal(c.text("#toast"), "Muted");
+
+  // Plain arrows, and keys typed into the search box, do nothing here
+  key("ArrowRight");
+  keyOn(c, c.$("#searchInput"))("m");
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(c.callsTo("/api/transport/control").length, 3);
+  assert.equal(c.callsTo("/api/transport/mute").length, 1);
+});
+
+test("volume keys on a fixed-volume zone say so", async (t) => {
+  const c = await boot({ zones: [makeZone({ outputs: [{ output_id: "o2", display_name: "DAC", volume: null }] })] });
+  t.after(c.close);
+  keyOn(c, c.document.body)("ArrowUp", { shiftKey: true });
+  assert.equal(c.text("#toast"), "This zone’s volume is fixed");
+  assert.equal(c.callsTo("/api/transport/volume").length, 0);
+});

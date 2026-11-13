@@ -18,7 +18,7 @@ function toast(msg) {
 function openSidebar() { $("#sidebar").classList.add("open"); $("#scrim").classList.add("show"); }
 function closeSidebar() { $("#sidebar").classList.remove("open"); $("#scrim").classList.remove("show"); }
 // Scroll a sideways strip (shelves, Recent activity) by most of its width.
-function scrollStrip(st, dir) { if (st) st.scrollBy({ left: Number(dir) * st.clientWidth * 0.8, behavior: "smooth" }); }
+function scrollStrip(st, dir) { if (st) st.scrollBy({ left: Number(dir) * st.clientWidth * 0.8, behavior: reduceMotion.matches ? "auto" : "smooth" }); }
 
 Object.assign(ACTIONS, {
   "open-sidebar": () => openSidebar(),
@@ -107,11 +107,20 @@ document.addEventListener("keydown", (e) => {
     closeSidebar();
     return;
   }
+  // Media keys on keyboards that send them to the page
+  const media = { MediaPlayPause: "playpause", MediaTrackNext: "next", MediaTrackPrevious: "previous", MediaStop: "stop" }[e.key];
+  if (media) { e.preventDefault(); return control(media); }
   const typing = e.target.closest("input, textarea, [contenteditable]");
   if (typing) return;
+  const plainShift = e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
   if (e.key === " " && !e.target.closest("button, [role=button]")) { e.preventDefault(); control("playpause"); }
   else if (e.key === "/") { e.preventDefault(); $("#searchInput").focus(); }
   else if (e.key === "Backspace" || (e.altKey && e.key === "ArrowLeft")) { e.preventDefault(); back(); }
+  else if (plainShift && e.key === "ArrowRight") { e.preventDefault(); control("next"); }
+  else if (plainShift && e.key === "ArrowLeft") { e.preventDefault(); control("previous"); }
+  else if (plainShift && e.key === "ArrowUp") { e.preventDefault(); stepVolume(1); }
+  else if (plainShift && e.key === "ArrowDown") { e.preventDefault(); stepVolume(-1); }
+  else if ((e.key === "m" || e.key === "M") && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); toggleMute(); }
 });
 
 window.addEventListener("resize", () => { if (S.pop) positionPopover(S.pop.anchor); tick(); });

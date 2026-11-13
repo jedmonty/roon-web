@@ -573,6 +573,11 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 .h-mobile { display: none; }
 .h-pct { font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .h-artist, .h-album { font-size: 14px; min-width: 0; line-height: 1.35; }
+/* At most two lines each, so a long album name can't make the row tall at
+   medium widths; the album's full name shows on hover (its link's title).
+   The names are buttons, which wrap inside themselves, so each link is
+   limited too, not just the cell (several artists' links). */
+.h-artist, .h-album, .h-artist .link, .h-album .link { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .link { color: var(--accent); text-align: left; }
 .link:hover { text-decoration: underline; }
 .sep { color: var(--muted); }
@@ -840,7 +845,13 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
   .search { width: auto; flex: 1; max-width: 220px; margin-left: auto; }
   .topbar-title { display: none; }
   .page { padding: 10px 16px 48px; }
-  .stats { grid-template-columns: repeat(2, 1fr); margin: 20px 0 6px; }
+  /* Phones: the library counts are one slim row, so Recent activity and the
+     zones come into view straight away. */
+  .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 16px 0 4px; }
+  .stat { padding: 10px 4px; flex-direction: column; justify-content: center; text-align: center; gap: 0; }
+  .stat svg { display: none; }
+  .stat b { font-size: 18px; }
+  .stat small { font-size: 10px; letter-spacing: .2px; }
   .panel.light { padding: 16px 16px 22px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 20px 16px; }
   .hero { min-height: 0; margin: 0 -16px 24px; }
@@ -861,8 +872,16 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
   .np-cover { width: min(80vw, 46vh); }
   .drawer { width: 100vw; }
 }
-@media (max-width: 420px) {
-  .stat { padding: 18px 14px; gap: 10px; }
-  .stat svg { width: 28px; height: 28px; }
-  .stat b { font-size: 20px; }
+
+/* The device asks for less motion: things change at once instead of sliding,
+   zooming or fading (menus, the sidebar, cover hover zoom, Now Playing's
+   quiet mode and slideshow). Loading spinners keep turning, slowly, so it's
+   still clear something is happening. The level meter calms itself (now-playing.js). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+  }
+  .spinner, .deep-loading::before { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
+  .tile:hover img, .app-card:hover .app-art img { transform: none; }
 }

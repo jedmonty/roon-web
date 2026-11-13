@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=7a173b20df">
+  <link rel="stylesheet" href="app.css?v=8f15ad880d">
 </head>
 <body>
   <div class="app">
@@ -47,7 +47,7 @@
         <div class="transport-buttons" id="transportButtons"></div>
         <div class="seek">
           <span class="time" id="timeNow">0:00</span>
-          <canvas id="wave" aria-label="Seek" role="slider"></canvas>
+          <canvas id="wave" aria-label="Seek" role="slider" tabindex="0" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0" aria-valuetext="0:00"></canvas>
           <span class="time" id="timeEnd">0:00</span>
         </div>
       </div>
@@ -82,10 +82,10 @@
 
   <!-- Plain scripts sharing one global scope, run in this order (boot.js last). -->
   <script src="js/shared.js?v=0facd0eccc"></script>
-  <script src="js/core.js?v=1b6993665c"></script>
+  <script src="js/core.js?v=85dbaa81d6"></script>
   <script src="js/components.js?v=113da3e2ce"></script>
-  <script src="js/connection.js?v=6b6f66a985"></script>
-  <script src="js/navigation.js?v=98603206c0"></script>
+  <script src="js/connection.js?v=064bf2ac50"></script>
+  <script src="js/navigation.js?v=edf782657b"></script>
   <script src="js/home.js?v=9c0c243961"></script>
   <script src="js/lists.js?v=e6ed283ef7"></script>
   <script src="js/search.js?v=b7cf5ece1b"></script>
@@ -93,10 +93,10 @@
   <script src="js/artist-album.js?v=a900909107"></script>
   <script src="js/history.js?v=2f5aed7fcb"></script>
   <script src="js/library.js?v=3e38854560"></script>
-  <script src="js/player.js?v=3963afca7c"></script>
-  <script src="js/popovers.js?v=c8f24b598b"></script>
-  <script src="js/now-playing.js?v=628eab6759"></script>
-  <script src="js/ui.js?v=6061c21b1c"></script>
-  <script src="js/boot.js?v=68ab71dfbd"></script>
+  <script src="js/player.js?v=929935f766"></script>
+  <script src="js/popovers.js?v=bc97212af4"></script>
+  <script src="js/now-playing.js?v=2561e2219c"></script>
+  <script src="js/ui.js?v=28f713e249"></script>
+  <script src="js/boot.js?v=a6a0f4e39c"></script>
 </body>
 </html>

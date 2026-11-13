@@ -2,50 +2,30 @@
 
 A browser remote for Roon, for desktop and phone, modelled on Roon's own app. A small Node.js **connector** pairs with your Roon Core as an extension and serves the web app to any device on your network. The website can also be hosted elsewhere, for example on Cloudflare Pages, and pair with the connector at home.
 
-Having trouble? See **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)**.
+![Home: library counts, recent activity and zones, with the player bar along the bottom](docs/images/home.jpg)
+
+![An artist page: photo header, genres, biography and albums](docs/images/artist.jpg)
+
+- **[FEATURES.md](FEATURES.md)**: everything it does, in detail
+- **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)**: install tips, and what to check when something isn't working
+- **[CHANGELOG.md](CHANGELOG.md)**: what changed, and when
+
+**On this page:** [What it does](#what-it-does) · [How it fits together](#how-it-fits-together) · [Quick start](#quick-start-any-computer) · [Ubuntu service](#running-it-as-a-service-on-ubuntu-recommended) · [Hosting the website](#hosting-the-website-eg-cloudflare-pages) · [Configuration](#configuration) · [Project layout](#project-layout) · [Tests](#tests)
 
 ---
 
-## Features
+## What it does
 
-### Browsing
-- **Home**: greeting, library counts (artists, albums, tracks, composers), **Recent activity** with *Played* and *Added* tabs, **Genres for you**, zones and quick links. Albums on the Recent activity shelves open their album page directly.
-- **Genres for you**: six sub-genres you play more than your library alone would suggest, from the last 90 days. Each tile shows a black-and-white photo of an artist you played in that genre and opens the genre's page.
-- **Library**: Albums, Artists (round photos, or initials when there's no photo), Tracks, Composers, Live Radio and Playlists, under *My Library* in the sidebar. Page headings use the plain names (*Albums*, *History* …, not *My Albums*). Long lists load more as you scroll, and there's a filter box.
-- **Genres**: every genre as a tinted photo tile in a mosaic. A **genre page** has a photo header ("Subgenre of …"), Play now, *Albums in your library* (most played first), *Artists in your library* (most albums first) and its sub-genres.
-- **Album pages**: header with cover, Play now plus more play options, numbered tracks (including multi-disc "1-1, 2-1 …"), year, label, format, star rating, genres and Roon's review. Each track shows its **Length**; as the page widens, **Plays** and then **Last played** join in. The genre pills on album and artist pages open the genre's page directly.
-- **Playlist pages**: the tracks are a full-width table like **Tracks**: cover, track, artist, album and length, plus **Year**, **Plays**, **Last played** and **Format** as the width allows. Roon's own list gives the title and artists; Deep Roon fills in the rest for the first 300 tracks (later rows show only the title and artist). A row opens the track's menu, with Play From Here.
-- **Artist pages**: photo header, Roon's biography, genres, hometown, active years, **similar artists** (they open directly) and albums.
-- **Search**: top result, then Artists, Albums, Tracks and Composers in columns with *More* buttons and a filter. Tracks show album and length.
-- **History**: your real Roon play history (all of it), with when it played, track, artist, album/show, length and how much was heard, and play actions on each row. Wider screens add **Year**, **Plays**, **Last played** and **Format** columns, in that order, live as you resize. On a compilation the artist is the track's real performer (from the album's details), not "Various Artists".
-- **Artist and album links**: in the Tracks, History and playlist tables, Now Playing and the player bar, each artist is a link to their page (a credit like "Kenny Rogers / Dolly Parton" gives one link each) and the album is a link to its album page. Where the table is too narrow for the Artist and Album columns, the same links sit on the line under the track name. Roon Web looks the artist or album up by name; if it isn't in your library, search results are shown instead. Opening a link from Now Playing closes it.
-- **Play counts and years**: Roon doesn't hand these out per track, so the connector reads your whole play history about 20 s after starting (about a minute for 8,000 plays), rebuilds it every 6 hours and adds new plays every 10 minutes. Every play counts, however short, the same way Roon's own "most played" order counts, so the Plays column and its sort agree. Years come from your album list; History's lengths, years and formats come from each album's details, looked up in the background the first time an album appears (rows fill in within a minute) and kept in `album-cache.json` for 30 days.
-- **Favourites filter**: the heart beside the title on **Albums** and **Tracks** shows only what you've hearted in Roon. Each page remembers its own choice (per browser). Favourite albums open and play like any album; favourite tracks have Play Now, Play From Here (the next 60 favourites), Add Next and Queue. Roon's official API can't filter by favourites, so this needs Deep Roon. Roon can't heart artists, so the Artists page has no filter.
-- **Sorting Albums and Artists**: a *Sort by* bar above the grid (pinned while you scroll) sorts albums by **Album**, **Artist** or **Year**, and artists by **Name** or **Albums** (how many you have). Click once for ▲ (A to Z, oldest or fewest first), again for ▼. Each page remembers its own order per browser, and on Albums it works with the favourites heart too. Clicking an artist opens their page; Roon Web looks them up by name. Without Deep Roon these pages fall back to Roon's plain, unsortable lists.
-- **Tracks table**: all tracks (or only favourites) in a table with cover, track, artist, album and length, 100 at a time as you scroll. As the table gets wider, **Year**, **Plays**, **Last played** and **Format** columns join in that order (and leave again when it narrows, live as you resize). Click **Track name**, **Artist**, **Album**, **Year**, **Plays** or **Last played** to sort by it; click again to reverse (▲/▼). The order is Roon's own and is remembered per browser. Clicking a track gives Play Now, Play From Here (the next 60 in the current order), Add Next and Queue. Without Deep Roon the page falls back to Roon's plain, unsortable list.
-- **Artist pages**: a biography, then **Main albums** (the artist's own), then **Appearances** (albums in your library that credit the artist, e.g. Benny Andersson on ABBA's albums, newest first, leaving out the artist's own albums), then **Similar artists**. Needs Deep Roon. On album pages, the artist in the header and every artist credited on a track link to their page.
-- **Back and Forward**: every page has its own address (after the `#`, e.g. `#/artist/Kate%20Bush`, `#/nav/genres/Pop%2FRock`, `#/search/dreams`), so the browser's Back and Forward buttons (and Backspace / Alt+←) move through the pages; the app has no back button of its own. Back skips lists that were only passed through (a genre's Albums list on the way to an album). Going back to a page you've seen is instant; Forward, a reload or a bookmarked address opens the page again from its address. Now Playing has its own step too, so Back closes it.
+- **Browse your library** like Roon's own app: Home with recent activity and *Genres for you*, Albums, Artists, Tracks, Composers, Genres, Live Radio, Playlists and Search, with artist and album links throughout.
+- **Album, artist and genre pages** with Roon's reviews and biographies, credits, appearances and similar artists.
+- **Sortable tables** for Tracks, History and playlists, with play counts, last played, year and format, plus a favourites filter on Albums and Tracks.
+- **Your real Roon play history**, with how much of each track was heard.
+- **Full playback control**: Play Now, Add Next, Queue, Start Radio and Play From Here; a seek bar drawn from Roon's real waveform; zones with device icons, volume and the queue.
+- **Now Playing** full screen, with an artist photo slideshow, a level meter and a quiet mode.
+- **Signal path and DSP**: Roon's signal path for the playing track, and switching MUSE DSP presets.
+- **Light and dark mode**, keyboard shortcuts, live updates in every open browser, and a layout that works on phones.
 
-### Playing
-- **Track and album actions**: Play Now, Add Next, Queue and Start Radio. The play button on each card plays it straight away. Clicking a track row opens its menu where you clicked, level with the top of the row; the **…** button opens it below the button.
-- **Play From Here** (in a track's menu in album, playlist and artist lists): plays that track, then adds every later track in the list straight after it, in order (up to 300). Roon's API has no such action, so the connector does Play Now followed by Add Next for each later track; anything you'd already queued stays, after them.
-- **Player bar**: cover, title, artist and album links, and the **technical format** (e.g. `FLAC 88.2kHz 24bit 2ch`); clicking the cover (or the bar around the links) opens Now Playing. Then shuffle, repeat, previous, play/pause, next and queue; a **seek bar drawn from Roon's real waveform**; zone picker; volume and mute.
-- **Waveform seek bar**: thin bars (1.5 px with a 1 px gap, snapped to whole screen pixels so they stay crisp). The bar's height shows **true loudness**: Roon's waveform values are on a decibel-like scale, so each one is read as decibels below the track's loudest moment (`WAVE_DB` = 40 dB for the whole range, in `public/js/player.js`) and turned back into loudness. The loudest moment fills the height and quiet passages shrink; a smaller `WAVE_DB` makes them taller. The seek bar grows with the screen (the middle column is at least 880 px or 55% of the window) and is taller from 1800 px wide.
-- **Signal path crystal**: coloured like Roon's (purple Lossless/Enhanced, green High, amber Low). Click it for every stage between the file and the speaker: source, bit-depth and sample-rate conversion, headroom, EQ, volume and output.
-- **DSP presets**: the slider button next to the crystal opens the zone's MUSE (Roon's DSP engine) settings: turn the DSP engine on or off, or load one of your saved presets. The active preset is ticked (marked *edited* if you've changed it in Roon since loading it), and the button shows a dot while DSP is on. Presets are created and edited in Roon itself; for a grouped zone this is the first output's DSP. Needs Deep Roon.
-- **Zone device icons**: each zone shows an icon for its kind of device: Chromecast, AirPlay, TV, smart clock, computer, phone, headphones, receiver/amp, speaker, DAC, network streamer or Bluetooth. The icon comes from words in the zone's name and from the connection type Roon reports once the zone has played; hover for details.
-- **Queue**: list with jump-to-track, plus **Shuffle**, **Repeat** (off / all / one) and **Clear** (removes everything after the playing track; asks for a second tap).
-- **Now Playing**: full screen with the cover, format and *Up next* (the album after "On" and the artists after "Performed by" are links), over an **artist photo slideshow**. Each photo shows for *song length ÷ (photos × 2)*, so the whole set plays through twice per song (at least 3 seconds each; 10 seconds for radio streams). The photo button at the top right turns it on or off, and the choice is remembered per browser; the small number on it is how many photos there are (with one photo or none, the button is greyed out). While Now Playing is open, the player bar leaves out the cover and track details it would repeat. **Quiet mode**: after 30 seconds of playback with no click, key press or mouse movement, the cover fades to 20% and everything else dims so the artist photos take over; it stays that way through later tracks until you click, press a key or move the mouse. A soft **LED level meter** bounces in the bottom-right corner: a single (mono) bar, grey for quieter levels, then grey-purple, then the accent purple at the top, with a peak marker that holds and then falls. Its level comes from Roon's waveform at the current moment, on the seek bar's true-loudness scale (`WAVE_DB`), so the track's loudest moment fills it, quiet passages drop as low as the seek bar's bars do there, and it empties when paused. The browser never receives the audio itself, so the bounce is simulated around that real level. It starts with Roon's own artist image, then up to six more photos from [TheAudioDB](https://www.theaudiodb.com), a free music database. The connector looks these up in the background when a track starts.
-- **Live updates** in every open browser; works on phones.
-- **Light and dark mode**: follows the device until you use the sun/moon switch beside the logo; the choice is remembered per browser.
-- **Keyboard**: <kbd>Space</kbd> play/pause, <kbd>/</kbd> search, <kbd>Backspace</kbd> or <kbd>Alt</kbd>+<kbd>←</kbd> back, <kbd>Esc</kbd> close panels.
-
-### Under the hood
-- **Fast long lists**: the Core hands out covers only at full size (often 1000 px and half a megabyte), so the connector shrinks the ones lists and grids show (with [sharp](https://sharp.pixelplumbing.com)) and keeps them in `thumbs/`. A page of 100 tracks went from about 23 MB of covers to under 0.4 MB. Scrolling adds each new page to the end instead of redrawing the list, the browser skips off-screen rows, and the connector fetches the next page in the background so it's ready when you get there. (For about a minute after the connector starts, it's also counting plays, and list pages can take a few seconds.)
-- **Going easy on Deep Roon**: Deep Roon answers one request at a time, so the connector queues its calls in two lanes: page requests first, background work (play counts, album details, formats, signal paths, waveforms) after. Slow tools (history, library, tracks, artists, search, Play From Here) may take up to 2 minutes; the rest time out after 30 s. Answers are kept in one shared cache (`lib/memo.js`): a request already on its way is shared rather than repeated, failures aren't kept, and the oldest entries go first when it's full. A zone's DSP state is kept for 30 s and pushed to every open browser when it changes.
-- **Small page updates**: zone and seek messages redraw only the parts that changed (the player bar, the queue, a History row whose details arrived), not the whole page.
-- **Hosted mode**: the website can be hosted anywhere and pairs with your connector using a one-time code.
-- **Diagnostics**: `/api/diagnostics` on the connector shows what's working, and the sidebar warns when Deep Roon isn't.
+Much of this needs **Deep Roon** (see below); without it, Roon Web still browses and plays. All the details are in **[FEATURES.md](FEATURES.md)**.
 
 ---
 
@@ -71,7 +51,7 @@ Without Deep Roon (`DEEP_ROON=off`, or if it can't run), Roon Web still browses 
 
 ## Quick start (any computer)
 
-Needs **Node.js 22 or later** (18 runs Roon Web itself, but is end-of-life and Deep Roon expects newer versions).
+Needs **Node.js 22 or later**. Roon Web itself starts on 18, but Deep Roon needs 22 (see [Node.js on Ubuntu](TROUBLESHOOTING.md#nodejs-on-ubuntu)).
 
 ```
 npm install
@@ -217,6 +197,8 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `deploy/` | `package.ps1`, `stamp-site.ps1`, `install-ubuntu.sh`, `roon-web.service` |
 | `tools/static-site.js` | Serves only `public/` locally to try hosted mode |
 | `test/` | Automated tests (see below) |
+| `FEATURES.md`, `TROUBLESHOOTING.md`, `CHANGELOG.md` | The full feature list, install tips and fixes, and what changed |
+| `docs/images/` | The screenshots at the top of this page |
 
 ---
 

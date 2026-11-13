@@ -1,0 +1,22 @@
+# Changelog
+
+What changed in Roon Web, newest first. Dates are when the change was committed.
+
+## Unreleased
+
+### Security
+- **The connector skips pairing only when reached by one of its own names**: its IP addresses, `localhost`, its machine name (and `name.local`), `PUBLIC_URL`'s host, or the new `ALLOWED_HOSTS` setting. This stops *DNS rebinding*, where a web page points its own domain name at the connector to control Roon without pairing. Opening the connector's page by any other name shows *Can't open Roon Web at this address* ([TROUBLESHOOTING](TROUBLESHOOTING.md#cant-open-roon-web-at-this-address)).
+  - **Check before updating:** if you open the connector by a name on your network other than its IP or machine name (e.g. `roon.lan`), add it to `ALLOWED_HOSTS`. Opening the connector's own page through a public tunnel name no longer works without pairing, which is intended. A paired hosted site works as before.
+
+### Changed
+- Node.js 22 or later is now the stated requirement everywhere (`package.json` `engines`, the docs, the installer and `/api/diagnostics`, which now warn below 22 instead of below 20). Roon Web itself still starts on 18.
+- The Roon API packages (`node-roon-api-browse`, `-image`, `-status`, `-transport`) are pinned to exact GitHub commits instead of following `master`. The code is unchanged.
+- The bundled `node-roon-api` uses `Buffer.alloc()`, so Node no longer prints `DeprecationWarning: Buffer() is deprecated` at start-up. Its upstream docs and CI files were removed; see `node-roon-api-master/LOCAL-CHANGES.md`.
+
+### Docs
+- The README now starts with screenshots and a short summary; the full feature list moved to [FEATURES.md](FEATURES.md). The two *Artist pages* entries were merged into one.
+- This changelog.
+
+## 2026-11-14: first version in git
+
+Roon Web as it was when version control started: the connector, the web app, about 240 automated tests, and the README and TROUBLESHOOTING guides. Earlier history wasn't recorded.

@@ -4,6 +4,9 @@
   "description": "A web remote for Roon, running as a Roon extension",
   "private": true,
   "main": "server.js",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.js",
     "test": "node --test --test-timeout=30000 \"test/**/*.test.js\""

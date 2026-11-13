@@ -26,7 +26,7 @@
 
 ### Node.js on Ubuntu
 
-Roon Web needs Node.js 18+, but **Deep Roon needs a current version: use 22 or later**. On Node 18 (Ubuntu 24.04's own package), Deep Roon returned no tools and all its features stopped.
+**Use Node.js 22 or later.** Roon Web itself starts on 18, but Deep Roon needs 22: on Node 18 (Ubuntu 24.04's own package) it returned no tools and all its features stopped. The installer and `/api/diagnostics` warn about anything older than 22.
 
 **Install Node system-wide.** Don't install it with nvm: the install script runs under `sudo`, which doesn't see a Node in your home folder, and the `roonweb` service user can't run it either. The script then quietly uses Ubuntu's old `/usr/bin/node`. Symptom: you upgraded Node, but the script still reports the old version.
 
@@ -51,7 +51,7 @@ To use a particular Node binary that the `roonweb` user can run, pass it explici
 sudo NODE_BIN=/usr/local/bin/node bash roon-web/deploy/install-ubuntu.sh
 ```
 
-The installer refuses a Node that the service user can't run, and warns about versions older than 20.
+The installer refuses a Node that the service user can't run, or one older than 18, and warns about versions older than 22.
 
 ### Windows: npm is not recognized
 

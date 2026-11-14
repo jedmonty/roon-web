@@ -427,3 +427,16 @@ test("History comes from Roon's own play history, or Roon Web's when Deep Roon f
   const local = (await call("/api/history?offset=0&limit=10")).body;
   assert.equal(local.source, "local");
 });
+
+test("Composers lists only classical composers, by last name then first, from the whole list; Home counts the same", async () => {
+  const filler = Array.from({ length: 2500 }, (_, n) => `Songwriter ${String(n).padStart(4, "0")}`);
+  env.browse.tree.composers = { title: "Composers", children: [...filler, "Wolfgang Amadeus Mozart", "Lennon–McCartney", "Ludwig van Beethoven", "Johann Sebastian Bach", "Carl Philipp Emanuel Bach"].map((title) => ({ title, hint: "list", children: [] })) };
+  stubDeep(srv.deep, { roon_artists: (a) => ({ total: 4, rows: a.classical ? ["Wolfgang Amadeus Mozart", "Ludwig van Beethoven", "Johann Sebastian Bach", "Carl Philipp Emanuel Bach"].map((name) => ({ name, image: name.includes("Mozart") ? "imgmozart" : undefined })) : [] }) });
+  srv.deep.invalidate("");
+  const r = await call("/api/browse", { hierarchy: "composers", session: "c1", pop_all: true });
+  assert.deepEqual(r.body.items.map((i) => i.title), ["Carl Philipp Emanuel Bach", "Johann Sebastian Bach", "Ludwig van Beethoven", "Wolfgang Amadeus Mozart"]);
+  assert.equal(r.body.list.count, 4);
+  assert.equal(r.body.items[3].image_src, "/api/dimage/imgmozart", "a portrait from Deep Roon");
+  assert.equal(r.body.items[0].image_src, undefined);
+  assert.equal((await call("/api/stats")).body.composers, 4);
+});

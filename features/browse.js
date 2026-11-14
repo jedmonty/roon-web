@@ -5,12 +5,60 @@
 const express = require("express");
 const { requireCore, wrap } = require("../lib/http");
 const { Memo } = require("../lib/memo");
+const deep = require("../deeproon");
+const { norm, dimg } = require("../lib/text");
 const {
   inSession, browseP, loadP, browseBase, listOf, loadAll, browseAndLoad, browsePath,
   restoreTo, restoreAndReload, playItemKey,
 } = require("../lib/browse");
 
 const router = express.Router();
+
+// Composers means classical composers: Roon's Composers list also has every
+// songwriter credited on a track. Deep Roon knows which composers are classical
+// (roon_artists with classical: true), so the list is cut down to those, by
+// name. Without Deep Roon (or if it fails) the list stays as Roon gives it.
+const classicalNames = new Memo({ max: 1 });
+async function loadClassicalNames() {
+  const names = new Map(); // name -> portrait (a Deep Roon image key, or null)
+  for (let offset = 0; offset < 20000; offset += 100) {
+    const r = await deep.call("roon_artists", { classical: true, composers: true, limit: 100, offset });
+    const rows = r.rows || [];
+    for (const x of rows) names.set(norm(x.name), x.image || null);
+    if (!rows.length || offset + rows.length >= (Number(r.total) || 0)) break;
+  }
+  return names;
+}
+async function onlyClassical(r) {
+  if (!deep.ready || !r || r.action !== "list" || !r.items) return r;
+  let names;
+  try { names = await classicalNames.get("names", 10 * 60 * 1000, loadClassicalNames); } catch { return r; }
+  if (!names.size) return r;
+  // Roon's browse list gives composers no picture; Deep Roon has the portraits
+  // (paintings and photographs) Roon's own apps show.
+  const items = r.items.filter((i) => names.has(norm(i.title)))
+    .map((i) => (i.image_key || !names.get(norm(i.title)) ? i : { ...i, image_src: dimg(names.get(norm(i.title))) }))
+    .sort(byLastName);
+  return { ...r, items, list: r.list ? { ...r.list, count: items.length } : r.list };
+}
+// "Ludwig van Beethoven" -> sorts as Beethoven, then Ludwig. The surname is the
+// last word, except for a few well-known two-word ones.
+const TWO_WORD_SURNAMES = /(vaughan williams|lloyd webber)$/i;
+const sortKey = (name) => {
+  const n = String(name || "").replace(/\s+/g, " ").trim();
+  const two = TWO_WORD_SURNAMES.exec(n);
+  const i = two ? two.index : n.lastIndexOf(" ") + 1;
+  return [n.slice(i), n.slice(0, i)];
+};
+const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+const byLastName = (a, b) => {
+  const [al, af] = sortKey(a.title), [bl, bf] = sortKey(b.title);
+  return collator.compare(al, bl) || collator.compare(af, bf);
+};
+// Roon's whole Composers list, every credited songwriter included, runs to
+// thousands; the classical ones are spread through all of it, so all of it is read.
+const ALL_COMPOSERS = 100000;
+const isComposersRoot = (b) => b.hierarchy === "composers" && b.pop_all && !b.item_key && !Array.isArray(b.path);
 
 router.post("/api/browse", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
@@ -22,6 +70,7 @@ router.post("/api/browse", requireCore, wrap(async (req, res) => {
     for (const k of ["item_key", "input", "pop_all", "pop_levels", "refresh_list"]) {
       if (b[k] !== undefined && b[k] !== null) opts[k] = b[k];
     }
+    if (isComposersRoot(b)) return browseAndLoad(opts, ALL_COMPOSERS).then(onlyClassical);
     return browseAndLoad(opts, count);
   });
   res.json(result);
@@ -134,7 +183,9 @@ function countLibrary() {
     const out = {};
     for (const h of ["artists", "albums", "composers"]) {
       try {
-        const r = await browseP({ hierarchy: h, multi_session_key: session, pop_all: true });
+        let r;
+        if (h === "composers") r = await onlyClassical(await browseAndLoad({ hierarchy: h, multi_session_key: session, pop_all: true }, ALL_COMPOSERS));
+        else r = await browseP({ hierarchy: h, multi_session_key: session, pop_all: true });
         out[h] = r.list ? r.list.count : null;
       } catch { out[h] = null; }
     }

@@ -24,7 +24,10 @@ function renderList(page) {
   const isRoot = S.stack.length === 1;
   const playItem = items.find((i) => i.hint === "action_list" && /^play/i.test(i.title));
   const title = pageTitle(page);
+  // The page's picture: Roon's image key, or a Deep Roon portrait the item carried (composers).
   const heroKey = !isRoot ? list.image_key || (page.from && page.from.image_key) : null;
+  const heroSrc = (w) => (heroKey ? img(heroKey, w) : thumb(page.from && page.from.image_src, w));
+  const hasHero = !!(heroKey || (!isRoot && page.from && page.from.image_src));
   // An album's tracks get Length (and Plays, Last played) columns; a
   // playlist's are shown as a table like Tracks (see itemMode). An album:
   // most of its tracks are numbered ("3. Title"); one song called
@@ -35,12 +38,12 @@ function renderList(page) {
   page.isAlbum = !isRoot && isAlbum;
 
   let header;
-  if (heroKey) {
+  if (hasHero) {
     const kicker = page.round ? "Artist" : page.hierarchy === "playlists" || page.isPlaylist ? "Playlist" : isAlbum ? "Album" : "";
     header = `<section class="hero${page.round ? " artist" : ""}">
-      <div class="hero-bg" style="background-image:url('${esc(img(heroKey, 500))}')"></div>
+      <div class="hero-bg" style="background-image:url('${esc(heroSrc(500))}')"></div>
       <div class="hero-inner">
-        <img class="hero-art" src="${esc(img(heroKey, 460))}" alt="">
+        <img class="hero-art" src="${esc(heroSrc(460))}" alt="">
         <div class="hero-text">
           ${kicker ? `<div class="hero-kicker">${kicker}</div>` : ""}
           <h1 class="hero-title">${esc(title)}</h1>
@@ -90,7 +93,7 @@ function itemMode(page, sectionItems, sectionTitle) {
   if (page.isPlaylist && sectionItems.some((i) => i.hint === "action_list")) return "tracks";
   if (page.isAlbum) return "album";
   const lists = sectionItems.filter((i) => i.hint === "list");
-  const withArt = sectionItems.filter((i) => i.image_key);
+  const withArt = sectionItems.filter((i) => i.image_key || i.image_src);
   const listy = lists.length >= sectionItems.length / 2;
   if (listy && (withArt.length >= sectionItems.length * 0.3 || (isRoot && GRID_ROOTS.has(page.hierarchy)))) {
     const round = (isRoot && (page.hierarchy === "artists" || page.hierarchy === "composers"))
@@ -225,7 +228,7 @@ function redrawListBody(page) {
 }
 
 const cardHTML = (item, i, round) => coverCard({
-  src: img(item.image_key, 340), round, title: clean(item.title), sub: clean(item.subtitle),
+  src: item.image_key ? img(item.image_key, 340) : thumb(item.image_src, 340), round, title: clean(item.title), sub: clean(item.subtitle),
   open: `data-i="${i}"${round ? ' data-round="1"' : ""}`, play: `data-play="${i}"`,
 });
 

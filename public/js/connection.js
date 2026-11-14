@@ -21,7 +21,7 @@ async function api(path, body) {
     e.stale = true;
     throw e;
   }
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (!r.ok) { const e = new Error(j.error || r.statusText); e.status = r.status; throw e; }
   return j;
 }
 // Re-read the current list page's items from Roon (new item keys).

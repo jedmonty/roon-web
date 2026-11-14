@@ -1,0 +1,172 @@
+"use strict";
+// Results as you type under the search box: what's asked for and when, the
+// list and its keyboard, picking an artist, album or track, and recent searches.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { bootClient, makeZone } = require("../helpers/client");
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const suggestion = (query) => ({
+  query,
+  top: { title: "Go Your Own Way", subtitle: "Fleetwood Mac", hint: "action_list" },
+  sections: [
+    { title: "Artists", total: 2, items: [{ title: "Fleetwood Mac", subtitle: "7 Albums", hint: "list", image_key: "fm" }, { title: "Mick Fleetwood", subtitle: "1 Album", hint: "list" }] },
+    { title: "Albums", total: 1, items: [{ title: "Rumours", subtitle: "Fleetwood Mac", hint: "list", image_key: "ru" }] },
+    { title: "Tracks", total: 9, items: [{ title: "Dreams", subtitle: "Fleetwood Mac, Stevie Nicks", hint: "action_list" }] },
+  ],
+});
+
+function boot(o = {}) {
+  return bootClient({
+    zones: [makeZone()], storage: o.storage,
+    routes: {
+      "/api/browse": () => ({ action: "list", list: { title: "Search", count: 0, level: 0 }, items: [] }),
+      "/api/search-overview": () => ({ top: null, sections: [] }),
+      "/api/search-suggest": o.suggest || ((req) => suggestion(req.body.query)),
+      "/api/search-action": () => ({ action: "message", message: "Added next" }),
+      "/api/deep/artist": () => ({ found: false }),
+    },
+  });
+}
+const type = (c, text) => {
+  const i = c.$("#searchInput");
+  i.focus();
+  i.value = text;
+  i.dispatchEvent(new c.window.Event("input", { bubbles: true }));
+};
+const key = (c, k) => c.$("#searchInput").dispatchEvent(new c.window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+const names = (c) => c.$$("#suggest .sg-opt .sg-name").map((e) => e.textContent);
+
+test("after a pause in typing, the list shows the top result, artists, albums and tracks, then All results", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  type(c, "f");
+  type(c, "fl");
+  type(c, "flee");
+  await c.until(() => c.callsTo("/api/search-suggest").length);
+  await sleep(50);
+  assert.deepEqual(c.callsTo("/api/search-suggest").map((x) => x.body.query), ["flee"], "one request, for the words typed last");
+  await c.until(() => names(c).length > 1);
+  assert.equal(c.$("#suggest").hidden, false);
+  assert.equal(c.$("#searchInput").getAttribute("aria-expanded"), "true");
+  assert.deepEqual(c.$$("#suggest .sg-head span:first-child").map((e) => e.textContent), ["Top result", "Artists", "Albums", "Tracks"]);
+  assert.deepEqual(names(c), ["Go Your Own Way", "Fleetwood Mac", "Mick Fleetwood", "Rumours", "Dreams", "All results for “flee”"]);
+  assert.ok(c.$("#suggest .sg-opt .sg-art.round"), "artists are round");
+});
+
+test("while an answer is on its way, typing more waits for it, then asks for the newest words; older ones show dimmed", async (t) => {
+  const waiting = [];
+  const c = await boot({ suggest: (req) => new Promise((r) => waiting.push(() => r(suggestion(req.body.query)))) });
+  t.after(c.close);
+  type(c, "fle");
+  await c.until(() => waiting.length === 1);
+  type(c, "fleetwood");
+  await sleep(320);
+  assert.equal(waiting.length, 1, "not asked again while the first is on its way");
+  waiting.shift()();
+  await c.until(() => waiting.length === 1);
+  assert.deepEqual(c.callsTo("/api/search-suggest").map((x) => x.body.query), ["fle", "fleetwood"]);
+  assert.ok(c.$("#suggest").classList.contains("stale"), "the answer for “fle” shows, dimmed");
+  waiting.shift()();
+  await c.until(() => !c.$("#suggest").classList.contains("stale"));
+  assert.equal(names(c).at(-1), "All results for “fleetwood”");
+});
+
+test("↓ / ↑ move through the list; Enter opens the artist picked; Esc closes only the list", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  type(c, "flee");
+  await c.until(() => names(c).length > 1);
+  key(c, "ArrowDown");
+  key(c, "ArrowDown");
+  assert.equal(c.$("#suggest .sg-opt.active .sg-name").textContent, "Fleetwood Mac");
+  assert.equal(c.$("#searchInput").getAttribute("aria-activedescendant"), c.$("#suggest .sg-opt.active").id);
+  key(c, "ArrowUp");
+  key(c, "ArrowUp");
+  assert.equal(c.$("#suggest .sg-opt.active .sg-name").textContent, "All results for “flee”", "up from the top wraps to the end");
+  key(c, "ArrowDown");
+  key(c, "ArrowDown");
+  key(c, "Enter");
+  await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Fleetwood Mac"));
+  assert.equal(c.$("#suggest").hidden, true);
+  assert.equal(c.callsTo("/api/search-overview").length, 0, "the artist, not a search");
+
+  type(c, "flee");
+  await c.until(() => !c.$("#suggest").hidden);
+  key(c, "Escape");
+  assert.equal(c.$("#suggest").hidden, true);
+});
+
+test("Enter with nothing picked searches as before", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  type(c, "flee");
+  await c.until(() => names(c).length > 1);
+  key(c, "Enter"); // nothing picked: the form's own submit follows in a browser
+  c.$("#searchForm").dispatchEvent(new c.window.Event("submit", { cancelable: true }));
+  await c.until(() => c.callsTo("/api/search-overview").length);
+  assert.equal(c.callsTo("/api/search-overview")[0].body.query, "flee");
+  assert.equal(c.$("#suggest").hidden, true);
+});
+
+test("an album opens its page; a track opens its play menu", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  type(c, "flee");
+  await c.until(() => names(c).includes("Rumours"));
+  const opt = (name) => c.$$("#suggest .sg-opt").find((o) => o.querySelector(".sg-name").textContent === name);
+  c.click(opt("Rumours"));
+  await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Rumours"));
+
+  type(c, "flee");
+  await c.until(() => names(c).includes("Dreams"));
+  c.click(opt("Dreams"));
+  await c.until(() => !c.$("#popover").hidden);
+  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Add Next", "Queue", "Start Radio"]);
+  c.click(c.$$("#popover .menu-item")[1]);
+  await c.until(() => c.callsTo("/api/search-action").length);
+  const b = c.callsTo("/api/search-action")[0].body;
+  assert.deepEqual({ query: b.query, section: b.section, index: b.index, title: b.title, action: b.action },
+    { query: "flee", section: "Tracks", index: 0, title: "Dreams", action: "Add Next" });
+});
+
+test("recent searches show in the empty box, newest first, and can be cleared", async (t) => {
+  const c = await boot({ storage: { "roonweb.recentSearches": JSON.stringify(["kate bush"]) } });
+  t.after(c.close);
+  type(c, "rumours");
+  c.$("#searchForm").dispatchEvent(new c.window.Event("submit", { cancelable: true }));
+  await c.until(() => c.callsTo("/api/search-overview").length);
+  type(c, "");
+  await c.until(() => !c.$("#suggest").hidden);
+  assert.equal(c.text("#suggest .sg-head span"), "Recent searches");
+  assert.deepEqual(names(c), ["rumours", "kate bush"]);
+  assert.equal(c.callsTo("/api/search-suggest").filter((x) => !x.body.query.startsWith("rum")).length, 0, "nothing asked for an empty box");
+  c.click(c.$("#suggest [data-sg-clear]"));
+  assert.equal(c.$("#suggest").hidden, true);
+  assert.equal(c.window.localStorage.getItem("roonweb.recentSearches"), "[]");
+});
+
+test("an older connector without suggestions: just All results, and it isn't asked again", async (t) => {
+  const c = await boot({ suggest: () => ({ __status: 404, body: {} }) });
+  t.after(c.close);
+  type(c, "flee");
+  await c.until(() => c.callsTo("/api/search-suggest").length === 1);
+  await c.until(() => !c.$("#suggest .sg-note"));
+  assert.deepEqual(names(c), ["All results for “flee”"], "no endless “Searching…”");
+  type(c, "fleetwood");
+  await sleep(350);
+  assert.equal(c.callsTo("/api/search-suggest").length, 1);
+  assert.deepEqual(names(c), ["All results for “fleetwood”"]);
+  assert.equal(c.$("#toast").hidden, true, "no error shown");
+});
+
+test("a recent search runs again when picked", async (t) => {
+  const c = await boot({ storage: { "roonweb.recentSearches": JSON.stringify(["kate bush"]) } });
+  t.after(c.close);
+  type(c, "");
+  await c.until(() => names(c).length);
+  c.click(c.$("#suggest .sg-opt"));
+  await c.until(() => c.callsTo("/api/search-overview").length);
+  assert.equal(c.callsTo("/api/search-overview")[0].body.query, "kate bush");
+  assert.equal(c.$("#searchInput").value, "kate bush");
+});

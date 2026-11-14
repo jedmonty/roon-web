@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=ce8c47f54c">
+  <link rel="stylesheet" href="app.css?v=7973b10daa">
 </head>
 <body>
   <div class="app">
@@ -35,7 +35,8 @@
         <div class="topbar-title" id="topbarTitle"></div>
         <form class="search" id="searchForm" role="search">
           <span class="search-icon" id="searchIcon"></span>
-          <input id="searchInput" type="search" placeholder="Search" autocomplete="off" aria-label="Search library">
+          <input id="searchInput" type="search" placeholder="Search" autocomplete="off" aria-label="Search library" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
+          <div class="suggest" id="suggest" role="listbox" aria-label="Search suggestions" hidden></div>
         </form>
       </header>
       <div class="view" id="view" tabindex="-1"></div>
@@ -84,7 +85,7 @@
   <script src="js/shared.js?v=0facd0eccc"></script>
   <script src="js/core.js?v=85dbaa81d6"></script>
   <script src="js/components.js?v=113da3e2ce"></script>
-  <script src="js/connection.js?v=064bf2ac50"></script>
+  <script src="js/connection.js?v=04433bf998"></script>
   <script src="js/navigation.js?v=edf782657b"></script>
   <script src="js/home.js?v=9c0c243961"></script>
   <script src="js/lists.js?v=e6ed283ef7"></script>
@@ -95,8 +96,9 @@
   <script src="js/library.js?v=3e38854560"></script>
   <script src="js/player.js?v=929935f766"></script>
   <script src="js/popovers.js?v=bc97212af4"></script>
+  <script src="js/suggest.js?v=be394055b9"></script>
   <script src="js/now-playing.js?v=2561e2219c"></script>
-  <script src="js/ui.js?v=28f713e249"></script>
+  <script src="js/ui.js?v=f3fff2ee0e"></script>
   <script src="js/boot.js?v=a6a0f4e39c"></script>
 </body>
 </html>

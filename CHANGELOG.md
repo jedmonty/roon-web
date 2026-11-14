@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Added
+- **Results as you type**: a list under the search box with the top result and the first few artists, albums and tracks, keyboard-friendly (↓ / ↑, Enter, Esc), plus your recent searches when the box is empty. A copy of the site that's newer than its connector simply offers *All results*.
 - **Keyboard control of the player**: <kbd>Shift</kbd>+<kbd>→</kbd> / <kbd>Shift</kbd>+<kbd>←</kbd> next and previous track, <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>Shift</kbd>+<kbd>↓</kbd> volume (with a message showing the level), <kbd>M</kbd> mute, and the media keys.
 - **The seek bar works from the keyboard**: <kbd>Tab</kbd> to it, then arrows (5 s), Page Up / Page Down (30 s) or Home. It tells screen readers where the track is ("1:10 of 4:00").
 - **Less motion**: with the device's *reduce motion* setting on, things change at once instead of sliding, zooming or fading. Loading spinners still turn, slowly.

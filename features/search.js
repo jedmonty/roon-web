@@ -6,6 +6,7 @@ const express = require("express");
 const deep = require("../deeproon");
 const { requireCore, wrap } = require("../lib/http");
 const { norm } = require("../lib/text");
+const { Memo } = require("../lib/memo");
 const { inSession, browseP, browseBase, browseAndLoad, inChild, playItemKey } = require("../lib/browse");
 
 const router = express.Router();
@@ -123,6 +124,35 @@ router.post("/api/search-track-details", requireCore, wrap(async (req, res) => {
   if (!query || !tracks.length) return res.status(400).json({ error: "query and tracks required" });
   if (!deep.ready) return res.json({ tracks: tracks.map(() => null), deep: false });
   res.json({ tracks: await trackDetails(query, tracks) });
+}));
+
+// Results as you type, under the search box: the top result and the first
+// three artists, albums and tracks (fewer sections and items than the
+// overview, so it's quick). Its own browse session, so typing never disturbs
+// the page's. The page sends one at a time; the same words within a minute
+// (typing, deleting, retyping) are answered from memory.
+const SUGGEST_SECTIONS = ["artists", "albums", "tracks"];
+const suggestMemo = new Memo({ max: 200 });
+router.post("/api/search-suggest", requireCore, wrap(async (req, res) => {
+  const b = req.body || {};
+  const query = String(b.query || "").trim().slice(0, 100);
+  if (query.length < 2) return res.status(400).json({ error: "Type at least 2 letters" });
+  const base = browseBase(b, { hierarchy: "search", session: `${b.session || "default"}:sug` });
+  const pick = (i) => ({ title: i.title, subtitle: i.subtitle, image_key: i.image_key, hint: i.hint });
+  const data = await suggestMemo.get(query.toLowerCase(), 60000, () => inSession(base.multi_session_key, async () => {
+    const root = await browseAndLoad({ ...base, pop_all: true, input: query }, 50);
+    const top = (root.items || []).find((i) => !isCategory(i) && i.hint !== "header") || null;
+    const sections = [];
+    for (const name of SUGGEST_SECTIONS) {
+      const c = (root.items || []).find((i) => isCategory(i) && i.title.toLowerCase() === name);
+      if (!c) continue;
+      await inChild(base, c, 4, (r) => {
+        sections.push({ title: c.title, total: r.list ? r.list.count : 0, items: (r.items || []).filter((i) => i.hint !== "header").slice(0, 3).map(pick) });
+      });
+    }
+    return { query, top: top ? pick(top) : null, sections };
+  }));
+  res.json(data);
 }));
 
 // Run an action (Play Now, Add Next …) on one item from the overview: re-run

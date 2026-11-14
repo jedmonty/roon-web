@@ -61,6 +61,36 @@ test("the details endpoint: search first, then the library's tracks, then each l
   assert.equal(srv.deep.calls.length, 0);
 });
 
+test("results as you type: the top result and 3 artists, albums and tracks; the same words again come from memory", async () => {
+  const n = (title, subtitle, hint = "list", children) => ({ title, subtitle, hint, ...(children ? { children } : {}) });
+  const many = (prefix, k, hint) => Array.from({ length: k }, (_, i) => n(`${prefix} ${i + 1}`, "Someone", hint));
+  env.browse.tree.search = { title: "Search", children: [
+    n("Fleetwood Mac", "3 Albums"),
+    n("Artists", "5 Results", "list", many("Artist", 5)),
+    n("Albums", "4 Results", "list", many("Album", 4)),
+    n("Tracks", "9 Results", "list", many("Track", 9, "action_list")),
+    n("Composers", "2 Results", "list", many("Composer", 2)),
+  ] };
+  let browses = 0;
+  const real = env.browse.browse.bind(env.browse);
+  env.browse.browse = (o, cb) => { browses++; real(o, cb); };
+  try {
+    const r = await api(env.base, "/api/search-suggest", { query: "flee", session: "t" });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.top.title, "Fleetwood Mac");
+    assert.deepEqual(r.body.sections.map((s) => [s.title, s.total, s.items.map((i) => i.title)]), [
+      ["Artists", 5, ["Artist 1", "Artist 2", "Artist 3"]],
+      ["Albums", 4, ["Album 1", "Album 2", "Album 3"]],
+      ["Tracks", 9, ["Track 1", "Track 2", "Track 3"]],
+    ], "no composers: just what's useful while typing");
+    const before = browses;
+    const again = await api(env.base, "/api/search-suggest", { query: "FLEE ", session: "t" });
+    assert.deepEqual(again.body, r.body);
+    assert.equal(browses, before, "answered from memory");
+    assert.equal((await api(env.base, "/api/search-suggest", { query: "f", session: "t" })).status, 400, "one letter is too few");
+  } finally { env.browse.browse = real; delete env.browse.tree.search; }
+});
+
 test("the details endpoint needs a query and tracks; without Deep Roon it says so", async () => {
   assert.equal((await api(env.base, "/api/search-track-details", { query: "x", tracks: [] })).status, 400);
   srv.deep.ready = false;

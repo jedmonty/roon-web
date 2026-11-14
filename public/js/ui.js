@@ -95,6 +95,8 @@ let filterTimer = null;
 $("#searchForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const q = $("#searchInput").value;
+  closeSuggest(); // suggest.js
+  rememberSearch(q);
   $("#searchInput").blur();
   openSearch(q);
 });

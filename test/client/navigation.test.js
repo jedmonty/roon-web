@@ -163,7 +163,7 @@ test("Now Playing has an entry: the browser's Back closes it; the X goes back to
   c.window.history.back();
   await c.until(() => c.$("#nowPlaying").hidden);
   c.window.history.forward();
-  await c.until(() => !c.$("#nowPlaying").hidden, 1500);
+  await c.until(() => !c.$("#nowPlaying").hidden);
   c.click('[data-action="close-nowplaying"]');
   await c.until(() => c.$("#nowPlaying").hidden && !(c.window.history.state || {}).np);
   // opening another page while Now Playing is open takes over its entry

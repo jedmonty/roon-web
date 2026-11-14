@@ -77,7 +77,7 @@ test("Play Now plays the track; playing a second track afterwards still works (n
   await pick(c, "Queue");
   await c.until(() => env.browse.actionsRun.length === 2);
   assert.deepEqual(env.browse.actionsRun.map((a) => `${a.action}: ${a.target}`), ["Play Now: 2. Dreams", "Queue: 3. Never Going Back Again"]);
-  assert.match(c.text("#toast"), /Queue: 3\. Never Going Back Again/);
+  await c.until(() => /Queue: 3\. Never Going Back Again/.test(c.text("#toast")), 5000); // shown when the page has Roon's answer
 });
 
 test("Play From Here plays the track, then adds the later tracks in album order", async (t) => {

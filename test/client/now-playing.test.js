@@ -133,7 +133,7 @@ test("after 30 s of playback without input, Now Playing goes quiet", async (t) =
   c.run("ambient.idle = 28");
   await tick(1100);
   assert.equal(quiet(c), false, "29 s");
-  await c.until(() => quiet(c), 1500);
+  await c.until(() => quiet(c));
   assert.ok(c.document.body.classList.contains("np-ambient"), "the player bar dims too");
 });
 

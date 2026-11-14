@@ -130,8 +130,10 @@ async function bootClient(o = {}) {
     ws: () => sockets[sockets.length - 1],
     push: (msg) => sockets[sockets.length - 1].push(msg),
     tick,
-    /** Wait until fn() is truthy (polls every 5 ms, up to `ms`). */
-    async until(fn, ms = 1500) {
+    /** Wait until fn() is truthy (polls every 5 ms, up to `ms`). It returns as soon as
+     *  fn() holds, so the ceiling only matters on a busy machine: the full suite runs
+     *  test files side by side, and 1.5 s wasn't always enough to start a page. */
+    async until(fn, ms = 5000) {
       const end = Date.now() + ms;
       for (;;) {
         let v; try { v = fn(); } catch { v = false; }

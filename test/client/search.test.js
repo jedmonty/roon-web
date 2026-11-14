@@ -82,3 +82,46 @@ test("the filter narrows every section; nothing left says so", async (t) => {
   f.dispatchEvent(new c.window.Event("input", { bubbles: true }));
   assert.equal(c.text("#srBody"), "Nothing matches that filter.");
 });
+
+test("results show at once; each track's album and length fill in when they arrive", async (t) => {
+  const plain = {
+    top: null,
+    sections: [{ title: "Tracks", total: 2, items: [
+      { title: "Hallelujah", subtitle: "Jeff Buckley, Leonard Cohen", hint: "action_list" },
+      { title: "Hallelujah", subtitle: "Jeff Buckley, Leonard Cohen", hint: "action_list" },
+    ] }],
+  };
+  let release;
+  const details = new Promise((r) => { release = r; });
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/browse": () => ({ action: "list", list: { title: "Search", count: 0, level: 0 }, items: [] }),
+    "/api/search-overview": () => JSON.parse(JSON.stringify(plain)),
+    "/api/search-track-details": () => details,
+  } });
+  t.after(c.close);
+  await search(c, "hallelujah");
+  assert.equal(c.callsTo("/api/search-overview")[0].body.details, false, "Roon's results alone, without waiting for Deep Roon");
+  assert.equal(c.$$(".sr-track").length, 2, "shown straight away");
+  assert.equal(c.$(".sr-len"), null, "no lengths yet");
+  await c.until(() => c.callsTo("/api/search-track-details").length);
+  assert.deepEqual(c.callsTo("/api/search-track-details")[0].body,
+    { query: "hallelujah", tracks: plain.sections[0].items.map(({ title, subtitle }) => ({ title, subtitle })) });
+  release({ tracks: [{ album: "Grace", length: "6:53" }, { album: "Hi-Res Masters", length: "6:53" }] });
+  await c.until(() => c.$$(".sr-len").length === 2);
+  assert.match(c.$$(".sr-track")[0].textContent, /on Grace/);
+  assert.match(c.$$(".sr-track")[1].textContent, /on Hi-Res Masters/);
+});
+
+test("without the details (an older connector, or no Deep Roon) tracks still show", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/browse": () => ({ action: "list", list: { title: "Search", count: 0, level: 0 }, items: [] }),
+    "/api/search-overview": () => ({ top: null, sections: [{ title: "Tracks", total: 1, items: [{ title: "Dreams", subtitle: "Fleetwood Mac", hint: "action_list" }] }] }),
+    "/api/search-track-details": () => ({ __status: 404, body: { error: "Cannot POST" } }),
+  } });
+  t.after(c.close);
+  await search(c, "dreams");
+  await c.until(() => c.callsTo("/api/search-track-details").length);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(c.$$(".sr-track").length, 1);
+  assert.equal(c.$("#toast").hidden, true, "no error shown for it");
+});

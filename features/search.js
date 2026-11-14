@@ -34,30 +34,93 @@ router.post("/api/search-overview", requireCore, wrap(async (req, res) => {
     }
     return { query, top: top ? pick(top) : null, sections };
   });
-  // Roon's track results carry no album or length; deep-roon's search does.
+  // Roon's track results carry no album or length; Deep Roon's do. The page
+  // asks for those separately (details: false, then /api/search-track-details),
+  // so Roon's results show at once even while Deep Roon is busy. Older copies
+  // of the site don't say, and get them here as before.
   const tracks = data.sections.find((s) => /^tracks$/i.test(s.title));
-  if (tracks && deep.ready) {
-    try {
-      const r = await deep.cached(`search:${query.toLowerCase()}`, 600000, () => deep.call("roon_search", { query }));
-      const byTitle = new Map();
-      for (const row of r.rows || []) if (row.kind === "track" && !byTitle.has(norm(row.title))) byTitle.set(norm(row.title), row);
-      // Search returns only its top few tracks; the library's track list fills the rest.
-      if (tracks.items.some((t) => !byTitle.has(norm(t.title)))) {
-        const lib = await deep.cached(`searchtracks:${query.toLowerCase()}`, 600000,
-          () => deep.call("roon_tracks", { text: query, sort: "popular", limit: 100 }));
-        for (const row of lib.rows || []) if (!byTitle.has(norm(row.title))) byTitle.set(norm(row.title), row);
-      }
-      for (const t of tracks.items) {
-        const m = byTitle.get(norm(t.title));
-        if (m) { t.album = m.album; t.length = m.length; }
-      }
-    } catch { /* show tracks without album and length */ }
+  if (tracks && b.details !== false) {
+    const found = await trackDetails(query, tracks.items).catch(() => []);
+    tracks.items.forEach((t, i) => { if (found[i]) Object.assign(t, found[i]); });
   }
   // Roon's own order: Artists, Albums, Tracks, then anything else.
   const order = ["artists", "albums", "tracks"];
   const rank = (s) => { const i = order.indexOf(s.title.toLowerCase()); return i < 0 ? order.length : i; };
   data.sections.sort((a, b) => rank(a) - rank(b));
   res.json(data);
+}));
+
+/* ---------- album and length for track results ----------
+   Roon's track results give a title and every credited name ("Jeff Buckley,
+   Leonard Cohen"); Deep Roon's give title, artist, track artist, album and
+   length. A result and a Deep Roon row are the same track when the titles
+   match and they share a name. Each row is used once, so a track Roon lists
+   twice (two albums) gets each album rather than the same one twice. With no
+   shared name nothing is filled in: a blank is better than another artist's
+   album. */
+const names = (...lists) => new Set(lists.flatMap((s) => String(s || "").split(/\s*,\s*|\s+\/\s+|\s*;\s*/)).map(norm).filter(Boolean));
+function matchTrackRows(tracks, rows) {
+  const pool = [];
+  const seen = new Set(); // the same row can come from several look-ups
+  for (const r of rows) {
+    if (!r || (r.kind !== undefined && r.kind !== "track")) continue;
+    const id = r.key || `${r.title}\u0001${r.artist}\u0001${r.album}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    pool.push({ r, title: norm(r.title), who: names(r.artist, r.track_artist), used: false });
+  }
+  const fits = (t) => {
+    const title = norm(t.title), who = names(t.subtitle);
+    return (p) => p.title === title && (!who.size || [...who].some((n) => p.who.has(n)));
+  };
+  const out = tracks.map((t) => {
+    const p = pool.find((x) => !x.used && fits(t)(x));
+    if (p) p.used = true;
+    return p || null;
+  });
+  // Roon sometimes lists the same recording twice. A result left over may
+  // share a row already used, but only when that's its one possible match.
+  tracks.forEach((t, i) => {
+    if (out[i]) return;
+    const all = pool.filter(fits(t));
+    if (new Set(all.map((p) => `${norm(p.r.album)}\u0001${p.r.length}`)).size === 1) out[i] = all[0];
+  });
+  return out.map((p) => (p ? { album: p.r.album || "", length: p.r.length || "" } : null));
+}
+
+// Deep Roon's rows for a search, best first: its search, then the library's
+// tracks for the same words (search gives only a few), then, for results
+// still unmatched, a look-up by each one's own title. Answers are kept 10
+// minutes, so going back to a search is instant.
+const MAX_TITLE_LOOKUPS = 6;
+async function trackDetails(query, tracks) {
+  if (!deep.ready || !tracks.length) return [];
+  const q = query.toLowerCase();
+  const rows = [];
+  const tryMatch = () => matchTrackRows(tracks, rows);
+  const add = async (key, tool, args) => {
+    try { rows.push(...((await deep.cached(key, 600000, () => deep.call(tool, args))).rows || [])); } catch { /* fewer details */ }
+  };
+  await add(`search:${q}`, "roon_search", { query });
+  let found = tryMatch();
+  if (found.some((f) => !f)) {
+    await add(`searchtracks:${q}`, "roon_tracks", { text: query, sort: "popular", limit: 100 });
+    found = tryMatch();
+  }
+  const missing = [...new Set(tracks.filter((t, i) => !found[i]).map((t) => norm(t.title)))].slice(0, MAX_TITLE_LOOKUPS);
+  for (const title of missing) await add(`tracktitle:${title}`, "roon_tracks", { text: title, limit: 25 });
+  return missing.length ? tryMatch() : found;
+}
+
+// The page's second step: album and length for the track results it shows.
+router.post("/api/search-track-details", requireCore, wrap(async (req, res) => {
+  const b = req.body || {};
+  const query = String(b.query || "").trim();
+  const tracks = (Array.isArray(b.tracks) ? b.tracks : []).slice(0, 20)
+    .map((t) => ({ title: String((t && t.title) || ""), subtitle: String((t && t.subtitle) || "") }));
+  if (!query || !tracks.length) return res.status(400).json({ error: "query and tracks required" });
+  if (!deep.ready) return res.json({ tracks: tracks.map(() => null), deep: false });
+  res.json({ tracks: await trackDetails(query, tracks) });
 }));
 
 // Run an action (Play Now, Add Next …) on one item from the overview: re-run
@@ -80,4 +143,4 @@ router.post("/api/search-action", requireCore, wrap(async (req, res) => {
   res.json(result);
 }));
 
-module.exports = { router };
+module.exports = { router, matchTrackRows };

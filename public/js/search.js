@@ -18,9 +18,20 @@ function renderSearchPage(page) {
   </div>`;
   setTitle(`“${q}”`);
   if (page.overview) return renderSearchBody(page);
-  api("/api/search-overview", { session: S.session, zone_id: S.zoneId || undefined, query: q })
-    .then((d) => { page.overview = d; if (cur() === page) renderSearchBody(page); })
+  // Roon's results first (quick), then each track's album and length from
+  // Deep Roon, which can be slower, filled in when they arrive.
+  api("/api/search-overview", { session: S.session, zone_id: S.zoneId || undefined, query: q, details: false })
+    .then((d) => { page.overview = d; if (cur() === page) renderSearchBody(page); fillTrackDetails(page); })
     .catch((e) => { const b = $("#srBody"); if (b && cur() === page) b.innerHTML = `<div class="empty"><p>${esc(e.message)}</p></div>`; });
+}
+async function fillTrackDetails(page) {
+  const sec = page.overview.sections.find((s) => /^tracks$/i.test(s.title));
+  if (!sec || !sec.items.length || sec.items.every((t) => t.album)) return;
+  try {
+    const r = await api("/api/search-track-details", { query: page.query, tracks: sec.items.map((t) => ({ title: t.title, subtitle: t.subtitle })) });
+    (r.tracks || []).forEach((d, i) => { if (d && sec.items[i]) Object.assign(sec.items[i], d); });
+    if (cur() === page) renderSearchBody(page);
+  } catch { /* an older connector, or Deep Roon isn't running: tracks show without album and length */ }
 }
 
 function renderSearchBody(page) {

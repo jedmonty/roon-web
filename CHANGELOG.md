@@ -10,6 +10,8 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **Less motion**: with the device's *reduce motion* setting on, things change at once instead of sliding, zooming or fading. Loading spinners still turn, slowly.
 
 ### Changed
+- **Search shows results sooner**: Roon's results appear at once, and each track's album and length fill in when Deep Roon has them, instead of the whole page waiting for Deep Roon (which can take seconds while it's busy, such as in the first minute after the connector starts).
+- **Search tracks show the right album**: tracks are matched to their album by title and artist, not title alone, so a common title no longer shows another artist's album. A track Roon lists twice shows each album, and tracks the first look-ups missed are looked up by their own title (for "love", 9 of 9 tracks now have an album, up from 3).
 - **Faster page loads**: the connector compresses its answers (the page's scripts go from about 250 KB to about 80 KB), and browsers keep `app.css` and the scripts until their content stamp changes instead of checking each of them on every visit. A file edited without re-stamping is still checked every time, so a browser never gets stuck on an old copy.
 - **Smaller list covers**: thumbnails are WebP instead of JPEG, about a third smaller at the same look. Existing JPEG thumbnails are removed at the next start and remade as covers are shown.
 - History's Artist and Album/Show cells stop at two lines, so a long album name no longer makes rows tall at medium widths.

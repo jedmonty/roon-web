@@ -32,6 +32,7 @@ async function openNav(id, opts = {}) {
     loadHistory(cur(), true);
     return;
   }
+  if (id === "folders") return openFolders([]);
   // Tracks is always the sortable table (all tracks, or favourites only);
   // Albums only switches to the favourites grid when its heart is on.
   // opts.browse forces Roon's plain list (used when Deep Roon can't help).
@@ -240,6 +241,10 @@ async function openRoute(route) {
   const [kind, a, b] = segs;
   let rest = [];
   if (!kind) return openNav("home");
+  if ((kind === "nav" && a === "folders") || kind === "folders") {
+    S.navId = "folders"; renderNav();
+    return openFolders(segs.slice(kind === "nav" ? 2 : 1).map(dec), { stack: true });
+  }
   if (kind === "nav" && NAV.some((n) => n.id === a)) { await openNav(a); rest = segs.slice(2); }
   else if (kind === "search" && a) { await openSearch(dec(a)); rest = segs.slice(2); }
   else if (kind === "album" || kind === "artist" || kind === "composer") {

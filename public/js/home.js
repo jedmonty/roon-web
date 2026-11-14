@@ -58,6 +58,7 @@ function render() {
     case "error": view.innerHTML = `<div class="page"><div class="empty"><div><h2>Couldn’t load that</h2><p>${esc(page.message)}</p></div></div></div>`; break;
     case "list": renderList(page); break;
     case "favs": renderFavourites(page); break;
+    case "folders": renderFolders(page); break;
   }
   onScroll();
 }

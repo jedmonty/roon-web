@@ -39,6 +39,7 @@ const ICONS = {
   album: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6.5A5.5 5.5 0 0 0 6.5 12"/>',
   artist: '<circle cx="10" cy="8" r="4"/><path d="M3 21c0-4 3-7 7-7 1.6 0 3 .4 4.2 1.2"/><path d="M19 12v6"/><circle cx="17.5" cy="18.5" r="1.8"/>',
   track: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  folder: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
   composer: '<path d="M4 4v16M8 4v16M12 4l3.5 16"/><circle cx="18" cy="7" r="3"/>',
   playlist: '<path d="M3 6h13M3 12h13M3 18h8"/><path d="M16 15v6l5-3z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
@@ -113,6 +114,7 @@ const NAV = [
   { id: "artists", title: "Artists", icon: "artist", hierarchy: "artists", pageTitle: "Artists", unit: "artists" },
   { id: "tracks", title: "Tracks", icon: "track", hierarchy: "browse", path: ["Library", "Tracks"], pageTitle: "Tracks", unit: "tracks" },
   { id: "composers", title: "Composers", icon: "composer", hierarchy: "composers", pageTitle: "Composers", unit: "composers" },
+  { id: "folders", title: "Folders", icon: "folder" },
   { section: "Playlists" },
   { id: "playlists", title: "Playlists", icon: "playlist", hierarchy: "playlists", pageTitle: "Playlists", unit: "playlists" },
 ];

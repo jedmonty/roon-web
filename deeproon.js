@@ -35,6 +35,7 @@ const ALLOWED = new Set([
   "roon_signal_path", "roon_waveform", "roon_queue_clear", "roon_dsp", "roon_dsp_set",
   "roon_play", "roon_play_tracks", // playing favourite albums/tracks by their deep-roon key
   "roon_album", // album details: year, and track lengths/formats for History rows and album pages
+  "roon_track_files", // where each library track's file is, for the Folders page
   "roon_playlist", // a playlist's tracks (album, length) for the playlist page; read-only
 ]);
 const ENABLED = !/^(off|false|0|no)$/i.test(process.env.DEEP_ROON || "");

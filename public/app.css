@@ -102,6 +102,7 @@ svg { display: block; flex: none; }
 .search input:focus { border-color: var(--accent); background: var(--bg); }
 .search-icon { position: absolute; left: 11px; top: 9px; color: var(--muted); }
 .search-icon svg { width: 18px; height: 18px; }
+.search-cancel { display: none; flex: none; padding: 0 4px; font-size: 15px; color: var(--accent); }
 /* Results as you type (suggest.js): a list under the search box */
 .suggest {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; width: min(420px, calc(100vw - 24px));
@@ -868,7 +869,15 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
   .scrim.show { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 44; }
   .only-mobile { display: grid; }
   .topbar { padding: 8px 10px; gap: 4px; }
-  .search { width: auto; flex: 1; max-width: 220px; margin-left: auto; }
+  .search { width: auto; flex: 1; max-width: 220px; margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  /* 16px or more, or iPhones zoom the page when the box is tapped */
+  .search input { flex: 1; min-width: 0; height: 40px; border-radius: 20px; font-size: 16px; }
+  .search-icon { top: 11px; }
+  /* While searching, the box takes the whole bar; Cancel puts it back (suggest.js) */
+  .topbar.searching #menuBtn, .topbar.searching .topbar-title { display: none; }
+  .topbar.searching .search { max-width: none; margin-left: 0; }
+  .topbar.searching .search-cancel { display: block; }
+  .sg-opt { padding: 8px 16px; } /* bigger rows for fingers */
   .suggest { position: fixed; top: 56px; left: 8px; right: 8px; width: auto; max-height: calc(100dvh - 56px - var(--player-h) - 16px); }
   .topbar-title { display: none; }
   .page { padding: 10px 16px 48px; }

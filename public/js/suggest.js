@@ -171,8 +171,25 @@ function suggestTrackActions(row) {
 
 sInput.addEventListener("input", scheduleSuggest);
 sInput.addEventListener("focus", () => { if (!Suggest.open) scheduleSuggest(); });
-// Closed a moment after the box loses focus, so a tap on a row (phones) lands first
-sInput.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== sInput) closeSuggest(); }, 150));
+// Phones: while the box is in use it takes the whole top bar (the menu button
+// and title step aside; CSS) and Cancel shows, which clears it and puts the
+// bar back. On wider screens the class changes nothing.
+const topbar = $(".topbar");
+sInput.addEventListener("focus", () => topbar.classList.add("searching"));
+// Closed a moment after the box loses focus, so a tap on a row or Cancel (phones) lands first
+sInput.addEventListener("blur", () => setTimeout(() => {
+  if (document.activeElement === sInput) return;
+  closeSuggest();
+  topbar.classList.remove("searching");
+}, 150));
+const sCancel = $("#searchCancel");
+sCancel.addEventListener("mousedown", (e) => e.preventDefault()); // keep the box focused until the click
+sCancel.addEventListener("click", () => {
+  sInput.value = "";
+  closeSuggest();
+  sInput.blur();
+  topbar.classList.remove("searching");
+});
 sInput.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     if (!Suggest.open) { scheduleSuggest(); if (!Suggest.open) return; }

@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=7973b10daa">
+  <link rel="stylesheet" href="app.css?v=615ae936a8">
 </head>
 <body>
   <div class="app">
@@ -35,7 +35,8 @@
         <div class="topbar-title" id="topbarTitle"></div>
         <form class="search" id="searchForm" role="search">
           <span class="search-icon" id="searchIcon"></span>
-          <input id="searchInput" type="search" placeholder="Search" autocomplete="off" aria-label="Search library" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
+          <input id="searchInput" type="search" placeholder="Search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Search library" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
+          <button type="button" class="search-cancel" id="searchCancel">Cancel</button>
           <div class="suggest" id="suggest" role="listbox" aria-label="Search suggestions" hidden></div>
         </form>
       </header>
@@ -96,7 +97,7 @@
   <script src="js/library.js?v=3e38854560"></script>
   <script src="js/player.js?v=929935f766"></script>
   <script src="js/popovers.js?v=bc97212af4"></script>
-  <script src="js/suggest.js?v=be394055b9"></script>
+  <script src="js/suggest.js?v=5e6807ee01"></script>
   <script src="js/now-playing.js?v=2561e2219c"></script>
   <script src="js/ui.js?v=f3fff2ee0e"></script>
   <script src="js/boot.js?v=a6a0f4e39c"></script>

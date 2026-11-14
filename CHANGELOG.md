@@ -11,6 +11,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **Less motion**: with the device's *reduce motion* setting on, things change at once instead of sliding, zooming or fading. Loading spinners still turn, slowly.
 
 ### Changed
+- **Search on phones**: the box takes the whole top bar while you're searching (the menu button steps aside) with a *Cancel* button, uses 16 px text so iPhones no longer zoom the page when it's tapped, shows *Search* on the keyboard's action key, and doesn't auto-capitalise or auto-correct. Suggestion rows are taller for fingers.
 - **Links in search results**: under each track, every credited artist and the album open their pages, and so does the artist under each album result (the album's cover and name still open the album). A compilation track's album link opens the compilation.
 - **Search shows results sooner**: Roon's results appear at once, and each track's album and length fill in when Deep Roon has them, instead of the whole page waiting for Deep Roon (which can take seconds while it's busy, such as in the first minute after the connector starts).
 - **Search tracks show the right album**: tracks are matched to their album by title and artist, not title alone, so a common title no longer shows another artist's album. A track Roon lists twice shows each album, and tracks the first look-ups missed are looked up by their own title (for "love", 9 of 9 tracks now have an album, up from 3).

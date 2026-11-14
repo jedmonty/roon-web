@@ -160,6 +160,29 @@ test("an older connector without suggestions: just All results, and it isn't ask
   assert.equal(c.$("#toast").hidden, true, "no error shown");
 });
 
+test("phones: the box takes the whole top bar while in use; Cancel clears it and puts the bar back", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  const i = c.$("#searchInput");
+  assert.equal(i.getAttribute("enterkeyhint"), "search", "the phone keyboard's key says Search");
+  assert.equal(i.getAttribute("autocapitalize"), "off");
+  assert.equal(i.getAttribute("autocorrect"), "off", "band names aren't 'corrected'");
+  assert.equal(c.$(".topbar").classList.contains("searching"), false);
+  type(c, "flee");
+  assert.equal(c.$(".topbar").classList.contains("searching"), true);
+  await c.until(() => !c.$("#suggest").hidden);
+  c.click("#searchCancel");
+  assert.equal(i.value, "");
+  assert.equal(c.$("#suggest").hidden, true);
+  assert.equal(c.$(".topbar").classList.contains("searching"), false);
+  assert.equal(c.callsTo("/api/search-overview").length, 0, "nothing searched");
+
+  type(c, "rumours");
+  i.blur();
+  await c.until(() => !c.$(".topbar").classList.contains("searching"));
+  assert.equal(i.value, "rumours", "leaving the box keeps what's typed");
+});
+
 test("a recent search runs again when picked", async (t) => {
   const c = await boot({ storage: { "roonweb.recentSearches": JSON.stringify(["kate bush"]) } });
   t.after(c.close);

@@ -75,3 +75,12 @@ test("History's artist and album stop at two lines, so rows stay short at medium
 test("phones show the library counts as one slim row, without icons", () => {
   assert.match(css, /@media \(max-width: 820px\) \{[\s\S]*?\.stats \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);[\s\S]*?\.stat svg \{ display: none; \}/);
 });
+
+test("phones: the search box text is 16px (no zoom on tap in iOS), and while searching it takes the whole bar with Cancel", () => {
+  const phone = [...css.matchAll(/@media \(max-width: 820px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
+  assert.match(phone, /\.search input \{[^}]*font-size: 16px;/);
+  assert.match(phone, /\.topbar\.searching #menuBtn, \.topbar\.searching \.topbar-title \{ display: none; \}/);
+  assert.match(phone, /\.topbar\.searching \.search \{ max-width: none;/);
+  assert.match(phone, /\.topbar\.searching \.search-cancel \{ display: block; \}/);
+  assert.match(css, /\.search-cancel \{ display: none;/, "no Cancel on wider screens");
+});

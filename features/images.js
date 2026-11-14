@@ -14,8 +14,10 @@ const router = express.Router();
 
 // Images that come from the internal protocol live on the Core's own web server,
 // always at full size (often 1000+ px and 0.3–0.7 MB). Lists show them small,
-// so ?w=N returns a JPEG shrunk to fit N×N (rounded up to one of THUMB_SIZES),
-// made once and kept in DATA_DIR/thumbs. Without sharp, the original is sent.
+// so ?w=N returns a WebP shrunk to fit N×N (rounded up to one of THUMB_SIZES),
+// made once and kept in DATA_DIR/thumbs. WebP at quality 75 is about a third
+// smaller than the JPEG (quality 82) used before, and looks the same at these
+// sizes. Without sharp, the original is sent.
 let sharp = null;
 try { sharp = require("sharp"); sharp.cache(false); } catch (e) { console.warn(`[images] sharp unavailable, covers stay full size: ${e.message}`); }
 const THUMB_SIZES = [64, 128, 256, 400, 640, 1280]; // 1280: genre page banners
@@ -29,13 +31,13 @@ async function coreImage(key) {
   return { type: r.headers.get("content-type") || "image/jpeg", body: Buffer.from(await r.arrayBuffer()) };
 }
 async function thumbnail(key, w) {
-  const file = path.join(THUMB_DIR, `${key}_${w}.jpg`);
+  const file = path.join(THUMB_DIR, `${key}_${w}.webp`);
   try { return await fs.promises.readFile(file); } catch { /* not made yet */ }
   const id = `${key}_${w}`;
   if (!thumbPending.has(id)) {
     thumbPending.set(id, (async () => {
       const { body } = await coreImage(key);
-      const out = await sharp(body).resize(w, w, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+      const out = await sharp(body).resize(w, w, { fit: "inside", withoutEnlargement: true }).webp({ quality: 75, effort: 5 }).toBuffer();
       await fs.promises.mkdir(THUMB_DIR, { recursive: true });
       await fs.promises.writeFile(file, out).catch(() => {});
       return out;
@@ -59,7 +61,8 @@ function coreImageExists(key) {
 }
 
 // The thumbnails folder would only ever grow (every cover ever shown, in each
-// size asked for). At start-up, thumbnails not made or used for 90 days go;
+// size asked for). At start-up, thumbnails not made or used for 90 days go,
+// and so do JPEG ones from before thumbnails were WebP (never used again);
 // any still needed are simply made again.
 async function pruneThumbs(maxAgeDays = 90) {
   let names;
@@ -67,14 +70,15 @@ async function pruneThumbs(maxAgeDays = 90) {
   const cutoff = Date.now() - maxAgeDays * 86400000;
   let removed = 0;
   for (const n of names) {
-    if (!/^[a-z0-9]+_\d+\.jpg$/i.test(n)) continue;
+    const m = /^[a-z0-9]+_\d+\.(jpg|webp)$/i.exec(n);
+    if (!m) continue;
     const file = path.join(THUMB_DIR, n);
     try {
       const st = await fs.promises.stat(file);
-      if (Math.max(st.mtimeMs, st.atimeMs) < cutoff) { await fs.promises.unlink(file); removed++; }
+      if (m[1].toLowerCase() === "jpg" || Math.max(st.mtimeMs, st.atimeMs) < cutoff) { await fs.promises.unlink(file); removed++; }
     } catch { /* gone already */ }
   }
-  if (removed) console.log(`[images] removed ${removed} thumbnails unused for ${maxAgeDays} days`);
+  if (removed) console.log(`[images] removed ${removed} old thumbnails (unused for ${maxAgeDays} days, or JPEGs from before WebP)`);
   return removed;
 }
 
@@ -86,7 +90,7 @@ router.get("/api/dimage/:key", async (req, res) => {
   res.set("Cache-Control", "public, max-age=2592000, immutable");
   try {
     if (w && sharp) {
-      try { res.set("Content-Type", "image/jpeg"); return res.end(await thumbnail(key, w)); }
+      try { res.set("Content-Type", "image/webp"); return res.end(await thumbnail(key, w)); }
       catch (e) { if (e.status === 404) throw e; /* a file sharp can't read: send it as it is */ }
     }
     const img = await coreImage(key);

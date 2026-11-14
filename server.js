@@ -11,6 +11,7 @@ const http = require("http");
 const https = require("https");
 const path = require("path");
 const express = require("express");
+const compression = require("compression");
 
 const RoonApi = require("node-roon-api");
 const RoonApiStatus = require("node-roon-api-status");
@@ -23,6 +24,7 @@ const { ROOT, PORT, TLS, PUBLIC_URL, VERSION, state, broadcast, statusPayload } 
 const { pairing, auth } = require("./lib/pairing");
 const { flushAll } = require("./lib/json-store");
 const live = require("./lib/live");
+const { staticFiles } = require("./lib/static-files");
 const { inSession, restoreAndReload } = require("./lib/browse");
 
 const system = require("./features/system");
@@ -128,8 +130,12 @@ pairing.onCode = updateRoonStatus;
 const app = express();
 app.disable("x-powered-by");
 app.use(system.guard);
+// Compress text answers (the page's scripts, API lists) for browsers that
+// accept it: about a third of the size. Images are already compressed and are
+// left as they are.
+app.use(compression());
 app.use(express.json());
-app.use(express.static(path.join(ROOT, "public")));
+app.use(staticFiles(path.join(ROOT, "public")));
 for (const f of [system, browse, search, images, historyPages, genres, nowPlaying, deepPages, extras, library, transport]) {
   app.use(f.router);
 }

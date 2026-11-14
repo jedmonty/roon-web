@@ -82,6 +82,25 @@ test("DNS rebinding: a page reaching the connector by a name it doesn't know is 
   finally { delete process.env.ALLOWED_HOSTS; }
 });
 
+test("the website's files are compressed; stamped ones are kept by browsers only while the stamp matches", async () => {
+  const fs = require("fs"), path = require("path");
+  const { stampOf } = require("../../lib/static-files");
+  const css = path.join(__dirname, "..", "..", "public", "app.css");
+  const stamp = stampOf(css, fs.statSync(css));
+  const get = (p) => fetch(env.base + p, { headers: { "Accept-Encoding": "gzip" } });
+
+  const kept = await get(`/app.css?v=${stamp}`);
+  assert.equal(kept.status, 200);
+  assert.equal(kept.headers.get("content-encoding"), "gzip");
+  assert.equal(kept.headers.get("cache-control"), "public, max-age=31536000, immutable");
+  assert.equal(await kept.text(), fs.readFileSync(css, "utf8"), "the same file, just compressed on the way");
+  // A stamp that doesn't match (the file was edited without re-stamping), no
+  // stamp, and the page itself: checked with the connector every time
+  for (const p of ["/app.css?v=0000000000", "/app.css", "/", "/index.html"]) {
+    assert.equal((await get(p)).headers.get("cache-control"), "no-cache", p);
+  }
+});
+
 test("CORS preflight is answered, including Chrome's private-network check", async () => {
   const r = await fetch(env.base + "/api/browse", { method: "OPTIONS", headers: { Origin: SITE, "Access-Control-Request-Private-Network": "true" } });
   assert.equal(r.status, 204);

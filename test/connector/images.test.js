@@ -41,10 +41,11 @@ test("without a size, the cover comes as the Core has it", async () => {
   assert.match(r.cache, /immutable/);
 });
 
-test("?w= shrinks it to fit, rounded up to a standard size, as a much smaller JPEG", async () => {
+test("?w= shrinks it to fit, rounded up to a standard size, as a much smaller WebP", async () => {
   const r = await get("/api/dimage/abc?w=100");
-  assert.equal(r.type, "image/jpeg");
+  assert.equal(r.type, "image/webp");
   const m = await sharp(r.body).metadata();
+  assert.equal(m.format, "webp");
   assert.equal(m.width, 128, "100 rounds up to 128");
   assert.equal(m.height, Math.round(1000 * 128 / 1200));
   assert.ok(r.body.length < big.length / 10, `${r.body.length} bytes vs ${big.length}`);
@@ -59,7 +60,7 @@ test("each size is made once and then read from disk", async () => {
   await get("/api/dimage/disk1?w=256");
   await get("/api/dimage/disk1?w=200"); // same size bucket
   assert.equal(coreHits, 1);
-  assert.ok(fs.existsSync(path.join(DATA, "thumbs", "disk1_256.jpg")));
+  assert.ok(fs.existsSync(path.join(DATA, "thumbs", "disk1_256.webp")));
   // two requests at the same moment share one job
   coreHits = 0;
   await Promise.all([get("/api/dimage/twin?w=64"), get("/api/dimage/twin?w=64")]);
@@ -70,7 +71,7 @@ test("thumbnails unused for 90 days are removed at start-up; recent ones and oth
   const { pruneThumbs } = require("../../features/images");
   const dir = path.join(DATA, "thumbs");
   await get("/api/dimage/fresh1?w=128");
-  const old = path.join(dir, "stale1_128.jpg"), other = path.join(dir, "notes.txt");
+  const old = path.join(dir, "stale1_128.webp"), other = path.join(dir, "notes.txt");
   fs.writeFileSync(old, "x");
   fs.writeFileSync(other, "keep me");
   const longAgo = new Date(Date.now() - 100 * 86400000);
@@ -78,7 +79,7 @@ test("thumbnails unused for 90 days are removed at start-up; recent ones and oth
   fs.utimesSync(other, longAgo, longAgo);
   assert.equal(await pruneThumbs(90), 1);
   assert.equal(fs.existsSync(old), false);
-  assert.ok(fs.existsSync(path.join(dir, "fresh1_128.jpg")));
+  assert.ok(fs.existsSync(path.join(dir, "fresh1_128.webp")));
   assert.ok(fs.existsSync(other), "only thumbnails are touched");
 });
 
@@ -102,4 +103,16 @@ test("library lists fetch the next page in the background while you look at this
   await new Promise((r) => setTimeout(r, 30));
   assert.ok(!srv.deep.calls.some((c) => c.args.offset === 300), "nothing past the end");
   assert.ok(Date.now() - t0 < 2000);
+});
+
+test("JPEG thumbnails from before WebP are removed at start-up, however recent", async () => {
+  const { pruneThumbs } = require("../../features/images");
+  const dir = path.join(DATA, "thumbs");
+  fs.mkdirSync(dir, { recursive: true });
+  const jpg = path.join(dir, "oldfmt1_400.jpg");
+  fs.writeFileSync(jpg, "x");
+  await get("/api/dimage/newfmt1?w=400");
+  assert.equal(await pruneThumbs(90), 1);
+  assert.equal(fs.existsSync(jpg), false);
+  assert.ok(fs.existsSync(path.join(dir, "newfmt1_400.webp")));
 });

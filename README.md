@@ -177,7 +177,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `zone-devices.json` | Each zone's connection type and model, for its icon | Relearned as zones play |
 | `artist-images.json` | Artist photo links from TheAudioDB (refreshed monthly) | Looked up again as tracks play |
 | `album-cache.json` | Album details for History's length, year and format columns, and each track's performer on compilations (kept 30 days; entries saved before performers were kept are looked up again) | Looked up again as History rows appear |
-| `thumbs/` | Small copies of Deep Roon covers for lists and grids (a few KB each) | Made again as covers are shown |
+| `thumbs/` | Small WebP copies of Deep Roon covers for lists and grids (a few KB each; JPEG ones from older versions are removed at start-up) | Made again as covers are shown |
 | `~/.config/deep-roon-mcp` (`/var/lib/roon-web/.config/…` for the service; `%APPDATA%\deep-roon-mcp` on Windows) | Deep Roon's pairing | Enable Deep Roon MCP in Roon again |
 
 ---
@@ -188,7 +188,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 |---|---|
 | `server.js` | The connector's entry point: Roon pairing, and wiring the API and live updates together |
 | `features/` | The connector's API, one area per file: `browse`, `search`, `genres`, `history`, `library`, `track-extras`, `now-playing` (formats, signal path, devices, waveforms, artist photos), `deep-pages` (bios, reviews), `transport` (with DSP), `images`, `system` (access, pairing, diagnostics) |
-| `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), pairing (`pairing`), JSON data files (`json-store`), the one cache (`memo`), the WebSocket (`live`), text helpers (`text`) |
+| `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), pairing (`pairing`), JSON data files (`json-store`), the one cache (`memo`), the WebSocket (`live`), text helpers (`text`), the website's files with their caching (`static-files`) |
 | `deeproon.js` | Starts deep-roon and calls its tools |
 | `auth.js` | Pairing codes and tokens for hosted sites |
 | `history.js` | Fallback play history |

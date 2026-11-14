@@ -43,7 +43,7 @@ Much of this needs **Deep Roon** (see below); without it, Roon Web still browses
  Roon Core
 ```
 
-**Deep Roon** ([deep-roon-mcp](https://github.com/renebouwmeester/deep-roon-mcp)) runs in the background, started by the connector. It reaches parts of Roon the official API doesn't, through Roon's **unofficial internal protocol**. Its read-only mode is **off** (`DEEP_ROON_READ_ONLY=off`) because Deep Roon's "read-only library" mode also removes DSP switching. Roon Web itself only ever calls the Deep Roon tools it needs (a fixed list in `deeproon.js`): reading, clearing a queue, playing favourite albums and tracks, and turning DSP on/off or loading a DSP preset. It never changes your library, playlists, hearts or Listen Later, and Deep Roon's playlist editing stays switched off. Deep Roon listens only on `127.0.0.1`, but any program on that machine could reach its other tools while it runs. Roon Labs warns the internal protocol can change with any Roon update and that misuse can strain the Core. If the Core misbehaves, stop Roon Web and restart the Core.
+**Deep Roon** ([deep-roon-mcp](https://github.com/renebouwmeester/deep-roon-mcp)) runs in the background, started by the connector. It reaches parts of Roon the official API doesn't, through Roon's **unofficial internal protocol**. Its read-only mode is **off** (`DEEP_ROON_READ_ONLY=off`) because Deep Roon's "read-only library" mode also removes DSP switching. Roon Web itself only ever calls the Deep Roon tools it needs (a fixed list in `deeproon.js`): reading, clearing a queue, playing favourite albums and tracks, and turning DSP on/off or loading a DSP preset. It never changes your library, playlists, hearts or Listen Later, and Deep Roon's playlist editing stays switched off. Deep Roon has no network port: the connector talks to it over the child process's own input and output, so no other program on that machine (and no web page in a browser on it) can reach its other tools. Roon Labs warns the internal protocol can change with any Roon update and that misuse can strain the Core. If the Core misbehaves, stop Roon Web and restart the Core.
 
 Without Deep Roon (`DEEP_ROON=off`, or if it can't run), Roon Web still browses and plays. History falls back to plays it records itself, and the extra details (bios, reviews, formats, waveform, signal path, genre photos, Genres for you, queue clearing, DSP presets, favourites filter) don't appear.
 
@@ -107,7 +107,7 @@ Best on an always-on machine on the same network as the Core, such as the Core's
 
 ## Hosting the website (e.g. Cloudflare Pages)
 
-The website is just the **`public/`** folder (`index.html`, `app.css` and the scripts in `public/js/`). There's no build step and no server code, and your music data goes straight from your connector to your browser.
+The website is just the **`public/`** folder (`index.html`, `app.css` and the scripts in `public/js/`). There's no build step and no server code, and your music data goes straight from your connector to your browser. The page carries its own Content-Security-Policy: wherever it's hosted, it runs only its own script files, and what a connector sends is shown as text.
 
 1. **Stamp it, then upload `public/`**. Upload nothing else: never `config.json`, `auth.json` or `history.json`.
    ```
@@ -118,10 +118,10 @@ The website is just the **`public/`** folder (`index.html`, `app.css` and the sc
 3. On the connector, set `ALLOWED_ORIGINS=https://your-site.example` so only your site can pair.
 
 How pairing works:
-- **Codes** work once, change every 15 minutes, and 8 wrong guesses lock pairing for a minute.
+- **Codes** are 8 letters and digits, shown as `ABCD-EFGH` (any case, with or without the dash). They work once, change every 15 minutes, and 8 wrong guesses lock pairing for a minute. At that pace a code can't be guessed, which matters once the connector has a public address: there the code is all that stands between the internet and pairing.
 - **The token** a site receives only works from that site's address. **Disconnect** in the sidebar revokes it.
 - **Unpairing everything:** delete `auth.json` on the connector.
-- **Pre-filling the address:** link to `https://your-site.example/?connector=<address>`.
+- **Pre-filling the address:** link to `https://your-site.example/?connector=<address>`. The link only fills in the form, and the form says so. Nothing is saved until pairing works, and a link never replaces a connector the browser is already paired with.
 
 **HTTPS:** a page on `https://` may not call a plain `http://` address, except `http://localhost`. So on any device other than the connector itself, the connector needs an **`https://` address** too. Options:
 - **Cloudflare Tunnel** on the connector machine (`cloudflared`), mapping e.g. `https://roon-connector.example.com` to `http://localhost:3000`.
@@ -131,6 +131,8 @@ How pairing works:
 Keep the connector on a **different hostname** from the website, never proxied under the site's own address. See [Not secure](TROUBLESHOOTING.md#browser-says-not-secure). Don't add a tunnel's public name to `ALLOWED_HOSTS`: requests by that name would then skip pairing, so anyone who could reach it could control your Roon. Without it, the connector's own page refuses to open by that name, while your hosted site, which pairs, works as usual.
 
 **Only its own names skip pairing.** The connector trusts its own pages without a code only when they reach it by one of its own names (IP address, `localhost`, its machine name, `PUBLIC_URL`'s host or `ALLOWED_HOSTS`). This stops *DNS rebinding*, where a web page points its own domain name at your connector to pass for one of its pages.
+
+**Nothing from the internet skips pairing.** A request that arrives through Cloudflare or Tailscale Funnel, or through any proxy that reports a public address for whoever is asking, is never treated as one of the connector's own pages, whatever name it arrives by (a tunnel's name set as `PUBLIC_URL`, or a proxy that passes requests on as `localhost`). It needs a paired site's token. A reverse proxy on your own network, and Tailscale inside your tailnet, still count as home. A tunnel that passes on nothing about who is asking (a bare TCP forward) can't be told from your own network: don't use one.
 
 Try hosted mode locally with `node tools/static-site.js`. It serves only the website on `http://localhost:8080`, which then pairs with a connector.
 
@@ -149,7 +151,6 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `ALLOWED_HOSTS` | – | Extra names (comma-separated) you open the connector's own page by, e.g. `roon.lan`; `.example.lan` covers its subdomains. Its IP addresses, `localhost`, the machine's name (and `name.local`) and `PUBLIC_URL`'s host always work. See [Can't open Roon Web at this address](TROUBLESHOOTING.md#cant-open-roon-web-at-this-address) |
 | `DEEP_ROON` | on | `off` disables Deep Roon |
 | `ARTIST_IMAGES` | on | `off` stops looking up artist photos on TheAudioDB |
-| `DEEP_ROON_PORT` | `3101` | Deep Roon's port (local only) |
 | `ROON_LOG` | `none` | `all` logs Roon API traffic |
 | `ROONWEB_DATA_DIR` | app folder | Where the connector keeps its data files (the tests use a temporary folder) |
 
@@ -160,7 +161,6 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | Port | Purpose |
 |---|---|
 | `PORT` (3000) | Open to your network |
-| 3101 | Local only |
 | UDP 9003 | Discovering the Core |
 | 9100–9339 | Connecting to the Core |
 | 9330 | Artwork from the Core |

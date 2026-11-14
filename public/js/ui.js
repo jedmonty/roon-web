@@ -32,6 +32,15 @@ function onScroll() {
 }
 view.addEventListener("scroll", onScroll, { passive: true });
 
+// A picture that's only decoration (a genre tile's photo) goes when it fails
+// to load, leaving the tile's colour: <img data-optional>. Image errors don't
+// bubble, so this listens on the way down. (Not an onerror="…" attribute: the
+// page's Content-Security-Policy refuses script written into HTML.)
+document.addEventListener("error", (e) => {
+  const el = e.target;
+  if (el && el.tagName === "IMG" && el.hasAttribute("data-optional")) el.remove();
+}, true);
+
 /* ---------- global click delegation ---------- */
 
 document.addEventListener("pointerdown", (e) => {

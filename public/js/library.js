@@ -38,7 +38,7 @@ const fmtPlays = (n) => (n == null ? "" : fmtNum(n));
 const fmtLast = (ms) => (ms ? timeAgo(ms) : "");
 const fullDate = (ms) => (ms ? new Date(ms).toLocaleString() : "");
 function extraCellsHTML(t) {
-  return `<span class="f-x f-year">${t.year || ""}</span>
+  return `<span class="f-x f-year">${esc(t.year || "")}</span>
     <span class="f-x f-plays">${fmtPlays(t.plays)}</span>
     <span class="f-x f-last" title="${esc(fullDate(t.last_played))}">${esc(fmtLast(t.last_played))}</span>
     <span class="f-x f-format" title="${esc(t.format || "")}">${esc(t.format || "")}</span>`;

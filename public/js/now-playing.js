@@ -18,7 +18,7 @@ function queueItemsHTML(items, limit) {
   if (items == null) return `<div class="spinner"></div>`;
   if (!items.length) return `<div class="empty"><p>The queue is empty.</p></div>`;
   return items.slice(0, limit).map((q, idx) =>
-    `<button class="qitem${idx === 0 ? " current" : ""}" data-qid="${q.queue_item_id}">
+    `<button class="qitem${idx === 0 ? " current" : ""}" data-qid="${esc(q.queue_item_id)}">
       ${q.image_key ? `<img loading="lazy" src="${esc(img(q.image_key, 96))}" alt="">` : `<span class="ph"></span>`}
       <div><div class="t">${esc(clean((q.two_line || q.one_line).line1))}</div><div class="s">${esc(clean((q.two_line || {}).line2 || ""))}</div></div>
       <span class="d">${q.length ? fmtTime(q.length) : ""}</span>

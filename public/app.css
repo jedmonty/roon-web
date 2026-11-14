@@ -852,7 +852,8 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 .connect-card label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; }
 .connect-card input { height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; background: var(--card); font-weight: 400; font-size: 15px; outline: none; }
 .connect-card input:focus { border-color: var(--accent); background: var(--bg); }
-#connectCode { letter-spacing: 6px; font-variant-numeric: tabular-nums; }
+#connectCode { letter-spacing: 3px; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+#connectCode::placeholder { letter-spacing: 3px; }
 .connect-error { margin: 0; color: var(--playhead); font-size: 14px; white-space: pre-line; }
 .connect-btn { height: 46px; border-radius: 23px; background: var(--accent); color: var(--accent-ink); font-weight: 700; margin-top: 6px; }
 .connect-btn[disabled] { opacity: .6; }

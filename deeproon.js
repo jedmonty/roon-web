@@ -1,7 +1,8 @@
 "use strict";
 
 // Runs deep-roon-mcp (https://github.com/renebouwmeester/deep-roon-mcp) as a
-// read-only child process and calls its tools over MCP's HTTP transport.
+// child process and calls its tools over MCP's stdio transport: JSON-RPC
+// messages, one per line, on the child's stdin and stdout.
 //
 // deep-roon-mcp reaches parts of Roon the official extension API doesn't
 // (real play history, bios, reviews, recently added …) through Roon's
@@ -10,14 +11,21 @@
 // mode would drop that tool together with its library-editing ones. Roon Web
 // still only calls the tools in ALLOWED below, so it never changes the library,
 // playlists, hearts or Listen Later; playlist editing also stays off inside
-// deep-roon (DEEP_ROON_PLAYLIST_EDIT is never set). The port only listens on
-// 127.0.0.1.
+// deep-roon (DEEP_ROON_PLAYLIST_EDIT is never set).
+//
+// No network port. Deep Roon used to listen on 127.0.0.1:3101, where it
+// answers anyone without a password, with every one of its tools, the
+// library-editing ones included: any program on this machine could call it,
+// and so could a web page open in a browser here (DNS rebinding). Over the
+// child's own stdin and stdout only this process can talk to it.
 
 const { spawn } = require("child_process");
 const path = require("path");
+const { StringDecoder } = require("string_decoder");
 const { Memo } = require("./lib/memo");
 
-const PORT = Number(process.env.DEEP_ROON_PORT) || 3101;
+// Where older versions of Roon Web ran Deep Roon (see checkForOldInstance).
+const OLD_PORT = Number(process.env.DEEP_ROON_PORT) || 3101;
 
 // Every deep-roon tool Roon Web calls. Anything else is refused here, so the
 // library-editing tools deep-roon offers with read-only mode off are never used.
@@ -45,95 +53,170 @@ class DeepRoon {
     this.lastError = null;
     this.coreAddress = null;
     this.restarts = 0;
+    this.restartMs = 2000; // the first wait before starting it again; doubles (the tests shorten it)
+    this.script = null;    // the program to run; normally deep-roon-mcp's own (the tests run a stand-in)
     this.lane = [];     // calls a page is waiting on
     this.lowLane = [];  // background calls
     this.busy = false;
     this.cache = new Memo({ max: 2000 }); // see cached()
     this.rpcId = 1;
+    this.pending = new Map(); // request id -> { resolve, reject, timer }: answers still awaited
     this.stopping = false;
   }
 
   get enabled() { return ENABLED; }
 
-  // If a previous server was killed hard, its deep-roon child may still be
-  // running on our port; reuse it rather than fail to bind.
-  async adoptExisting() {
-    try {
-      const res = await fetch(`http://127.0.0.1:${PORT}/mcp`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 0, method: "tools/call", params: { name: "roon_status", arguments: {} } }),
-        signal: AbortSignal.timeout(5000),
-      });
-      const msg = await res.json();
-      const st = JSON.parse(msg.result.content[0].text);
-      if (!st.deep_roon_mcp) return false;
-      this.ready = true;
-      this.coreAddress = st.core && st.core.address;
-      console.log(`[deep-roon] reusing the instance already running on port ${PORT}`);
-      this.loadTools();
-      clearInterval(this.watch);
-      this.watch = setInterval(async () => {
-        if (this.child) return clearInterval(this.watch);
-        try { await fetch(`http://127.0.0.1:${PORT}/mcp`, { method: "POST", body: "{}", signal: AbortSignal.timeout(5000) }); }
-        catch { clearInterval(this.watch); this.ready = false; this.spawn(); }
-      }, 30000);
-      return true;
-    } catch { return false; }
-  }
-
-  async start() {
+  start() {
     if (!ENABLED || this.child) return;
-    if (await this.adoptExisting()) return;
     this.spawn();
   }
 
   spawn() {
     if (!ENABLED || this.child) return;
-    let script;
-    try {
-      script = path.join(path.dirname(require.resolve("deep-roon-mcp/package.json")), "dist", "deep-roon-mcp.js");
-    } catch {
-      this.lastError = "deep-roon-mcp is not installed (run npm install)";
-      console.warn(this.lastError);
-      return;
+    let script = this.script;
+    if (!script) {
+      try {
+        script = path.join(path.dirname(require.resolve("deep-roon-mcp/package.json")), "dist", "deep-roon-mcp.js");
+      } catch {
+        this.lastError = "deep-roon-mcp is not installed (run npm install)";
+        console.warn(this.lastError);
+        return;
+      }
     }
     const env = {
       ...process.env,
-      DEEP_ROON_HTTP: `127.0.0.1:${PORT}`,
       DEEP_ROON_READ_ONLY: "off",
       DEEP_ROON_PLAYLIST_EDIT: "",
       DEEP_ROON_NO_UPDATE_CHECK: "1",
     };
-    const child = spawn(process.execPath, [script], { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    delete env.DEEP_ROON_HTTP; // never a port, even if one is set for this machine
+    const child = spawn(process.execPath, [script], { env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     this.child = child;
-    const onLine = (buf) => {
+
+    // stdout: its answers, one JSON message per line (a line can be megabytes:
+    // a library's history). Only the new part of each chunk is searched.
+    const decoder = new StringDecoder("utf8");
+    let parts = [];
+    child.stdout.on("data", (chunk) => {
+      let s = decoder.write(chunk);
+      for (let i = s.indexOf("\n"); i >= 0; i = s.indexOf("\n")) {
+        parts.push(s.slice(0, i));
+        const line = parts.join("").replace(/\r$/, "");
+        parts = [];
+        s = s.slice(i + 1);
+        if (line.trim()) this.onMessage(child, line);
+      }
+      if (s) parts.push(s);
+    });
+    // stderr: its log
+    child.stderr.on("data", (buf) => {
       for (const line of buf.toString().split(/\r?\n/)) {
         if (!line.trim()) continue;
         const msg = line.replace(/^\S+ \S+ deep-roon-mcp: /, "");
-        if (/ready \(http/.test(msg)) { this.ready = true; this.loadTools(); }
         const core = / at (\d+\.\d+\.\d+\.\d+)/.exec(msg);
         if (/^Roon Core:/.test(msg) && core) this.coreAddress = core[1];
         if (/connected to the Core|connection closed/.test(msg)) continue; // chatty, once per request
         console.log(`[deep-roon] ${msg}`);
       }
-    };
-    child.stdout.on("data", onLine);
-    child.stderr.on("data", onLine);
-    child.on("exit", (code) => {
+    });
+    child.stdin.on("error", () => {}); // it went away mid-write: "exit" below deals with it
+    const gone = (why) => {
+      if (this.child !== child) return;
       this.child = null;
       this.ready = false;
+      this.failPending(new Error(why));
       if (this.stopping) return;
-      this.lastError = `deep-roon-mcp exited (code ${code})`;
-      const delay = Math.min(60000, 2000 * 2 ** Math.min(this.restarts++, 5));
-      console.warn(`[deep-roon] exited with code ${code}; restarting in ${delay / 1000}s`);
-      setTimeout(() => this.start(), delay);
-    });
+      this.lastError = why;
+      const delay = Math.min(60000, this.restartMs * 2 ** Math.min(this.restarts++, 5));
+      console.warn(`[deep-roon] ${why}; restarting in ${delay / 1000}s`);
+      const t = setTimeout(() => this.start(), delay);
+      if (t.unref) t.unref();
+    };
+    child.on("error", (e) => gone(`deep-roon-mcp couldn't start (${e.message})`));
+    child.on("exit", (code) => gone(`deep-roon-mcp exited (code ${code})`));
+
+    // MCP's opening exchange; after it, tools can be called.
+    this.rpc("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "roon-web", version: require("./package.json").version } }, 30000)
+      .then(() => {
+        if (this.child !== child) return;
+        this.notify("notifications/initialized");
+        this.ready = true;
+        this.loadTools();
+      })
+      .catch((e) => {
+        if (this.child !== child) return;
+        console.warn(`[deep-roon] didn't start properly: ${e.message}`);
+        child.kill(); // "exit" starts it again
+      });
   }
 
   stop() {
     this.stopping = true;
-    if (this.child) this.child.kill();
+    if (this.child) { try { this.child.stdin.end(); } catch { /* already closed */ } this.child.kill(); }
+  }
+
+  /* ---------- JSON-RPC over the child's stdin/stdout ---------- */
+
+  write(msg) {
+    const child = this.child;
+    if (!child || !child.stdin.writable) return false;
+    child.stdin.write(JSON.stringify(msg) + "\n");
+    return true;
+  }
+  notify(method, params) { this.write({ jsonrpc: "2.0", method, ...(params ? { params } : {}) }); }
+  // Ask and wait for the answer (its `result`), for at most timeoutMs.
+  rpc(method, params, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      const id = this.rpcId++;
+      if (!this.write({ jsonrpc: "2.0", id, method, params })) return reject(new Error(this.lastError || "deep-roon isn't running"));
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        this.notify("notifications/cancelled", { requestId: id, reason: "timed out" });
+        reject(new Error(`deep-roon didn't answer within ${Math.round(timeoutMs / 1000)} s`));
+      }, timeoutMs);
+      this.pending.set(id, { resolve, reject, timer });
+    });
+  }
+  onMessage(child, line) {
+    if (this.child !== child) return; // from one that has since been replaced
+    let msg;
+    try { msg = JSON.parse(line); } catch { console.log(`[deep-roon] ${line.slice(0, 300)}`); return; } // not protocol: something printed
+    if (!msg || typeof msg !== "object") return;
+    if (msg.method) {
+      // It asks us something (MCP lets a server do that). Only "ping" is answered.
+      if (msg.id !== undefined) this.write(msg.method === "ping" ? { jsonrpc: "2.0", id: msg.id, result: {} } : { jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Method not found" } });
+      return;
+    }
+    const waiting = this.pending.get(msg.id);
+    if (!waiting) return; // an answer that came after its call was given up on
+    this.pending.delete(msg.id);
+    clearTimeout(waiting.timer);
+    if (msg.error) waiting.reject(new Error(msg.error.message || "deep-roon error"));
+    else waiting.resolve(msg.result || {});
+  }
+  failPending(err) {
+    for (const w of this.pending.values()) { clearTimeout(w.timer); w.reject(err); }
+    this.pending.clear();
+  }
+
+  // Older versions of Roon Web ran Deep Roon on a local port (3101). One left
+  // running from then (its Roon Web was ended hard) still answers anyone on
+  // this machine, and would compete with the one started now: say so.
+  async checkForOldInstance() {
+    if (!ENABLED) return false;
+    try {
+      const res = await fetch(`http://127.0.0.1:${OLD_PORT}/mcp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 0, method: "tools/call", params: { name: "roon_status", arguments: {} } }),
+        signal: AbortSignal.timeout(3000),
+      });
+      const msg = await res.json();
+      if (!JSON.parse(msg.result.content[0].text).deep_roon_mcp) return false;
+    } catch { return false; } // nothing there (the usual case)
+    console.warn(`[deep-roon] An older Deep Roon is still running on port ${OLD_PORT}, left over from an earlier Roon Web. ` +
+      "It is open to every program on this machine and can get in the way of this one: end it (a node process running deep-roon-mcp.js; see TROUBLESHOOTING.md).");
+    return true;
   }
 
   // Which tools this instance offers (depends on its read-only mode). Only
@@ -142,34 +225,21 @@ class DeepRoon {
   async loadTools(attempt = 1) {
     let why = null;
     try {
-      const res = await fetch(`http://127.0.0.1:${PORT}/mcp`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 0, method: "tools/list", params: {} }),
-        signal: AbortSignal.timeout(10000),
-      });
-      const raw = await res.text();
-      let msg = null;
-      try { msg = JSON.parse(raw); } catch {
-        // Some setups answer as an event stream: take the JSON from its data: line.
-        const line = raw.split(/\r?\n/).find((l) => l.startsWith("data:"));
-        if (line) try { msg = JSON.parse(line.slice(5)); } catch { /* fall through */ }
-      }
-      const tools = msg && msg.result && Array.isArray(msg.result.tools) ? msg.result.tools : null;
+      const r = await this.rpc("tools/list", {}, 10000);
+      const tools = Array.isArray(r.tools) ? r.tools : null;
       if (tools && tools.length) {
         this.tools = new Set(tools.map((t) => t.name));
         this.toolsError = null;
         return;
       }
-      why = msg && msg.error ? `tools/list error: ${msg.error.message || JSON.stringify(msg.error)}`
-        : `tools/list gave no tools (HTTP ${res.status}): ${raw.slice(0, 200)}`;
+      why = "tools/list gave no tools";
     } catch (e) {
       why = `tools/list failed: ${e.message}`;
     }
     this.tools = null; // unknown: don't block calls
     this.toolsError = why;
     console.warn(`[deep-roon] ${why}`);
-    if (attempt < 3) setTimeout(() => this.loadTools(attempt + 1), 5000 * attempt);
+    if (attempt < 3 && this.ready) { const t = setTimeout(() => this.loadTools(attempt + 1), 5000 * attempt); if (t.unref) t.unref(); }
   }
 
   has(tool) { return !this.tools || this.tools.has(tool); }
@@ -229,17 +299,9 @@ class DeepRoon {
     if (!this.ready) throw new Error(this.lastError || "deep-roon is still starting");
     if (!ALLOWED.has(tool)) throw new Error(`Roon Web doesn't use deep-roon's ${tool}`);
     if (!this.has(tool)) throw new Error("deep-roon is running in a mode without this feature; restart Roon Web");
-    const res = await fetch(`http://127.0.0.1:${PORT}/mcp`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: this.rpcId++, method: "tools/call", params: { name: tool, arguments: args } }),
-      signal: AbortSignal.timeout(timeoutFor(tool)),
-    });
-    if (!res.ok) throw new Error(`deep-roon HTTP ${res.status}`);
-    const msg = await res.json();
-    if (msg.error) throw new Error(msg.error.message || "deep-roon error");
-    const text = (msg.result && msg.result.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
-    if (msg.result && msg.result.isError) throw new Error(text || "deep-roon tool error");
+    const result = await this.rpc("tools/call", { name: tool, arguments: args }, timeoutFor(tool));
+    const text = (result.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
+    if (result.isError) throw new Error(text || "deep-roon tool error");
     this.restarts = 0;
     try { return JSON.parse(text); } catch { return { text }; }
   }

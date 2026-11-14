@@ -36,9 +36,11 @@ test("another site without a token gets 401 (asking it to pair); images stay ope
 });
 
 test("pairing: same-host pages don't pair; a wrong code fails; the right code gives a working token", async () => {
-  assert.equal((await call("/api/pair", { code: "123456" })).status, 400);
-  const wrong = srv.auth.code === "000000" ? "111111" : "000000";
-  assert.equal((await call("/api/pair", { code: wrong }, { Origin: SITE })).status, 401);
+  assert.equal((await call("/api/pair", { code: "ABCD-EFGH" })).status, 400);
+  assert.equal((await call("/api/pair", { code: "0000-1111" }, { Origin: SITE })).status, 401);
+  for (const odd of [{ code: 12345678 }, { code: "é".repeat(8) }, {}]) {
+    assert.equal((await call("/api/pair", odd, { Origin: SITE })).status, 401, `a code that isn't one: ${JSON.stringify(odd)}`);
+  }
   const ok = await call("/api/pair", { code: srv.auth.code, name: "Laptop" }, { Origin: SITE });
   assert.equal(ok.status, 200);
   assert.equal(ok.body.core, "Test Core");
@@ -48,6 +50,33 @@ test("pairing: same-host pages don't pair; a wrong code fails; the right code gi
   // Disconnect revokes it
   await fetch(env.base + "/api/pair", { method: "DELETE", headers: auth });
   assert.equal((await call("/api/status", undefined, auth)).status, 401);
+});
+
+test("through a tunnel: a request from the internet never counts as the connector's own page, whatever name it arrives by", async () => {
+  // What Cloudflare Tunnel adds, with the request handed over as localhost
+  // (or by a name the connector knows, e.g. the tunnel's name set as PUBLIC_URL).
+  const tunnel = { "CF-Ray": "8f1c-AMS", "CF-Connecting-IP": "203.0.113.7", "X-Forwarded-For": "203.0.113.7" };
+  for (const headers of [tunnel, { "X-Forwarded-For": "203.0.113.7" }, { Forwarded: "for=203.0.113.7;proto=https" }]) {
+    const r = await call("/api/status", undefined, headers);
+    assert.equal(r.status, 403, JSON.stringify(headers));
+    assert.equal(r.body.outside, true);
+    assert.match(r.body.error, /only works on your home network/);
+    assert.equal((await call("/api/transport/control", { zone_id: "z1", control: "pause" }, headers)).status, 403);
+    assert.equal((await call("/api/history", undefined, headers)).status, 403);
+  }
+  assert.equal(env.transport.calls.length, 0, "nothing reached Roon");
+  const ping = await call("/api/ping", undefined, tunnel);
+  assert.equal(ping.body.authorized, false);
+  assert.equal(ping.body.unknown_host, true, "the connector's own page, opened through the tunnel, says why it won't start");
+  assert.equal((await call("/api/pair", { code: srv.auth.code }, tunnel)).status, 403, "and can't pair as its own page");
+  // The hosted site, paired, works through the same tunnel
+  const ok = await call("/api/pair", { code: srv.auth.code }, { ...tunnel, Origin: SITE });
+  assert.equal(ok.status, 200);
+  const auth = { ...tunnel, Origin: SITE, Authorization: `Bearer ${ok.body.token}` };
+  assert.equal((await call("/api/status", undefined, auth)).status, 200);
+  await fetch(env.base + "/api/pair", { method: "DELETE", headers: auth });
+  // A reverse proxy on the home network changes nothing
+  assert.equal((await call("/api/status", undefined, { "X-Forwarded-For": "192.168.1.20" })).status, 200);
 });
 
 test("DNS rebinding: a page reaching the connector by a name it doesn't know is refused, and can't pair", async () => {

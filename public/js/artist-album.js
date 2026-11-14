@@ -78,7 +78,7 @@ function artistMoreHTML(d) {
       <div class="appears">${d.appearances.map((a) => `<button class="app-card" data-action="open-album" data-title="${esc(a.title)}" data-artist="${esc(clean(a.artist || ""))}" title="${esc(`${a.title} · ${clean(a.artist || "")}`)}">
         <span class="app-art">${artImg(thumb(a.image_src, 320))}</span>
         <span class="app-title">${esc(a.title)}</span>
-        <span class="app-sub">${esc(clean(a.artist || ""))}${a.year ? ` · ${a.year}` : ""}</span></button>`).join("")}</div>` : ""}
+        <span class="app-sub">${esc(clean(a.artist || ""))}${a.year ? ` · ${esc(a.year)}` : ""}</span></button>`).join("")}</div>` : ""}
     ${d.similar && d.similar.length ? `<h2 class="section-title">Similar artists</h2>
       <div class="similar">${d.similar.map((s) => `<button class="sim" data-action="open-artist" data-name="${esc(s.name)}">
         <span class="sim-art">${artImg(thumb(s.image_src, 256), { round: true, name: s.name })}</span>
@@ -87,7 +87,8 @@ function artistMoreHTML(d) {
 }
 
 function albumInfoHTML(d) {
-  const stars = d.stars ? `<span class="stars" aria-label="${d.stars} of 5 stars">${"★".repeat(Math.round(d.stars))}${"☆".repeat(5 - Math.round(d.stars))}</span>` : "";
+  const full = Math.max(0, Math.min(5, Math.round(Number(d.stars)) || 0));
+  const stars = d.stars ? `<span class="stars" aria-label="${esc(d.stars)} of 5 stars">${"★".repeat(full)}${"☆".repeat(5 - full)}</span>` : "";
   const meta = [d.year, d.label, d.format].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("");
   return `<section class="deep-info">
     <div class="album-meta">${meta}${stars}</div>

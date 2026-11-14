@@ -4,6 +4,15 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 
 ## Unreleased
 
+### Security
+From a review of the site hosted elsewhere (Cloudflare Pages) with the connector at home. **Re-upload `public/` after updating the connector**: an older copy of the site can't take the new pairing code.
+- **Longer pairing codes**: 8 letters and digits, shown as `ABCD-EFGH`, instead of 6 digits. Behind a public tunnel the code is all that stops anyone on the internet pairing, and a 6-digit code could be guessed in a couple of months at the 8 tries a minute the lock allows. Codes can be typed in any case, with or without the dash.
+- **Nothing from the internet skips pairing**: a request that came through Cloudflare, Tailscale Funnel or a proxy reporting a public address is never treated as the connector's own page, even by a name the connector knows (a tunnel's name set as `PUBLIC_URL`, or a proxy passing requests on as `localhost`). Before, that opened the whole API without a code.
+- **A link can't repoint the site**: `?connector=<address>` only fills in the Connect form, which says the address came from a link. It is saved once pairing works and never replaces a connector the browser is paired with. Addresses are tidied, and ones that aren't plain `http(s)` addresses are refused.
+- **What a connector sends is always shown as text**: a few values taken for numbers (years, play times, queue ids, volume limits) and the connector's address were written into the page as they came. The page also has a Content-Security-Policy now: it runs only its own script files.
+- **A message can't stop the connector**: a malformed live-connection message (`null`, a token that isn't text) or a broken WebSocket frame ended the whole process, from any device that could reach the port, before pairing. They now end only that connection.
+- **Deep Roon has no network port**: the connector talks to it over the child process's input and output instead of `127.0.0.1:3101`, where any program on the machine (or a web page in a browser on it) could call every Deep Roon tool. `DEEP_ROON_PORT` is no longer used; a Deep Roon left on that port by an older version is pointed out in the log.
+
 ### Added
 - **Results as you type**: a list under the search box with the top result and the first few artists, albums and tracks, keyboard-friendly (↓ / ↑, Enter, Esc), plus your recent searches when the box is empty. A copy of the site that's newer than its connector simply offers *All results*.
 - **Keyboard control of the player**: <kbd>Shift</kbd>+<kbd>→</kbd> / <kbd>Shift</kbd>+<kbd>←</kbd> next and previous track, <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>Shift</kbd>+<kbd>↓</kbd> volume (with a message showing the level), <kbd>M</kbd> mute, and the media keys.

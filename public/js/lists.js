@@ -238,7 +238,7 @@ function tileHTML(item, i, k = 0) {
   const known = genreImgs.get(name.toLowerCase());
   const src = item.image_key ? img(item.image_key, 800) : known ? thumb(known.image_src, 640) : "";
   return `<button class="tile${wide ? " wide" : ""}" data-i="${i}" data-genre="${esc(name)}"${known ? ` title="${esc(`Photo: ${known.artist}`)}"` : ""}>
-    ${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="" onerror="this.remove()">` : ""}<span>${esc(name)}</span></button>`;
+    ${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="" data-optional>` : ""}<span>${esc(name)}</span></button>`;
 }
 
 // Fetch artist photos for the genre tiles on screen, a few at a time, filling

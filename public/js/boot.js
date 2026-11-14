@@ -8,11 +8,31 @@
 
 /* ---------- connector (hosted mode) ---------- */
 
+// A connector's address, tidied: http or https, no sign-in part, query or
+// fragment, and nothing that could break out of the HTML it's written into
+// (it starts every image address on the page). "" if it isn't one.
 const normAddr = (a) => {
-  a = String(a || "").trim().replace(/\/+$/, "");
-  if (a && !/^https?:\/\//i.test(a)) a = "http://" + a;
-  return a;
+  a = String(a || "").trim();
+  if (!a) return "";
+  if (!/^https?:\/\//i.test(a)) a = "http://" + a;
+  let u;
+  try { u = new URL(a); } catch { return ""; }
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password) return "";
+  const base = u.origin + u.pathname.replace(/\/+$/, "");
+  return /["'<>`\\\s]/.test(base) ? "" : base;
 };
+// The saved connector, tidied the same way (older versions saved it as
+// typed); its token moves with it.
+function savedConnector() {
+  const raw = lsGet("roonweb.connector");
+  const base = normAddr(raw);
+  if (base && raw !== base) {
+    const t = lsGet(tokenKey(raw));
+    if (t && !lsGet(tokenKey(base))) lsSet(tokenKey(base), t);
+    lsSet("roonweb.connector", base);
+  }
+  return base;
+}
 const isLoopback = (u) => { try { return /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(u).hostname); } catch { return false; } };
 const tokenKey = (base) => `roonweb.token:${base}`;
 
@@ -32,12 +52,13 @@ function reachHint(base) {
   return `Couldn’t reach a Roon Web connector at ${base}. Check the address, that the connector is running, and that your browser allowed access to devices on your local network.`;
 }
 
-function showConnect(message) {
+// addr: an address to offer in the form (from a link), instead of the saved one.
+function showConnect(message, addr) {
   if (!C.hosted) return;
   const el = $("#connect");
   if (!el.hidden && !message) return;
   el.hidden = false;
-  $("#connectAddr").value = C.base || lsGet("roonweb.connector") || "http://localhost:3000";
+  $("#connectAddr").value = addr || C.base || normAddr(lsGet("roonweb.connector")) || "http://localhost:3000";
   $("#connectCode").value = "";
   const err = $("#connectError");
   err.hidden = !message;
@@ -52,6 +73,11 @@ $("#connectForm").addEventListener("submit", async (e) => {
   const err = $("#connectError");
   const btn = $("#connectBtn");
   err.hidden = true;
+  if (!base) {
+    err.textContent = "That doesn’t look like a connector’s address. It should be like http://192.168.1.20:3000 or https://roon-connector.example.com.";
+    err.hidden = false;
+    return;
+  }
   btn.disabled = true;
   btn.textContent = "Connecting…";
   try {
@@ -105,13 +131,23 @@ async function locateConnector() {
     return true;
   }
   C.hosted = true;
+  // A link can suggest a connector (?connector=<address>) to save typing it.
+  // It only ever fills in the form: an address is saved once pairing with it
+  // has worked, and a link never replaces a connector this browser is paired
+  // with. Otherwise anyone's link could quietly point this site at their own
+  // "connector", which would then feed the page whatever it liked.
   const params = new URLSearchParams(location.search);
-  const fromUrl = params.get("connector");
-  const base = normAddr(fromUrl || lsGet("roonweb.connector"));
-  if (fromUrl) { lsSet("roonweb.connector", base); history.replaceState(history.state, "", location.pathname + location.hash); }
+  const fromUrl = normAddr(params.get("connector"));
+  if (params.has("connector")) history.replaceState(history.state, "", location.pathname + location.hash);
+  const base = savedConnector();
+  const token = base ? lsGet(tokenKey(base)) : null;
+  if (fromUrl && fromUrl !== base && !token) {
+    showConnect(`The link you opened suggests the connector at ${fromUrl}. Check that it’s yours before entering a code.`, fromUrl);
+    return false;
+  }
   if (!base) { showConnect(); return false; }
   C.base = base;
-  C.token = lsGet(tokenKey(base));
+  C.token = token;
   if (!C.token) { showConnect(); return false; }
   try {
     const p = await ping(base, C.token);

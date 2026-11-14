@@ -119,15 +119,15 @@ test("a hosted copy asks for the connector's address and pairing code", async (t
 });
 
 test("a right code pairs, saves the token and connects to that connector", async (t) => {
-  const c = await bootClient({ url: HOSTED, connect: false, routes: hostedRoutes((req) => (req.body.code === "123456" ? { token: "tok123" } : { __status: 401, body: { error: "That code isn’t right." } })) });
+  const c = await bootClient({ url: HOSTED, connect: false, routes: hostedRoutes((req) => (req.body.code === "ABCD-EFGH" ? { token: "tok123" } : { __status: 401, body: { error: "That code isn’t right." } })) });
   t.after(c.close);
   await c.until(() => !c.$("#connect").hidden);
   c.$("#connectAddr").value = "192.168.5.133:3000";
-  c.$("#connectCode").value = "999999";
+  c.$("#connectCode").value = "WXYZ-2345";
   c.$("#connectForm").dispatchEvent(new c.window.Event("submit", { cancelable: true }));
   await c.until(() => !c.$("#connectError").hidden);
   assert.equal(c.text("#connectError"), "That code isn’t right.");
-  c.$("#connectCode").value = "123456";
+  c.$("#connectCode").value = "ABCD-EFGH";
   c.$("#connectForm").dispatchEvent(new c.window.Event("submit", { cancelable: true }));
   await c.until(() => c.$("#connect").hidden);
   assert.equal(c.window.localStorage.getItem("roonweb.connector"), "http://192.168.5.133:3000");
@@ -165,7 +165,7 @@ test("an https site can't reach a plain http address on the network, and says wh
   t.after(c.close);
   await c.until(() => !c.$("#connect").hidden);
   c.$("#connectAddr").value = "http://192.168.5.133:3000";
-  c.$("#connectCode").value = "123456";
+  c.$("#connectCode").value = "ABCD-EFGH";
   c.$("#connectForm").dispatchEvent(new c.window.Event("submit", { cancelable: true }));
   await c.until(() => !c.$("#connectError").hidden);
   assert.match(c.text("#connectError"), /browsers block it from reaching a plain http:\/\/ address/);

@@ -2,19 +2,21 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- What this page may load and run, wherever it's hosted: only its own
+       scripts (none written into the page, so text from a connector can never
+       run as code), its own styles and Google's fonts; pictures and data from
+       any connector address. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: http: https:; connect-src 'self' http: https: ws: wss:; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#16161a" media="(prefers-color-scheme: dark)">
   <title>Roon Web</title>
-  <script>
-    // Apply the saved light/dark choice before anything is drawn (no flash).
-    try { var t = localStorage.getItem("roonweb.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
-  </script>
+  <script src="js/theme.js?v=74fb4e8e11"></script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%237166f0'/%3E%3Ccircle cx='16' cy='16' r='4' fill='white'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=f75ddab32d">
+  <link rel="stylesheet" href="app.css?v=56d0b329b1">
 </head>
 <body>
   <div class="app">
@@ -74,7 +76,7 @@
         <input id="connectAddr" type="text" inputmode="url" placeholder="http://localhost:3000" required spellcheck="false" autocapitalize="off">
       </label>
       <label>Pairing code
-        <input id="connectCode" type="text" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="6 digits" required>
+        <input id="connectCode" type="text" pattern="\s*[A-Za-z0-9]{4}[\s\-]?[A-Za-z0-9]{4}\s*" maxlength="12" placeholder="ABCD-EFGH" title="The 8 letters and digits shown in Roon, e.g. ABCD-EFGH" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" required>
       </label>
       <p class="connect-hint">Find the code in Roon → Settings → Extensions, under Roon Web, or in the connector’s console. Each code works once.</p>
       <p class="connect-error" id="connectError" role="alert" hidden></p>
@@ -88,18 +90,18 @@
   <script src="js/components.js?v=113da3e2ce"></script>
   <script src="js/connection.js?v=04433bf998"></script>
   <script src="js/navigation.js?v=2819857abb"></script>
-  <script src="js/home.js?v=16c1c5fb94"></script>
-  <script src="js/lists.js?v=e6ed283ef7"></script>
+  <script src="js/home.js?v=b613ddd35f"></script>
+  <script src="js/lists.js?v=a6a1104e6d"></script>
   <script src="js/search.js?v=251f0b1ddb"></script>
   <script src="js/genres.js?v=ce59a731b4"></script>
-  <script src="js/artist-album.js?v=a900909107"></script>
-  <script src="js/history.js?v=2f5aed7fcb"></script>
-  <script src="js/library.js?v=3e38854560"></script>
+  <script src="js/artist-album.js?v=7050d4ec4c"></script>
+  <script src="js/history.js?v=07bb212428"></script>
+  <script src="js/library.js?v=641f300568"></script>
   <script src="js/player.js?v=929935f766"></script>
-  <script src="js/popovers.js?v=bc97212af4"></script>
+  <script src="js/popovers.js?v=8914cb68a5"></script>
   <script src="js/suggest.js?v=b192852cb6"></script>
-  <script src="js/now-playing.js?v=2561e2219c"></script>
-  <script src="js/ui.js?v=806eea8070"></script>
-  <script src="js/boot.js?v=a6a0f4e39c"></script>
+  <script src="js/now-playing.js?v=1ec0e103b5"></script>
+  <script src="js/ui.js?v=019feb20db"></script>
+  <script src="js/boot.js?v=9a0009f800"></script>
 </body>
 </html>

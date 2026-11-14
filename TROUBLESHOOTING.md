@@ -152,15 +152,13 @@ Click **Why?** in the sidebar, or open `/api/diagnostics` and read `deep_roon`:
 | `internal_protocol` isn't `works` | The connector can't reach the Core's port 9332: run it on the Core's machine or open that port on your network |
 | `running: false` | Check `journalctl -u roon-web | grep deep-roon`, and that `DEEP_ROON` isn't `off` |
 
-To ask Deep Roon directly, from the connector machine:
+Deep Roon has no network port of its own (the connector talks to it directly), so ask through the connector, from the connector machine:
 
 ```bash
-curl -s -X POST http://127.0.0.1:3101/mcp -H 'Content-Type: application/json' \
-  -H 'Accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"roon_status","arguments":{}}}'
+curl -s http://localhost:3000/api/diagnostics
 ```
 
-After a hard kill, Deep Roon can be left running. The next start reuses it automatically.
+Deep Roon ends when the connector does, even after a hard kill. One left running by a Roon Web from before this change still holds port 3101, where any program on the machine can use it; the connector's log says so at start (*An older Deep Roon is still running on port 3101*). End that `node … deep-roon-mcp.js` process: Task Manager on Windows, `pkill -f deep-roon-mcp` on Linux (the connector starts its own again within seconds).
 
 ---
 
@@ -195,7 +193,7 @@ Click **Not secure** in the address bar to see the reason, and check the browser
 | Site opened over `http://` | Cloudflare → SSL/TLS → Edge Certificates → **Always Use HTTPS**; check the custom domain's certificate is *Active* and the DNS record is proxied (orange cloud) |
 | Mixed content: the https site loads something over http | The connector needs an `https://` address (Cloudflare Tunnel, Tailscale, or `TLS_CERT`/`TLS_KEY`); then **Disconnect** in the sidebar and connect again with the https address |
 
-**Security:** give the connector its **own hostname**, e.g. site `roon.example.com`, connector `roon-connector.example.com`. Never put either public name in `ALLOWED_HOSTS`: requests by a name in that list are treated as the connector's own pages and **skip pairing**, so anyone who finds the site could control your Roon. Also set `ALLOWED_ORIGINS=https://roon.example.com` on the connector.
+**Security:** give the connector its **own hostname**, e.g. site `roon.example.com`, connector `roon-connector.example.com`. Never put either public name in `ALLOWED_HOSTS`: requests by a name in that list are treated as the connector's own pages and **skip pairing**, so anyone who finds the site could control your Roon. Also set `ALLOWED_ORIGINS=https://roon.example.com` on the connector. (Requests that come in through the tunnel are refused as the connector's own pages in any case, even by a known name such as `PUBLIC_URL`'s; keeping the public names out of `ALLOWED_HOSTS` means that doesn't rest on the tunnel alone.)
 
 ### The site can't reach the connector
 
@@ -213,13 +211,15 @@ The connector's own page says **"Can't open Roon Web at this address"**, or the 
 
 Only add names on your own network. Not a public name, such as a Cloudflare Tunnel's: see the **Security** note above.
 
+If the message says the connector's own page **only works on your home network** (the API answers `403` with `outside`), the request came in from the internet through a tunnel or proxy. The connector's own page skips pairing, so it is for your network only: use the hosted site, which pairs.
+
 ---
 
 ## Things that look like bugs but aren't
 
 - **Music keeps going after the queue ends, with Roon Radio off.** That's a **radio session**, started by *Start Radio* on a track, album or artist (in Roon Web or Roon). A session keeps choosing tracks whatever the Roon Radio switch says; the switch only decides what happens when a normal queue runs out. Use **Play now** on something else, or pause, to end it. Roon Web has no Roon Radio button; change the setting in Roon's queue screen.
 - **Signal path says "Start playback in this zone to see it".** Roon only reports the signal path while audio is playing. After that it stays shown while paused on the same track.
-- **The DSP popup says Deep Roon is running read-only.** A Deep Roon left over from an older Roon Web (started read-only) is still holding port 3101, and the new connector reused it. Stop Roon Web, end any leftover `deep-roon-mcp` node process (`sudo systemctl restart roon-web` does both on Ubuntu), then start Roon Web again. `/api/diagnostics` shows `dsp_presets_available: true` once it's right.
+- **The DSP popup says Deep Roon is running read-only.** Older versions could pick up a Deep Roon left on port 3101 by an earlier Roon Web (started read-only); the connector now always starts its own. Restart Roon Web, and end any leftover `deep-roon-mcp` node process the log mentions (see [Deep Roon features missing](#deep-roon-features-missing)). `/api/diagnostics` shows `dsp_presets_available: true` once it's right.
 - **The DSP popup has no presets.** Presets are saved in Roon (the zone's DSP Engine, *Presets* menu); Roon Web only lists and loads them. A ticked preset marked *edited* has been changed in Roon since it was loaded; loading it again resets those changes.
 - **An artist's page says "Loading artist info…" for a while.** Deep Roon answers one request at a time; for about a minute after the connector starts it's also counting plays (pages go first, but a request can still wait a second or two). If it never arrives, check Deep Roon in `/api/diagnostics`. "Roon has no biography for this artist" means Roon itself has none; Appearances and Similar artists still show if Roon has them.
 - **The seek bar is a plain line instead of a waveform.** Roon hasn't analysed that track yet: local files once analysed, streams after their first play. Roon Web checks again while it plays.

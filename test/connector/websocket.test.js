@@ -114,6 +114,41 @@ test("DNS rebinding: a live connection by a name the connector doesn't know must
   assert.deepEqual(got, [], "no zones or status were sent");
 });
 
+test("nothing a connection sends can stop the connector, paired or not", async () => {
+  const errors = [];
+  const onError = (e) => errors.push(e);
+  process.on("uncaughtException", onError);
+  try {
+    // A site that hasn't paired: whatever isn't a right token just ends that connection.
+    for (const bad of ["null", "7", '"text"', "[]", '{"type":"auth","token":1}', '{"type":"auth","token":{"a":1}}', "not json"]) {
+      const ws = new WebSocket(env.base.replace("http", "ws") + "/ws", { headers: { Origin: SITE } });
+      open.add({ ws });
+      await new Promise((r) => ws.on("open", r));
+      ws.send(bad);
+      if (/^\{/.test(bad)) assert.equal(await new Promise((r) => ws.on("close", r)), 4001, `${bad}: refused`);
+    }
+    // The connector's own page: odd messages are ignored and the connection carries on.
+    const own = await tab();
+    for (const bad of ["null", "7", "[]", '{"type":"queue","zone_id":{"x":1}}', '{"type":"queue","zone_id":["z1"]}']) own.ws.send(bad);
+    own.ask("z1");
+    await until(() => own.queues.length === 1);
+    assert.match(own.queues[0], /^z1:\d+$/, "its real request is still answered");
+    // A frame that breaks the WebSocket protocol (a reserved opcode), sent raw.
+    const net = require("net");
+    const { port } = new URL(env.base);
+    const sock = net.connect(Number(port), "127.0.0.1");
+    await new Promise((r) => sock.on("connect", r));
+    sock.write(`GET /ws HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+    await new Promise((r) => sock.once("data", r));
+    sock.write(Buffer.from([0x83, 0x80, 0, 0, 0, 0])); // opcode 3 doesn't exist
+    await new Promise((r) => { sock.on("close", r); sock.on("error", r); setTimeout(r, 500); });
+    sock.destroy();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.deepEqual(errors, [], "nothing was thrown");
+    assert.equal((await api(env.base, "/api/status")).status, 200, "still answering");
+  } finally { process.off("uncaughtException", onError); }
+});
+
 test("Disconnect (revoking a site's pairing) closes that site's open connections", async () => {
   const paired = await api(env.base, "/api/pair", { code: srv.auth.code }, { Origin: SITE });
   const token = paired.body.token;

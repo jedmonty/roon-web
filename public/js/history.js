@@ -148,12 +148,12 @@ function historyRowHTML(e, i) {
   const artists = artistLinks(artist, "link");
   const album = albumLink(e.album, e.artist, "link");
   return `<div class="hrow">
-    <span class="h-when" title="${esc(when)}${e.zone ? ` · ${esc(e.zone)}` : ""}" data-at="${e.at}">${esc(timeAgo(e.at))}</span>
+    <span class="h-when" title="${esc(when)}${e.zone ? ` · ${esc(e.zone)}` : ""}" data-at="${esc(e.at)}">${esc(timeAgo(e.at))}</span>
     ${e.image_src ? `<img class="h-art" loading="lazy" decoding="async" src="${esc(thumb(e.image_src, 128))}" alt="">` : `<span class="h-art"></span>`}
     <span class="h-title">
       <span class="h-name">${esc(clean(e.title))}</span>
       <span class="h-mobile">${artists}${album ? `<span class="sep"> · </span>${album}` : ""}</span>
-      <span class="h-mobile h-small"><span data-at="${e.at}">${esc(timeAgo(e.at))}</span>${pct ? ` · ${esc(pct)}` : ""}${len ? ` · ${esc(len)}` : ""}</span>
+      <span class="h-mobile h-small"><span data-at="${esc(e.at)}">${esc(timeAgo(e.at))}</span>${pct ? ` · ${esc(pct)}` : ""}${len ? ` · ${esc(len)}` : ""}</span>
     </span>
     <span class="h-artist">${artists}</span>
     <span class="h-album">${album}</span>

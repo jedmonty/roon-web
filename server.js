@@ -148,6 +148,7 @@ const wss = live.attach(server);
 // the tests do) only builds the app; running it (node server.js) starts it.
 function startServer() {
   deep.start();
+  deep.checkForOldInstance(); // one left on a local port by an older version: say so
   roon.start_discovery();
   images.pruneThumbs().catch(() => {});
   setTimeout(function tick() { extras.refreshTrackExtras(); setTimeout(tick, 10 * 60000); }, 20000);

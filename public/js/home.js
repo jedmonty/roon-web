@@ -188,7 +188,7 @@ function renderGenresForYou() {
     <div class="gfy-grid home-gfy">${d.genres.map((g, i) => `
       <button class="tile" data-action="open-genre" data-idx="${i}"
         title="${esc(`${g.plays} albums played in the last ${d.days} days · photo: ${g.artist}`)}">
-        ${g.image_src ? `<img loading="lazy" decoding="async" src="${esc(thumb(g.image_src, 640))}" alt="" onerror="this.remove()">` : ""}
+        ${g.image_src ? `<img loading="lazy" decoding="async" src="${esc(thumb(g.image_src, 640))}" alt="" data-optional>` : ""}
         <span>${esc(g.name)}</span>
       </button>`).join("")}
     </div>`;
@@ -297,7 +297,7 @@ function renderHomeZones() {
   patch(el, zones.map((z) => {
     const np = z.now_playing;
     const art = np && np.image_key
-      ? `<div class="art"><img src="${img(np.image_key, 340)}" alt="" loading="lazy"></div>`
+      ? `<div class="art"><img src="${esc(img(np.image_key, 340))}" alt="" loading="lazy"></div>`
       : `<div class="art placeholder"></div>`;
     const state = { playing: "Playing", paused: "Paused", loading: "Loading", stopped: "Stopped" }[z.state] || z.state;
     return `<button class="zone-card${z.zone_id === S.zoneId ? " selected" : ""}" data-action="select-zone" data-id="${esc(z.zone_id)}">

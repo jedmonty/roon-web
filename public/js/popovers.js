@@ -131,7 +131,7 @@ function volumeHTML() {
       ? `<button class="icon-btn" data-vol-step="-1" data-out="${esc(o.output_id)}" aria-label="Volume down">${icon("minus")}</button>
          <span style="flex:1"></span>
          <button class="icon-btn" data-vol-step="1" data-out="${esc(o.output_id)}" aria-label="Volume up">${icon("plus")}</button>`
-      : `<input type="range" min="${v.min}" max="${v.max}" step="${v.step || 1}" value="${v.value}" data-vol="${esc(o.output_id)}" aria-label="Volume for ${esc(o.display_name)}">`;
+      : `<input type="range" min="${esc(v.min)}" max="${esc(v.max)}" step="${esc(v.step || 1)}" value="${esc(v.value)}" data-vol="${esc(o.output_id)}" aria-label="Volume for ${esc(o.display_name)}">`;
     return `<div class="vol-out">
       <div class="vol-name"><span>${esc(o.display_name)}</span><span data-vol-label="${esc(o.output_id)}">${v.value != null ? esc(v.value + unit) : ""}</span></div>
       <div class="vol-ctl">${mute}${ctl}</div>

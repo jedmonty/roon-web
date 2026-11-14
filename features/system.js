@@ -4,7 +4,7 @@
 
 const express = require("express");
 const deep = require("../deeproon");
-const { sameHost, knownHost, crossSite } = require("../auth");
+const { sameHost, knownHost, crossSite, fromOutside } = require("../auth");
 const { state, hub, PUBLIC_URL, VERSION, statusPayload } = require("../lib/context");
 const { requireCore, wrap } = require("../lib/http");
 const { auth, bearer } = require("../lib/pairing");
@@ -34,8 +34,8 @@ function guard(req, res, next) {
   if (req.method === "GET" && /^\/api\/(d?image)\//.test(req.path)) return next();
   if (auth.check(bearer(req), origin)) return next();
   // The connector's own page, opened by a name it doesn't know (or a page
-  // using DNS rebinding to pass for it).
-  if (!crossSite(req)) return res.status(403).json(unknownHost(req));
+  // using DNS rebinding to pass for it), or from outside the home network.
+  if (!crossSite(req)) return res.status(403).json(ownPageProblem(req) || unknownHost(req));
   res.status(401).json({ error: "This site isn’t paired with the connector", pair: true });
 }
 const unknownHost = (req) => ({
@@ -43,19 +43,34 @@ const unknownHost = (req) => ({
     "Open it by its IP address, or add this name to ALLOWED_HOSTS on the connector.",
   unknown_host: true,
 });
+// Why a request that isn't from another site can't be treated as the
+// connector's own page (null: it can). `unknown_host` is what the page looks
+// for to show the reason instead of starting.
+function ownPageProblem(req) {
+  if (crossSite(req)) return null;
+  if (!knownHost(req)) return unknownHost(req);
+  if (fromOutside(req)) {
+    return {
+      error: "The connector’s own page only works on your home network. From anywhere else, use a hosted copy of the site and pair it with a code (see “Hosting the website” in the README).",
+      unknown_host: true, outside: true,
+    };
+  }
+  return null;
+}
 
 router.get("/api/ping", (req, res) => res.json({
   app: "roon-web",
   version: VERSION,
   core: state.core ? state.core.display_name : null,
   authorized: sameHost(req) || auth.check(bearer(req), req.headers.origin),
-  ...(!crossSite(req) && !knownHost(req) ? unknownHost(req) : {}),
+  ...(ownPageProblem(req) || {}),
 }));
 
 router.post("/api/pair", (req, res) => {
   const origin = req.headers.origin;
   if (!crossSite(req)) {
-    if (!knownHost(req)) return res.status(403).json(unknownHost(req));
+    const problem = ownPageProblem(req);
+    if (problem) return res.status(403).json(problem);
     return res.status(400).json({ error: "Pairing is only needed for sites hosted elsewhere" });
   }
   if (!auth.originAllowedToTry(origin)) return res.status(403).json({ error: `${origin} isn’t in ALLOWED_ORIGINS` });
@@ -79,7 +94,7 @@ router.get("/api/status", (req, res) => res.json(statusPayload()));
 // features just fall back). Open /api/diagnostics on the connector to check.
 async function deepHealth() {
   const out = {
-    enabled: deep.enabled, running: deep.ready, port: Number(process.env.DEEP_ROON_PORT) || 3101,
+    enabled: deep.enabled, running: deep.ready, transport: "stdio (no network port)",
     core_address: deep.coreAddress || null, tools: deep.tools ? deep.tools.size : null,
     queue_clear_available: deep.tools ? deep.tools.has("roon_queue_clear") : null,
     dsp_presets_available: deep.tools ? deep.tools.has("roon_dsp_set") : null,

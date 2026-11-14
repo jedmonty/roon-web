@@ -7,20 +7,19 @@ const assert = require("node:assert/strict");
 delete process.env.DEEP_ROON; // enabled
 const deep = require("../../deeproon");
 
-// deep-roon's MCP endpoint, faked: replies with the tool's JSON as text content.
+// Deep Roon's answers, faked: replies with the tool's JSON as text content.
+// (The real exchange with the child process is in deeproon-stdio.test.js.)
 function fakeEndpoint(handler) {
   const calls = [];
-  const real = globalThis.fetch;
-  globalThis.fetch = async (url, opts) => {
-    const msg = JSON.parse(opts.body);
-    calls.push(msg.params);
-    const out = await handler(msg.params.name, msg.params.arguments);
-    const body = out instanceof Error
-      ? { result: { isError: true, content: [{ type: "text", text: out.message }] } }
-      : { result: { content: [{ type: "text", text: JSON.stringify(out) }] } };
-    return { ok: true, status: 200, json: async () => body };
+  deep.rpc = async (method, params) => {
+    assert.equal(method, "tools/call");
+    calls.push(params);
+    const out = await handler(params.name, params.arguments);
+    return out instanceof Error
+      ? { isError: true, content: [{ type: "text", text: out.message }] }
+      : { content: [{ type: "text", text: JSON.stringify(out) }] };
   };
-  return { calls, restore: () => { globalThis.fetch = real; } };
+  return { calls, restore: () => { delete deep.rpc; } };
 }
 
 test.beforeEach(() => { deep.ready = true; deep.tools = null; deep.cache.clear(); deep.lane.length = 0; deep.lowLane.length = 0; deep.lastForeground = 0; });

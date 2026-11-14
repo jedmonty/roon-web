@@ -1,6 +1,7 @@
 "use strict";
-// Pairing a hosted website with the connector: 6-digit codes that work once and
-// rotate, a lock-out after repeated wrong codes, tokens tied to the site's origin.
+// Pairing a hosted website with the connector: 8-character codes that work once
+// and rotate, a lock-out after repeated wrong codes, tokens tied to the site's
+// origin; and which requests count as the connector's own pages.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -8,15 +9,34 @@ const os = require("os");
 const path = require("path");
 
 process.env.ROONWEB_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "roonweb-auth-"));
-const { Auth, sameHost, knownHost, crossSite } = require("../../auth");
+const { Auth, sameHost, knownHost, crossSite, fromOutside } = require("../../auth");
 
 const SITE = "https://roonweb.example.net";
+// A code that can't be the right one (the alphabet has no 0 or 1)
+const WRONG = "0000-1111";
 
-test("a fresh connector shows a 6-digit code", () => {
+test("a fresh connector shows an 8-character code, as ABCD-EFGH, with nothing easily misread", () => {
   const codes = [];
   const a = new Auth((c) => codes.push(c));
-  assert.match(a.code, /^\d{6}$/);
-  assert.deepEqual(codes, [a.code]);
+  assert.match(a.code, /^[2-9A-HJ-NP-Z]{8}$/, "no 0/O or 1/I");
+  assert.deepEqual(codes, [`${a.code.slice(0, 4)}-${a.code.slice(4)}`], "shown in two groups of four");
+});
+
+test("the code can be typed in any case, with or without the dash or spaces", () => {
+  for (const typed of [(c) => c, (c) => c.toLowerCase(), (c) => `${c.slice(0, 4)}-${c.slice(4)}`, (c) => ` ${c.slice(0, 4)} ${c.slice(4).toLowerCase()} `]) {
+    const a = new Auth();
+    assert.ok(a.pair(typed(a.code), SITE).token, `"${typed(a.code)}"`);
+  }
+});
+
+test("the code is long enough that guessing at the lock's pace is hopeless", () => {
+  // 8 guesses a minute, all year: the chance of hitting a 32^8 code stays under one in a hundred thousand.
+  const perYear = 8 * 60 * 24 * 365;
+  assert.ok(perYear / 32 ** 8 < 1e-5);
+  // Codes really use the whole alphabet (not, say, digits only)
+  const seen = new Set();
+  for (let i = 0; i < 200; i++) for (const ch of new Auth().code) seen.add(ch);
+  assert.equal(seen.size, 32);
 });
 
 test("the right code gives a token for that site; the code then changes", () => {
@@ -30,6 +50,8 @@ test("the right code gives a token for that site; the code then changes", () => 
   assert.equal(a.check(r.token, "https://evil.example"), false, "the token only works from its own site");
   assert.equal(a.check("made-up", SITE), false);
   assert.equal(a.check(null, SITE), false);
+  for (const odd of [1, {}, ["x"], true]) assert.equal(a.check(odd, SITE), false, "a token that isn't text is just wrong");
+  assert.doesNotThrow(() => a.revoke({}));
 });
 
 test("tokens are stored hashed, never as given", () => {
@@ -40,17 +62,20 @@ test("tokens are stored hashed, never as given", () => {
 
 test("a wrong code is refused with a hint", () => {
   const a = new Auth();
-  const r = a.pair("000000" === a.code ? "111111" : "000000", SITE);
+  const r = a.pair(WRONG, SITE);
   assert.equal(r.status, 401);
   assert.match(r.error, /Settings → Extensions/);
   assert.equal(a.pair("12", SITE).status, 401, "too short");
+  assert.equal(a.pair(a.code + "A", SITE).status, 401, "too long");
+  assert.equal(a.pair(a.code.slice(0, 7) + "é", SITE).status, 401, "not a letter the code uses");
+  const b = new Auth(); // a fresh one: 8 wrong codes would lock the first
+  for (const odd of [undefined, null, 12345678, {}, ["x"]]) assert.equal(b.pair(odd, SITE).status, 401, `not text: ${JSON.stringify(odd)}`);
 });
 
 test("8 wrong codes lock pairing for a minute and change the code", () => {
   const a = new Auth();
   const first = a.code;
-  const wrong = first === "999999" ? "999998" : "999999";
-  for (let i = 0; i < 8; i++) a.pair(wrong, SITE);
+  for (let i = 0; i < 8; i++) a.pair(WRONG, SITE);
   assert.notEqual(a.code, first);
   const r = a.pair(a.code, SITE);
   assert.equal(r.status, 429, "even the right code waits until the lock ends");
@@ -133,6 +158,44 @@ test("the connector answers as itself only to its own names: this machine's addr
     assert.equal(sameHost({ headers: { host: "evil.example:3000" } }), false);
   } finally { delete process.env.ALLOWED_HOSTS; delete process.env.PUBLIC_URL; }
   assert.equal(sameHost({ headers: { host: "roon.lan:3000" } }), false, "the list is read again when it changes");
+});
+
+test("a request that came in from outside the home network is never one of the connector's own pages", () => {
+  const own = (headers) => sameHost({ headers: { host: "localhost:3000", ...headers } });
+  assert.equal(own({}), true, "straight from the home network");
+  // Cloudflare Tunnel handing the request over as localhost, or under a name the connector knows
+  assert.equal(own({ "cf-ray": "8f1c-AMS", "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "203.0.113.7" }), false);
+  assert.equal(own({ "cf-ray": "8f1c-AMS" }), false, "through Cloudflare at all");
+  assert.equal(own({ "tailscale-funnel-request": "?1" }), false, "through Tailscale Funnel");
+  // Any proxy that says who is asking
+  assert.equal(own({ "x-forwarded-for": "203.0.113.7" }), false);
+  assert.equal(own({ "x-forwarded-for": "192.168.1.20, 203.0.113.7" }), false, "any public address in the chain");
+  assert.equal(own({ "x-forwarded-for": "10.0.0.5, 203.0.113.7:51234" }), false, "with a port");
+  assert.equal(own({ "x-real-ip": "2001:4860:4860::8888" }), false);
+  assert.equal(own({ "x-real-ip": "::ffff:8.8.8.8" }), false, "an IPv4 address written as IPv6");
+  assert.equal(own({ forwarded: 'for="[2001:4860:4860::8888]:4711";proto=https' }), false);
+  assert.equal(own({ forwarded: "for=unknown" }), false, "an address it can't read isn't trusted");
+  assert.equal(own({ "x-forwarded-for": "not an address" }), false);
+  // A reverse proxy on the home network (or Tailscale inside the tailnet) is still home
+  assert.equal(own({ "x-forwarded-for": "192.168.1.20" }), true);
+  assert.equal(own({ "x-forwarded-for": "192.168.1.20, 10.0.0.2", "x-real-ip": "172.16.4.4" }), true);
+  assert.equal(own({ "x-forwarded-for": "100.101.102.103" }), true, "a Tailscale address");
+  assert.equal(own({ "x-forwarded-for": "fd7a:115c:a1e0::1234" }), true);
+  assert.equal(own({ "x-real-ip": "::ffff:192.168.1.20" }), true);
+  assert.equal(own({ forwarded: 'for=192.168.1.20;proto=http, for="[fe80::1]"' }), true);
+  // A network this machine is itself on counts as home, whatever its numbers
+  const os = require("os");
+  const v6 = Object.values(os.networkInterfaces()).flat().find((a) => a && (a.family === "IPv6" || a.family === 6) && !a.internal && !/^(fe80|f[cd])/i.test(a.address));
+  if (v6) assert.equal(own({ "x-forwarded-for": v6.address }), true, "this machine's own public IPv6 network");
+
+  // PUBLIC_URL set to a tunnel's name must not open the API to the internet
+  process.env.PUBLIC_URL = "https://roon-connector.example.org";
+  try {
+    const viaTunnel = { host: "roon-connector.example.org", "cf-ray": "8f1c-AMS", "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "203.0.113.7" };
+    assert.equal(knownHost({ headers: viaTunnel }), true, "it is one of the connector's names…");
+    assert.equal(fromOutside({ headers: viaTunnel }), true);
+    assert.equal(sameHost({ headers: viaTunnel }), false, "…but a request through the tunnel still has to pair");
+  } finally { delete process.env.PUBLIC_URL; }
 });
 
 test("a request from another site is cross-site; one without an Origin isn't", () => {

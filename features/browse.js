@@ -30,7 +30,7 @@ async function loadClassicalNames() {
   return names;
 }
 async function onlyClassical(r) {
-  if (!deep.ready || !r || r.action !== "list" || !r.items) return r;
+  if (!deep.ready || !r || !r.items) return r;
   let names;
   try { names = await classicalNames.get("names", 10 * 60 * 1000, loadClassicalNames); } catch { return r; }
   if (!names.size) return r;
@@ -58,6 +58,9 @@ const byLastName = (a, b) => {
 // Roon's whole Composers list, every credited songwriter included, runs to
 // thousands; the classical ones are spread through all of it, so all of it is read.
 const ALL_COMPOSERS = 100000;
+// Actions on the Composers page, and going Back to it, hand back the page's
+// list again (restore_level 0): all of it, filtered the same way.
+const isComposersRestore = (base, b) => base.hierarchy === "composers" && b.restore_level === 0;
 const isComposersRoot = (b) => b.hierarchy === "composers" && b.pop_all && !b.item_key && !Array.isArray(b.path);
 
 router.post("/api/browse", requireCore, wrap(async (req, res) => {
@@ -94,7 +97,8 @@ router.post("/api/action", requireCore, wrap(async (req, res) => {
   const result = await inSession(base.multi_session_key, async () => {
     let r = { action: "none" };
     if (b.item_key) r = await browseP({ ...base, item_key: b.item_key });
-    return { action: r.action, message: r.message, is_error: r.is_error, ...(await restoreAndReload(base, b)) };
+    const back = await restoreAndReload(base, isComposersRestore(base, b) ? { ...b, reload: ALL_COMPOSERS } : b);
+    return { action: r.action, message: r.message, is_error: r.is_error, ...(isComposersRestore(base, b) ? await onlyClassical(back) : back) };
   });
   res.json(result);
 }));
@@ -108,7 +112,8 @@ router.post("/api/quickplay", requireCore, wrap(async (req, res) => {
     let r;
     try { r = await playItemKey(base, b.item_key, b.action); }
     catch (e) { r = { action: "message", message: e.message, is_error: true }; }
-    return { ...r, ...(await restoreAndReload(base, b)) };
+    const back = await restoreAndReload(base, isComposersRestore(base, b) ? { ...b, reload: ALL_COMPOSERS } : b);
+    return { ...r, ...(isComposersRestore(base, b) ? await onlyClassical(back) : back) };
   });
   res.json(result);
 }));

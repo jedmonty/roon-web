@@ -439,4 +439,8 @@ test("Composers lists only classical composers, by last name then first, from th
   assert.equal(r.body.items[3].image_src, "/api/dimage/imgmozart", "a portrait from Deep Roon");
   assert.equal(r.body.items[0].image_src, undefined);
   assert.equal((await call("/api/stats")).body.composers, 4);
+  // Going Back to the page hands its list over again (a short one: only what was showing)
+  const back = await call("/api/action", { hierarchy: "composers", session: "c1", restore_level: 0, reload: 4 });
+  assert.deepEqual(back.body.items.map((i) => i.title), ["Carl Philipp Emanuel Bach", "Johann Sebastian Bach", "Ludwig van Beethoven", "Wolfgang Amadeus Mozart"]);
+  assert.equal(back.body.list.count, 4);
 });

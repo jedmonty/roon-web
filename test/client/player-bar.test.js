@@ -85,7 +85,16 @@ test("shuffle toggles; repeat cycles off → all → one → off", async (t) => 
     loops.push(c.callsTo("/api/transport/settings").at(-1).body.settings.loop);
   }
   assert.deepEqual(loops, ["loop", "loop_one", "disabled"]);
-  assert.equal(btn(c, "loop").getAttribute("aria-label"), "Repeat one");
+  assert.equal(btn(c, "loop").getAttribute("aria-label"), "Repeat"); // shown at once: the last click turned it off
+});
+
+test("tapping Auto radio twice quickly sends on then off, not the same value twice", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  c.click("#radioBtn");
+  c.click("#radioBtn");
+  await c.until(() => c.callsTo("/api/transport/settings").length === 2);
+  assert.deepEqual(c.callsTo("/api/transport/settings").map((x) => x.body.settings), [{ auto_radio: true }, { auto_radio: false }]);
 });
 
 test("the signal-path crystal takes Roon's colour and opens its panel; off when nothing plays", async (t) => {

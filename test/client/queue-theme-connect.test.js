@@ -47,6 +47,14 @@ test("Clear is disabled when nothing is up next", async (t) => {
   assert.equal(c.$('[data-action="clear-queue"]').disabled, true);
 });
 
+test("with Auto radio on, an empty queue says \"Auto playing\"", async (t) => {
+  const c = await bootClient({ zones: [makeZone({ settings: { shuffle: false, loop: "disabled", auto_radio: true } })] });
+  t.after(c.close);
+  c.click('#transportButtons [data-action="queue"]');
+  c.push({ type: "queue", zone_id: "z1", items: queue.slice(0, 1) });
+  assert.equal(c.text(".queue-count"), "Auto playing");
+});
+
 test("the queue's Shuffle and Repeat change the zone's settings and show their state", async (t) => {
   const c = await bootClient({ zones: [makeZone({ settings: { shuffle: true, loop: "loop_one" } })], routes: { "/api/transport/settings": ok } });
   t.after(c.close);

@@ -94,6 +94,9 @@ svg { display: block; flex: none; }
 .icon-btn:hover { background: var(--card); }
 .icon-btn svg { width: 20px; height: 20px; }
 .icon-btn[disabled] { opacity: .3; pointer-events: none; }
+.radio-btn { position: relative; color: var(--muted); }
+.radio-btn.on { color: var(--accent); }
+.radio-btn.on::after { content: ""; position: absolute; bottom: 2px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
 .search { position: relative; width: min(260px, 40vw); }
 .search input {
   width: 100%; height: 36px; border-radius: 18px; border: 1px solid transparent;
@@ -226,8 +229,8 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 .rows.album .rhead { display: grid; align-items: center; gap: 14px; padding: 4px 6px 6px; border-bottom: 1px solid var(--line); }
 .r-x, .r-len { font-size: 13px; color: var(--muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .r-x { display: none; overflow: hidden; text-overflow: ellipsis; }
-@container albumrows (min-width: 560px) { .rows.album .row { --rx: 52px; } .r-plays { display: block; } }
-@container albumrows (min-width: 720px) { .rows.album .row { --rx: 52px 116px; } .r-last { display: block; } }
+@container albumrows (min-width: 560px) { .rows.album .row, .rows.album .rhead { --rx: 52px; } .r-plays { display: block; } }
+@container albumrows (min-width: 720px) { .rows.album .row, .rows.album .rhead { --rx: 52px 116px; } .r-last { display: block; } }
 .rows.album .rhead .r-x, .rows.album .rhead .r-len { font-size: 12px; }
 .list-header { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); padding: 22px 6px 8px; }
 

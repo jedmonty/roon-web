@@ -40,7 +40,7 @@ function renderQueue() {
       <div class="queue-tools"></div><div class="drawer-body"></div>`;
   }
   patch(d.querySelector(".queue-tools"), `
-      <span class="queue-count">${items ? (upNext ? `${upNext} up next` : "Nothing up next") : ""}</span>
+      <span class="queue-count">${items ? (upNext ? `${upNext} up next` : st.auto_radio ? "Auto playing" : "Nothing up next") : ""}</span>
       <button class="qtool${st.shuffle ? " on" : ""}" data-action="setting" data-ctl="shuffle" aria-pressed="${!!st.shuffle}" title="Shuffle">${icon("shuffle")}<span>Shuffle</span></button>
       <button class="qtool${loop ? " on" : ""}" data-action="setting" data-ctl="loop" aria-pressed="${!!loop}" title="${loop === "loop_one" ? "Repeat one" : loop ? "Repeat all" : "Repeat off"}">${icon(loop === "loop_one" ? "loopone" : "loop")}<span>${loop === "loop_one" ? "Repeat one" : "Repeat"}</span></button>
       <button class="qtool clear${armed ? " armed" : ""}" data-action="clear-queue" ${upNext ? "" : "disabled"} title="Remove everything after the playing track">${icon("close")}<span>${armed ? "Tap again to clear" : "Clear"}</span></button>`);

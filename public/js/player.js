@@ -330,6 +330,14 @@ function renderPlayer() {
   patch($("#zoneBtn"), `${z ? zoneIcon(z) : icon("zone")}<span>${z ? esc(z.display_name) : "Choose zone"}</span>${dl ? `<small class="zone-dsp${/off$/.test(dl) ? " off" : ""}">${esc(dl)}</small>` : ""}`);
   $("#zoneBtn").title = z ? [z.display_name, zoneDeviceTitle(z), dl].filter(Boolean).join(" · ") : "Choose zone";
   if (z) maybeFetchDsp(z);
+  // Roon's auto radio: keeps playing similar music when the queue runs out.
+  const radioOn = !!st.auto_radio;
+  const radioBtn = $("#radioBtn");
+  patch(radioBtn, icon("autoradio"));
+  radioBtn.classList.toggle("on", radioOn);
+  radioBtn.setAttribute("aria-pressed", String(radioOn));
+  radioBtn.title = radioBtn.ariaLabel = `Auto radio: ${radioOn ? "on" : "off"} (keeps playing similar music after your selection)`;
+  radioBtn.disabled = !z;
   patch($("#volBtn"), icon(muted ? "mute" : "speaker"));
   $("#volBtn").disabled = !outputs.some((o) => o.volume);
 
@@ -565,5 +573,16 @@ async function toggleSetting(which) {
   if (which === "shuffle") settings = { shuffle: !st.shuffle };
   else if (which === "auto_radio") settings = { auto_radio: !st.auto_radio };
   else settings = { loop: st.loop === "disabled" || !st.loop ? "loop" : st.loop === "loop" ? "loop_one" : "disabled" };
-  try { await api("/api/transport/settings", { zone_id: z.zone_id, settings }); } catch (e) { toast(e.message); }
+  // Show the change at once and build the next click on it: Roon takes a moment
+  // to report the new state, and a second tap in that gap would otherwise send
+  // the same value again and look like it did nothing. Roon's own report
+  // replaces this when it arrives.
+  const before = { ...st };
+  z.settings = { ...st, ...settings };
+  renderPlayer();
+  renderQueue();
+  try { await api("/api/transport/settings", { zone_id: z.zone_id, settings }); } catch (e) {
+    toast(e.message);
+    if (S.zones.get(z.zone_id) === z) { z.settings = before; renderPlayer(); renderQueue(); }
+  }
 }

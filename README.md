@@ -38,14 +38,15 @@ Much of this needs **Deep Roon** (see below); without it, Roon Web still browses
  Connector  (server.js, Node.js, on a machine at home)
    ├── Roon's official extension API ── zones, playback, volume, browsing, artwork
    └── deep-roon-mcp ── history, bios, reviews, formats, waveform,
-                        signal path, queue clearing, DSP presets, favourites
+                        signal path, queue clearing, DSP presets, favourites,
+                        file paths (Folders), classical composers
    ▼
  Roon Core
 ```
 
-**Deep Roon** ([deep-roon-mcp](https://github.com/renebouwmeester/deep-roon-mcp)) runs in the background, started by the connector. It reaches parts of Roon the official API doesn't, through Roon's **unofficial internal protocol**. Its read-only mode is **off** (`DEEP_ROON_READ_ONLY=off`) because Deep Roon's "read-only library" mode also removes DSP switching. Roon Web itself only ever calls the Deep Roon tools it needs (a fixed list in `deeproon.js`): reading, clearing a queue, playing favourite albums and tracks, and turning DSP on/off or loading a DSP preset. It never changes your library, playlists, hearts or Listen Later, and Deep Roon's playlist editing stays switched off. Deep Roon has no network port: the connector talks to it over the child process's own input and output, so no other program on that machine (and no web page in a browser on it) can reach its other tools. Roon Labs warns the internal protocol can change with any Roon update and that misuse can strain the Core. If the Core misbehaves, stop Roon Web and restart the Core.
+**Deep Roon** ([deep-roon-mcp](https://github.com/renebouwmeester/deep-roon-mcp)) runs in the background, started by the connector. It reaches parts of Roon the official API doesn't, through Roon's **unofficial internal protocol**. Its read-only mode is **off** (`DEEP_ROON_READ_ONLY=off`) because Deep Roon's "read-only library" mode also removes DSP switching. Roon Web itself only ever calls the Deep Roon tools it needs (a fixed list in `deeproon.js`): reading (including where each track's file is, for the Folders page), clearing a queue, playing favourite albums and tracks, and turning DSP on/off or loading a DSP preset. It never changes your library, playlists, hearts or Listen Later, and Deep Roon's playlist editing stays switched off. Deep Roon has no network port: the connector talks to it over the child process's own input and output, so no other program on that machine (and no web page in a browser on it) can reach its other tools. Roon Labs warns the internal protocol can change with any Roon update and that misuse can strain the Core. If the Core misbehaves, stop Roon Web and restart the Core.
 
-Without Deep Roon (`DEEP_ROON=off`, or if it can't run), Roon Web still browses and plays. History falls back to plays it records itself, and the extra details (bios, reviews, formats, waveform, signal path, genre photos, Genres for you, queue clearing, DSP presets, favourites filter) don't appear.
+Without Deep Roon (`DEEP_ROON=off`, or if it can't run), Roon Web still browses and plays. History falls back to plays it records itself, and the extra details (bios, reviews, formats, waveform, signal path, genre photos, Genres for you, queue clearing, DSP presets, favourites filter, Folders, the classical-only Composers list) don't appear.
 
 ---
 
@@ -187,7 +188,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | Path | What |
 |---|---|
 | `server.js` | The connector's entry point: Roon pairing, and wiring the API and live updates together |
-| `features/` | The connector's API, one area per file: `browse`, `search`, `genres`, `history`, `library`, `track-extras`, `now-playing` (formats, signal path, devices, waveforms, artist photos), `deep-pages` (bios, reviews), `transport` (with DSP), `images`, `system` (access, pairing, diagnostics) |
+| `features/` | The connector's API, one area per file: `browse` (with the classical-composers filter), `search`, `genres`, `history`, `library`, `folders`, `track-extras`, `now-playing` (formats, signal path, devices, waveforms, artist photos), `deep-pages` (bios, reviews), `transport` (with DSP), `images`, `system` (access, pairing, diagnostics) |
 | `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), pairing (`pairing`), JSON data files (`json-store`), the one cache (`memo`), the WebSocket (`live`), text helpers (`text`), the website's files with their caching (`static-files`) |
 | `deeproon.js` | Starts deep-roon and calls its tools |
 | `auth.js` | Pairing codes and tokens for hosted sites |

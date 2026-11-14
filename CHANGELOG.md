@@ -19,10 +19,16 @@ From a review of the site hosted elsewhere (Cloudflare Pages) with the connector
 - **The seek bar works from the keyboard**: <kbd>Tab</kbd> to it, then arrows (5 s), Page Up / Page Down (30 s) or Home. It tells screen readers where the track is ("1:10 of 4:00").
 - **Less motion**: with the device's *reduce motion* setting on, things change at once instead of sliding, zooming or fading. Loading spinners still turn, slowly.
 
+- **Folders**: the last page under *My Library*, your local tracks by the folders their files are in (as on Roon's own Folders page). Folders open one on top of another with Back going up, and *Play now* plays everything under a folder in order. Roon's official API has no folder list, so it is built from Deep Roon (every library track and where its file is): the first visit reads the library in the background and shows its progress. Needs Deep Roon.
+- **Auto radio button**: beside the volume control in the player bar. It turns Roon's "keep playing similar music when the queue ends" on or off for the zone, shows its state, and the queue says *Auto playing* instead of *Nothing up next* while it's on.
+
 ### Fixed
+- **Album column headers**: *Plays* and *Last played* lined up with their columns and sat above the table's first row instead of floating above it (the header row had missing column widths at wider sizes).
+- **Shuffle, Repeat and Auto radio react at once**: the button changes as you click, so two quick taps no longer send the same value twice and leave the button out of step with Roon.
 - **Composers open their page**: picking a composer from the results-as-you-type list ran a search for them, and a composer as the top result opened a bare list; both now open the composer's page (biography, compositions), as the Composers section does. A composer's page has its own address (`#/composer/<name>`), so Back, reload and bookmarks work.
 
 ### Changed
+- **Composers are classical composers**: the Composers page and the Home count list only classical composers (Roon's own list also has every songwriter credited on a track), sorted by last name then first name, with their portraits from Deep Roon when it has them. The filter holds when you come back to the page with Back. Needs Deep Roon; without it the list is Roon's own.
 - **Play from search results**: a play button on each album, artist and composer result, and *Play now* (with Add Next, Queue and Start Radio) on the top result.
 - **The top result says what it is**: labelled from the section it also appears in, so a composer like Bach no longer shows as an album.
 - **No Filter box on the results page**: it only filtered the few results shown in each section, so it could say nothing matched when the *More* lists had plenty. Results as you type and the search itself do that job.

@@ -83,6 +83,47 @@ test("the filter narrows every section; nothing left says so", async (t) => {
   assert.equal(c.text("#srBody"), "Nothing matches that filter.");
 });
 
+test("a track's artists and album, and an album's artists, are links to their pages", async (t) => {
+  const linked = {
+    top: null,
+    sections: [
+      { title: "Albums", total: 2, items: [
+        { title: "Rumours", subtitle: "Fleetwood Mac", hint: "list", image_key: "a1" },
+        { title: "Hi-Res Masters", subtitle: "Various Artists", hint: "list" },
+      ] },
+      { title: "Tracks", total: 1, items: [
+        { title: "Hallelujah", subtitle: "Jeff Buckley, Leonard Cohen", hint: "action_list", album: "VA - Hi-Res Masters, 1990s", album_artist: "Various Artists", length: "6:53" },
+      ] },
+    ],
+  };
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/browse": () => ({ action: "list", list: { title: "Search", count: 0, level: 0 }, items: [] }),
+    "/api/search-overview": () => JSON.parse(JSON.stringify(linked)),
+    "/api/deep/artist": () => ({ found: false }),
+  } });
+  t.after(c.close);
+  await search(c, "hallelujah");
+
+  // Tracks: each credited name, and the album (with whose album it is)
+  const tr = c.$(".sr-track");
+  assert.deepEqual([...tr.querySelectorAll('[data-action="open-artist"]')].map((b) => b.dataset.name), ["Jeff Buckley", "Leonard Cohen"]);
+  const al = tr.querySelector('[data-action="open-album"]');
+  assert.deepEqual({ title: al.dataset.title, artist: al.dataset.artist }, { title: "VA - Hi-Res Masters, 1990s", artist: "Various Artists" });
+
+  // Albums: the cover and name open the album; the artist opens the artist
+  const [rumours, va] = c.$$(".sr-section")[0].querySelectorAll(".sr-item");
+  assert.equal(rumours.tagName, "DIV", "a card of buttons, not a button holding links");
+  assert.deepEqual([...rumours.querySelectorAll('[data-action="sr-open"]')].map((b) => b.dataset.title), ["Rumours", "Rumours"]);
+  assert.equal(rumours.querySelector('.sr-sub [data-action="open-artist"]').dataset.name, "Fleetwood Mac");
+  assert.equal(va.querySelector('[data-action="open-artist"]'), null, "Various Artists isn't an artist page");
+  assert.equal(va.querySelector(".sr-sub").textContent, "Various Artists");
+
+  // Clicking an artist opens their page (looked up by name)
+  c.click(rumours.querySelector('[data-action="open-artist"]'));
+  await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Fleetwood Mac"));
+  assert.equal(c.callsTo("/api/search-action").length, 0, "no play action");
+});
+
 test("results show at once; each track's album and length fill in when they arrive", async (t) => {
   const plain = {
     top: null,

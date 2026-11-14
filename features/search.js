@@ -85,7 +85,9 @@ function matchTrackRows(tracks, rows) {
     const all = pool.filter(fits(t));
     if (new Set(all.map((p) => `${norm(p.r.album)}\u0001${p.r.length}`)).size === 1) out[i] = all[0];
   });
-  return out.map((p) => (p ? { album: p.r.album || "", length: p.r.length || "" } : null));
+  // album_artist: whose album it is ("Various Artists" for a compilation), so
+  // the page's album link opens that album, not one by the track's singer.
+  return out.map((p) => (p ? { album: p.r.album || "", album_artist: p.r.artist || "", length: p.r.length || "" } : null));
 }
 
 // Deep Roon's rows for a search, best first: its search, then the library's

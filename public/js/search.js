@@ -74,11 +74,22 @@ function renderSearchBody(page) {
           <div class="sr-track-meta">
             ${it.image_key ? `<img loading="lazy" decoding="async" src="${esc(img(it.image_key, 100))}" alt="">` : `<span class="sr-thumb"></span>`}
             <div class="sr-track-lines">
-              ${it.album ? `<div><span>on</span> ${esc(it.album)}</div>` : ""}
-              ${it.subtitle ? `<div><span>by</span> ${esc(clean(it.subtitle))}</div>` : ""}
+              ${it.album ? `<div><span>on</span> ${albumLink(it.album, it.album_artist || it.subtitle)}</div>` : ""}
+              ${it.subtitle ? `<div><span>by</span> ${artistLinks(it.subtitle)}</div>` : ""}
             </div>
             <button class="row-more" data-action="sr-track" data-section="${esc(s.title)}" data-index="${index}" aria-label="Actions for ${esc(t)}">${icon("more")}</button>
           </div>
+        </div>`;
+      }).join("");
+    } else if (/^albums$/i.test(s.title)) {
+      // Albums: the cover and name open the album; each artist under it opens
+      // the artist's page (a link can't sit inside a button, so the card isn't one)
+      html += entries.map(({ it, index }) => {
+        const t = clean(it.title);
+        const open = `data-action="sr-open" data-section="${esc(s.title)}" data-title="${esc(it.title)}" data-index="${index}"`;
+        return `<div class="sr-item">
+          <button class="sr-art${it.image_key ? "" : " placeholder"}" ${open} tabindex="-1" aria-hidden="true">${artImg(img(it.image_key, 200), { name: t })}</button>
+          <span class="sr-text"><button class="sr-name" ${open}>${esc(t)}</button>${it.subtitle ? `<span class="sr-sub">${artistLinks(it.subtitle)}</span>` : ""}</span>
         </div>`;
       }).join("");
     } else {

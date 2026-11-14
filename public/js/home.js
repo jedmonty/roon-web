@@ -199,8 +199,9 @@ function renderGenresForYou() {
 // search, step past the versions page, and push the album onto the current page.
 async function openAlbumByName(title, artist) { return openByName("albums", title, artist); }
 async function openArtistByName(name) { return openByName("artists", name); }
+async function openComposerByName(name) { return openByName("composers", name); }
 
-// Find an album or artist by name through Roon's search and open its page on
+// Find an album, artist or composer by name through Roon's search and open its page on
 // top of the current one. Runs in a session of its own (see bbase), so going
 // from similar artist to similar artist never breaks the pages behind.
 async function openByName(kind, title, artist) {
@@ -209,7 +210,7 @@ async function openByName(kind, title, artist) {
   const h = "search";
   const session = lookupSession();
   const call = (body) => api("/api/browse", { ...bbase(h), session, ...body });
-  const round = kind === "artists";
+  const round = kind === "artists" || kind === "composers"; // a person's page (photo, biography)
   setBusy(true);
   try {
     const root = await call({ pop_all: true, input: clean(title) });
@@ -230,7 +231,7 @@ async function openByName(kind, title, artist) {
     S.stack.push(page);
     render();
     view.scrollTop = 0;
-    navigated(page, round ? `/artist/${enc(clean(title))}` : `/album/${enc(clean(title))}/${enc(clean(artist || ""))}`);
+    navigated(page, kind === "albums" ? `/album/${enc(clean(title))}/${enc(clean(artist || ""))}` : `/${kind === "composers" ? "composer" : "artist"}/${enc(clean(title))}`);
   } catch {
     if (t === S.token) { toast(`Couldn’t open “${clean(title)}” directly; showing search results`); openSearch(clean(title)); }
   } finally { setBusy(false); }

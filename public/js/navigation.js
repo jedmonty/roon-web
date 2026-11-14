@@ -199,6 +199,7 @@ function openAt(route) {
      #/search/dreams[/Albums/…]  search results and pages opened from them
      #/album/<title>/<artist>    an album opened by name (Home, History, links)
      #/artist/<name>             an artist opened by name
+     #/composer/<name>           a composer opened by name
      #/genre/Pop%2FRock/Art%20Rock  a genre opened from a pill (and pages opened from it)
    A title that appears twice in its list carries its subtitle ("~~Simply Red");
    "@" marks an artist page opened from a list. Now Playing gets an entry too. */
@@ -241,11 +242,12 @@ async function openRoute(route) {
   if (!kind) return openNav("home");
   if (kind === "nav" && NAV.some((n) => n.id === a)) { await openNav(a); rest = segs.slice(2); }
   else if (kind === "search" && a) { await openSearch(dec(a)); rest = segs.slice(2); }
-  else if (kind === "album" || kind === "artist") {
-    // An album or artist opened by name sits on top of Home (so it shows as a page, not a top level)
+  else if (kind === "album" || kind === "artist" || kind === "composer") {
+    // An album, artist or composer opened by name sits on top of Home (so it shows as a page, not a top level)
     S.navId = null; renderNav();
     S.stack = [{ kind: "home" }];
     if (kind === "album") await openAlbumByName(dec(a || ""), dec(b || ""));
+    else if (kind === "composer") await openComposerByName(dec(a || ""));
     else await openArtistByName(dec(a || ""));
     // Then pages opened from it (an album on the artist's page). Not if it
     // wasn't found (that shows search results instead).

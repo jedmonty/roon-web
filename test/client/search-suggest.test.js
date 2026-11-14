@@ -183,6 +183,51 @@ test("phones: the box takes the whole top bar while in use; Cancel clears it and
   assert.equal(i.value, "rumours", "leaving the box keeps what's typed");
 });
 
+// Roon's search as openByName walks it: the search, its Composers section, the composer.
+const composerBrowse = (req) => {
+  const b = req.body;
+  if (b.input) return { action: "list", list: { title: "Search", level: 0, count: 2 }, items: [
+    { title: "Artists", subtitle: "3 Results", hint: "list", item_key: "artists" },
+    { title: "Composers", subtitle: "1 Result", hint: "list", item_key: "composers" },
+  ] };
+  if (b.item_key === "composers") return { action: "list", list: { title: "Composers", level: 1, count: 1 }, items: [
+    { title: "Johann Sebastian Bach", subtitle: "59 Compositions", hint: "list", item_key: "bach" },
+  ] };
+  if (b.item_key === "bach") return { action: "list", list: { title: "Johann Sebastian Bach", subtitle: "59 Compositions", level: 2, count: 1 }, items: [
+    { title: "Mass in B minor, BWV 232", hint: "list", item_key: "mass" },
+  ] };
+  return { action: "list", list: { title: "Search", level: 0, count: 0 }, items: [] };
+};
+
+test("a composer suggestion opens the composer's page, not a search", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/browse": composerBrowse,
+    "/api/search-overview": () => ({ top: null, sections: [] }),
+    "/api/search-suggest": (req) => ({ query: req.body.query, top: { title: "Johann Sebastian Bach", subtitle: "59 Compositions", hint: "list", kind: "Composer" }, sections: [] }),
+    "/api/deep/artist": () => ({ found: false }),
+  } });
+  t.after(c.close);
+  type(c, "bach");
+  await c.until(() => names(c).includes("Johann Sebastian Bach"));
+  assert.match(c.$("#suggest .sg-opt .sg-sub").textContent, /^Composer/);
+  c.click(c.$("#suggest .sg-opt"));
+  await c.until(() => c.window.location.hash === "#/composer/Johann%20Sebastian%20Bach");
+  assert.equal(c.run("cur().round"), true, "a person's page, as from the Composers section");
+  assert.match(c.text("#view"), /Mass in B minor/);
+  assert.equal(c.callsTo("/api/search-overview").length, 0, "no search");
+});
+
+test("a composer's address opens the composer's page again (reload, bookmark)", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], url: "http://192.168.5.133:3000/#/composer/Johann%20Sebastian%20Bach", routes: {
+    "/api/browse": composerBrowse,
+    "/api/deep/artist": () => ({ found: false }),
+  } });
+  t.after(c.close);
+  await c.until(() => /Mass in B minor/.test(c.text("#view")));
+  assert.equal(c.window.location.hash, "#/composer/Johann%20Sebastian%20Bach");
+  assert.ok(c.callsTo("/api/browse").some((x) => x.body.input === "Johann Sebastian Bach"));
+});
+
 test("a recent search runs again when picked", async (t) => {
   const c = await boot({ storage: { "roonweb.recentSearches": JSON.stringify(["kate bush"]) } });
   t.after(c.close);

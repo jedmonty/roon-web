@@ -400,9 +400,21 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 .sr-art .initials { font-size: 30px; }
 .sr-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .sr-name { font-size: 16px; font-weight: 700; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-/* Album results are a card of buttons (cover, name, artist links): hovering the
-   artist underlines only the artist. */
-button.sr-item:hover .sr-name, .sr-name:hover, .sr-art:hover + .sr-text .sr-name { text-decoration: underline; }
+/* Results are a card of buttons (cover, play, name, an album's artist links):
+   hovering the cover or name underlines the name; hovering an artist, just the artist. */
+.sr-name:hover, .sr-art-wrap:hover + .sr-text .sr-name { text-decoration: underline; }
+.sr-art-wrap { position: relative; flex: none; }
+/* The play button on a result's cover: on hover or keyboard focus, always on touch screens */
+.sr-play {
+  position: absolute; right: 6px; bottom: 6px; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--accent); color: #fff; display: grid; place-items: center; box-shadow: var(--shadow);
+  opacity: 0; transform: translateY(4px); transition: .18s;
+}
+.sr-item.round .sr-play { right: 50%; margin-right: -18px; bottom: 4px; }
+.sr-play svg { width: 15px; height: 15px; }
+.sr-item:hover .sr-play, .sr-item:focus-within .sr-play { opacity: 1; transform: none; }
+@media (hover: none) { .sr-play { opacity: 1; transform: none; width: 32px; height: 32px; } .sr-item.round .sr-play { margin-right: -16px; } }
+.sr-top-play { display: flex; width: fit-content; margin-top: 16px; } /* its own line, under the name */
 button.sr-name { text-align: left; }
 .sr-sub { color: var(--muted); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sr-track { min-width: 0; }

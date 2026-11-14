@@ -10,7 +10,13 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **The seek bar works from the keyboard**: <kbd>Tab</kbd> to it, then arrows (5 s), Page Up / Page Down (30 s) or Home. It tells screen readers where the track is ("1:10 of 4:00").
 - **Less motion**: with the device's *reduce motion* setting on, things change at once instead of sliding, zooming or fading. Loading spinners still turn, slowly.
 
+### Fixed
+- **Composers open their page**: picking a composer from the results-as-you-type list ran a search for them, and a composer as the top result opened a bare list; both now open the composer's page (biography, compositions), as the Composers section does. A composer's page has its own address (`#/composer/<name>`), so Back, reload and bookmarks work.
+
 ### Changed
+- **Play from search results**: a play button on each album, artist and composer result, and *Play now* (with Add Next, Queue and Start Radio) on the top result.
+- **The top result says what it is**: labelled from the section it also appears in, so a composer like Bach no longer shows as an album.
+- **No Filter box on the results page**: it only filtered the few results shown in each section, so it could say nothing matched when the *More* lists had plenty. Results as you type and the search itself do that job.
 - **Search on phones**: the box takes the whole top bar while you're searching (the menu button steps aside) with a *Cancel* button, uses 16 px text so iPhones no longer zoom the page when it's tapped, shows *Search* on the keyboard's action key, and doesn't auto-capitalise or auto-correct. Suggestion rows are taller for fingers.
 - **Links in search results**: under each track, every credited artist and the album open their pages, and so does the artist under each album result (the album's cover and name still open the album). A compilation track's album link opens the compilation.
 - **Search shows results sooner**: Roon's results appear at once, and each track's album and length fill in when Deep Roon has them, instead of the whole page waiting for Deep Roon (which can take seconds while it's busy, such as in the first minute after the connector starts).

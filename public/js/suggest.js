@@ -72,7 +72,7 @@ function renderSuggest() {
       if (top) {
         const kind = srKind(top);
         html += `<div class="sg-head"><span>Top result</span></div>`;
-        html += opt({ kind: "top", it: top, q: d.query }, `${art(top.image_key, kind === "Artist", clean(top.title))}${text(clean(top.title), kind === "Artist" ? "Artist" : `${kind} · ${clean(top.subtitle)}`)}`);
+        html += opt({ kind: "top", it: top, q: d.query }, `${art(top.image_key, srRound(kind), clean(top.title))}${text(clean(top.title), srRound(kind) ? kind : `${kind} · ${clean(top.subtitle)}`)}`);
       }
       for (const s of d.sections) {
         if (!s.items.length) continue;
@@ -143,6 +143,7 @@ function chooseSuggestion(row) {
   const it = row.it;
   const kind = row.kind === "top" ? srKind(it).toLowerCase() : row.kind;
   if (kind === "artist") { leave(); return openArtistByName(clean(it.title)); }
+  if (kind === "composer") { leave(); return openComposerByName(clean(it.title)); }
   if (kind === "album") { leave(); return openAlbumByName(clean(it.title), clean(it.subtitle)); }
   if (kind === "track" && row.section) return suggestTrackActions(row);
   // A top result that's a track (not in the list below it), or anything else: the full results

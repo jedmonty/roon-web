@@ -82,7 +82,6 @@ view.addEventListener("keydown", (e) => {
   if ((e.key === "Enter" || e.key === " ") && e.target.matches(".row[data-i], .frow[data-fav-track], .frow[data-i]")) { e.preventDefault(); e.target.click(); }
 });
 view.addEventListener("input", (e) => {
-  if (e.target.id === "srFilter") { const p = cur(); p.srFilter = e.target.value; renderSearchBody(p); return; }
   if (e.target.id !== "filterInput") return;
   const page = cur();
   page.filter = e.target.value;

@@ -91,6 +91,33 @@ test("results as you type: the top result and 3 artists, albums and tracks; the 
   } finally { env.browse.browse = real; delete env.browse.tree.search; }
 });
 
+test("the top result says what kind it is (from the section it's in), and its Play now plays it", async () => {
+  const playable = (title, subtitle) => ({ title, subtitle, hint: "list", children: [
+    { title: "Play Album", hint: "action_list", children: [
+      { title: "Play Now", hint: "action", action: "Play Now", target: title },
+      { title: "Queue", hint: "action", action: "Queue", target: title },
+    ] },
+  ] });
+  env.browse.tree.search = { title: "Search", children: [
+    playable("Kind of Blue", "Miles Davis"),
+    { title: "Albums", subtitle: "2 Results", hint: "list", children: [playable("Kind of Blue", "Miles Davis"), playable("Blue", "Joni Mitchell")] },
+    { title: "Composers", subtitle: "1 Result", hint: "list", children: [{ title: "Johann Sebastian Bach", subtitle: "59 Compositions", hint: "list" }] },
+  ] };
+  try {
+    const ov = await api(env.base, "/api/search-overview", { query: "kind of blue", session: "k", details: false });
+    assert.equal(ov.body.top.kind, "Album");
+    env.browse.actionsRun.length = 0;
+    const play = await api(env.base, "/api/search-action", { query: "kind of blue", session: "k", top: true, title: "Kind of Blue" });
+    assert.equal(play.body.is_error, undefined, JSON.stringify(play.body));
+    assert.deepEqual(env.browse.actionsRun.map((a) => [a.action, a.target]), [["Play Now", "Kind of Blue"]]);
+    const queue = await api(env.base, "/api/search-action", { query: "kind of blue", session: "k", top: true, title: "Kind of Blue", action: "Queue" });
+    assert.equal(queue.body.is_error, undefined);
+    assert.deepEqual(env.browse.actionsRun.at(-1).action, "Queue");
+    const gone = await api(env.base, "/api/search-action", { query: "kind of blue", session: "k", top: true, title: "Something Else" });
+    assert.equal(gone.body.message, "That result isn’t there any more");
+  } finally { delete env.browse.tree.search; }
+});
+
 test("the details endpoint needs a query and tracks; without Deep Roon it says so", async () => {
   assert.equal((await api(env.base, "/api/search-track-details", { query: "x", tracks: [] })).status, 400);
   srv.deep.ready = false;

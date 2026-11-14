@@ -68,19 +68,106 @@ test("tracks show their album, artist and length, and have a menu", async (t) =>
   await c.until(() => c.text("#toast") === "Added next");
 });
 
-test("the filter narrows every section; nothing left says so", async (t) => {
-  const c = await boot();
+test("there's no Filter box (it only filtered the few results shown); no results says so", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/browse": () => ({ action: "list", list: { title: "Search", count: 0, level: 0 }, items: [] }),
+    "/api/search-overview": () => ({ top: null, sections: [] }),
+  } });
+  t.after(c.close);
+  c.$("#searchInput").value = "zzqxv";
+  c.$("#searchForm").dispatchEvent(new c.window.Event("submit", { cancelable: true }));
+  await c.until(() => c.text("#srBody") === "No results.");
+  assert.equal(c.$("#srFilter"), null);
+});
+
+test("the top result is labelled by the connector's kind (Bach is a composer), or a good guess", async (t) => {
+  const tops = [
+    [{ title: "Johann Sebastian Bach", subtitle: "59 Compositions", hint: "list", kind: "Composer" }, "Composer", true],
+    [{ title: "Johann Sebastian Bach", subtitle: "59 Compositions", hint: "list" }, "Composer", true], // an older connector: guessed
+    [{ title: "Kind of Blue", subtitle: "Miles Davis", hint: "list", kind: "Album" }, "Album", false],
+    [{ title: "John Lennon", subtitle: "2 Albums", hint: "list" }, "Artist", true],
+  ];
+  for (const [top, kind, round] of tops) {
+    const c = await bootClient({ zones: [makeZone()], routes: {
+      "/api/browse": () => ({ action: "list", list: { title: "Search", count: 0, level: 0 }, items: [] }),
+      "/api/search-overview": () => ({ top, sections: [] }),
+    } });
+    try {
+      c.$("#searchInput").value = "x";
+      c.$("#searchForm").dispatchEvent(new c.window.Event("submit", { cancelable: true }));
+      await c.until(() => c.$(".sr-kind"));
+      assert.equal(c.text(".sr-kind"), kind, top.title);
+      assert.equal(c.$(".sr-top-art").classList.contains("round"), round, `${top.title}: round`);
+    } finally { c.close(); }
+  }
+});
+
+test("play buttons: on each album and artist result, and Play now (with its menu) on the top result", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/browse": () => ({ action: "list", list: { title: "Search", count: 0, level: 0 }, items: [] }),
+    "/api/search-overview": () => JSON.parse(JSON.stringify(overview)),
+    "/api/search-action": () => ({ action: "message", message: "Playing" }),
+  } });
   t.after(c.close);
   await search(c, "dreams");
-  const f = c.$("#srFilter");
-  f.value = "cranberries";
-  f.dispatchEvent(new c.window.Event("input", { bubbles: true }));
-  assert.deepEqual(c.$$(".sr-section h2").map((h) => h.textContent), ["Artists", "Tracks"]);
-  assert.equal(c.$$(".sr-track").length, 1);
-  assert.equal(c.$(".sr-top"), null, "the top result is filtered too");
-  f.value = "zzz";
-  f.dispatchEvent(new c.window.Event("input", { bubbles: true }));
-  assert.equal(c.text("#srBody"), "Nothing matches that filter.");
+  const sections = c.$$(".sr-section");
+  assert.equal(sections[0].querySelectorAll(".sr-play").length, 2, "each artist");
+  assert.equal(sections[1].querySelectorAll(".sr-play").length, 6, "each album shown");
+  assert.equal(c.$$(".sr-item")[0].tagName, "DIV", "a card of buttons, not a button holding buttons");
+
+  c.click(sections[1].querySelectorAll(".sr-play")[2]);
+  await c.until(() => c.callsTo("/api/search-action").length === 1);
+  const a = c.callsTo("/api/search-action")[0].body;
+  assert.deepEqual({ section: a.section, index: a.index, title: a.title, action: a.action, query: a.query },
+    { section: "Albums", index: 2, title: "Album 3", action: undefined, query: "dreams" }, "no action: Play Now, or the first way to play there is");
+  await c.until(() => c.text("#toast") === "Playing");
+
+  c.click('[data-action="sr-top-play"]');
+  await c.until(() => c.callsTo("/api/search-action").length === 2);
+  assert.deepEqual(c.callsTo("/api/search-action")[1].body.top, true);
+  assert.equal(c.callsTo("/api/search-action")[1].body.title, "Dreams");
+
+  c.click('[data-action="sr-top-menu"]');
+  await c.until(() => !c.$("#popover").hidden);
+  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Add Next", "Queue", "Start Radio"]);
+  c.click(c.$$("#popover .menu-item")[2]);
+  await c.until(() => c.callsTo("/api/search-action").length === 3);
+  const q = c.callsTo("/api/search-action")[2].body;
+  assert.deepEqual({ top: q.top, title: q.title, action: q.action }, { top: true, title: "Dreams", action: "Queue" });
+});
+
+test("a composer as the top result opens the composer's page, as from the Composers section", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/browse": (req) => (req.body.item_key === "bach"
+      ? { action: "list", list: { title: "Johann Sebastian Bach", subtitle: "59 Compositions", level: 1, count: 1 }, items: [{ title: "Mass in B minor, BWV 232", hint: "list", item_key: "mass" }] }
+      : { action: "list", list: { title: "Search", level: 0, count: 2 }, items: [
+        { title: "Johann Sebastian Bach", subtitle: "59 Compositions", hint: "list", item_key: "bach" },
+        { title: "Composers", subtitle: "1 Result", hint: "list", item_key: "composers" },
+      ] }),
+    "/api/search-overview": () => ({ top: { title: "Johann Sebastian Bach", subtitle: "59 Compositions", hint: "list", kind: "Composer" }, sections: [] }),
+    "/api/deep/artist": () => ({ found: false }),
+  } });
+  t.after(c.close);
+  c.$("#searchInput").value = "bach";
+  c.$("#searchForm").dispatchEvent(new c.window.Event("submit", { cancelable: true }));
+  await c.until(() => c.$(".sr-top-name"));
+  c.click(".sr-top-name");
+  await c.until(() => /Mass in B minor/.test(c.text("#view")));
+  assert.equal(c.run("cur().round"), true, "the person's page (photo, biography), not a bare list");
+  assert.equal(c.window.location.hash, "#/search/bach/@Johann%20Sebastian%20Bach");
+});
+
+test("without a zone picked, a play button says so instead of playing", async (t) => {
+  const c = await bootClient({ zones: [], routes: {
+    "/api/browse": () => ({ action: "list", list: { title: "Search", count: 0, level: 0 }, items: [] }),
+    "/api/search-overview": () => JSON.parse(JSON.stringify(overview)),
+  } });
+  t.after(c.close);
+  await search(c, "dreams");
+  c.click(c.$(".sr-play"));
+  await c.until(() => !c.$("#toast").hidden);
+  assert.equal(c.text("#toast"), "Pick a zone first");
+  assert.equal(c.callsTo("/api/search-action").length, 0);
 });
 
 test("a track's artists and album, and an album's artists, are links to their pages", async (t) => {

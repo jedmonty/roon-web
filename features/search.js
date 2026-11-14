@@ -17,6 +17,17 @@ const router = express.Router();
 const searchBase = (b) => browseBase(b, { hierarchy: "search", session: `${b.session || "default"}:sov` });
 const { isCategory } = require("../public/js/shared"); // a section of the results ("12 Results")
 
+// What kind of thing the top result is: the section it also appears in says
+// (Bach is in Composers, "Kind of Blue" in Albums). Roon's top result carries
+// no kind of its own, and guessing from its subtitle called composers albums.
+// null when it isn't in a section that was read; the page then guesses.
+const KINDS = { artists: "Artist", albums: "Album", tracks: "Track", composers: "Composer", playlists: "Playlist", works: "Work", genres: "Genre", tags: "Tag" };
+function withKind(top, sections) {
+  if (!top) return null;
+  const s = sections.find((x) => x.items.some((i) => i.title === top.title && (i.subtitle || "") === (top.subtitle || "")));
+  return { ...top, kind: s ? KINDS[s.title.toLowerCase()] || s.title.replace(/s$/i, "") : null };
+}
+
 router.post("/api/search-overview", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
   const query = String(b.query || "").trim();
@@ -33,7 +44,7 @@ router.post("/api/search-overview", requireCore, wrap(async (req, res) => {
         sections.push({ title: c.title, total: r.list ? r.list.count : 0, items: (r.items || []).filter((i) => i.hint !== "header").map(pick) });
       });
     }
-    return { query, top: top ? pick(top) : null, sections };
+    return { query, top: withKind(top && pick(top), sections), sections };
   });
   // Roon's track results carry no album or length; Deep Roon's do. The page
   // asks for those separately (details: false, then /api/search-track-details),
@@ -150,25 +161,34 @@ router.post("/api/search-suggest", requireCore, wrap(async (req, res) => {
         sections.push({ title: c.title, total: r.list ? r.list.count : 0, items: (r.items || []).filter((i) => i.hint !== "header").slice(0, 3).map(pick) });
       });
     }
-    return { query, top: top ? pick(top) : null, sections };
+    return { query, top: withKind(top && pick(top), sections), sections };
   }));
   res.json(data);
 }));
 
-// Run an action (Play Now, Add Next …) on one item from the overview: re-run
-// the search in the overview session and act on the same item by position.
+// Run an action (Play Now, Add Next …) on one item from the overview, or on
+// the top result (top: true): re-run the search in the overview session and
+// act on the same item by position.
 router.post("/api/search-action", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
   const query = String(b.query || "").trim();
   const base = searchBase(b);
   const result = await inSession(base.multi_session_key, async () => {
     const root = await browseAndLoad({ ...base, pop_all: true, input: query }, 50);
-    const cat = (root.items || []).find((i) => isCategory(i) && i.title === b.section);
-    if (!cat) return { action: "message", message: "That result isn’t there any more", is_error: true };
-    const list = await browseAndLoad({ ...base, item_key: cat.item_key }, Math.max(10, (Number(b.index) || 0) + 1));
-    const items = (list.items || []).filter((i) => i.hint !== "header");
-    const it = items[Number(b.index)] && items[Number(b.index)].title === b.title ? items[Number(b.index)] : items.find((i) => i.title === b.title);
-    if (!it) return { action: "message", message: "That result isn’t there any more", is_error: true };
+    const gone = { action: "message", message: "That result isn’t there any more", is_error: true };
+    let it;
+    if (b.top) {
+      // The top result sits on the search's first list, above the sections
+      it = (root.items || []).find((i) => !isCategory(i) && i.hint !== "header" && i.title === b.title);
+    } else {
+      const cat = (root.items || []).find((i) => isCategory(i) && i.title === b.section);
+      if (!cat) return gone;
+      const list = await browseAndLoad({ ...base, item_key: cat.item_key }, Math.max(10, (Number(b.index) || 0) + 1));
+      const items = (list.items || []).filter((i) => i.hint !== "header");
+      it = items[Number(b.index)] && items[Number(b.index)].title === b.title ? items[Number(b.index)] : items.find((i) => i.title === b.title);
+    }
+    if (!it) return gone;
+    // No action given (a play button): Play Now, or the first way to play there is (Shuffle for an artist)
     try { return await playItemKey(base, it.item_key, b.action); }
     finally { await browseP({ ...base, pop_all: true, input: query }).catch(() => {}); }
   });

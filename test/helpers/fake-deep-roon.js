@@ -25,7 +25,7 @@ function handle(msg) {
   }
   if (msg.id === undefined) { if (msg.method === "notifications/cancelled") log(`cancelled ${msg.params.requestId}`); return; }
   if (msg.method === "tools/list") {
-    return out({ jsonrpc: "2.0", id: msg.id, result: { tools: ["roon_status", "roon_dsp", "roon_dsp_set", "roon_bio", "roon_review", "roon_favorite"].map((name) => ({ name })) } });
+    return out({ jsonrpc: "2.0", id: msg.id, result: { tools: ["roon_status", "roon_dsp", "roon_dsp_set", "roon_bio", "roon_review", "roon_library_add"].map((name) => ({ name })) } });
   }
   if (msg.method === "tools/call") {
     const { name, arguments: args = {} } = msg.params;

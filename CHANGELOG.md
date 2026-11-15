@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Added
+- **A heart on album, artist and composer pages**: marks it as a favourite in Roon (or removes the heart). The Albums, Artists and Composers favourites lists are refreshed straight away. This is the one thing Roon Web writes to your library, only when you click it; artist and composer hearts rely on the Deep Roon patch.
 - **Favourites heart on Artists and Composers**: shows only the artists or composers you've hearted in Roon, remembered per page. Deep Roon's artist query has no favourites option, so Roon Web adds one to the installed copy (`lib/deep-roon-patch.js`; it does nothing if a newer Deep Roon changes the code it patches).
 
 ### Security

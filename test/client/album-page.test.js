@@ -301,3 +301,32 @@ test("closing a menu without choosing puts Roon's browse position back", async (
   assert.equal(c.callsTo("/api/action").at(-1).body.restore_level, 3);
   assert.equal(env.browse.actionsRun.length, 0);
 });
+
+test("an artist page has a heart: shown once Roon knows them, and a click hearts them", async (t) => {
+  let favorite = false; const posts = [];
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/deep/artist": () => ({ found: false }),
+    "GET /api/favourite": () => ({ found: true, favorite }),
+    "POST /api/favourite": (req) => { posts.push(req.body); favorite = req.body.on; return { ok: true, favorite }; },
+  } });
+  t.after(c.close);
+  c.run(artistPage(true));
+  await c.until(() => c.$("#pageHeart .page-heart"));
+  assert.equal(c.$("#pageHeart .page-heart").getAttribute("aria-pressed"), "false");
+  assert.equal(c.callsTo("/api/favourite", "GET")[0].query.kind, "artist");
+  c.click("#pageHeart .page-heart");
+  await c.until(() => c.$("#pageHeart .page-heart").getAttribute("aria-pressed") === "true" && posts.length === 1);
+  assert.deepEqual(posts[0], { kind: "artist", title: "X", on: true });
+  await c.until(() => !c.run("cur().heart.busy"));
+  c.click("#pageHeart .page-heart");
+  await c.until(() => posts.length === 2 && c.$("#pageHeart .page-heart").getAttribute("aria-pressed") === "false");
+});
+
+test("no heart on an artist page when Roon doesn't know them", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/deep/artist": () => ({ found: false }), "GET /api/favourite": () => ({ found: false }) } });
+  t.after(c.close);
+  c.run(artistPage(true));
+  await c.until(() => c.callsTo("/api/favourite").length === 1);
+  await tick(20);
+  assert.equal(c.$("#pageHeart .page-heart"), null);
+});

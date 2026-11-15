@@ -46,7 +46,7 @@ function renderList(page) {
         <img class="hero-art" src="${esc(heroSrc(460))}" alt="">
         <div class="hero-text">
           ${kicker ? `<div class="hero-kicker">${kicker}</div>` : ""}
-          <h1 class="hero-title">${esc(title)}</h1>
+          <div class="hero-titlerow"><h1 class="hero-title">${esc(title)}</h1><span id="pageHeart"></span></div>
           ${list.subtitle ? `<div class="hero-sub">${isAlbum ? artistLinks(list.subtitle) : esc(clean(list.subtitle))}</div>` : ""}
           ${playItem ? playButtonsHTML() : ""}
         </div>
@@ -57,7 +57,7 @@ function renderList(page) {
       ? `${fmtNum(list.count)} ${page.nav.unit}`
       : clean(list.subtitle) || (list.count ? `${fmtNum(list.count)} items` : ""));
     const heart = isRoot && page.nav && FAV_PAGES[page.nav.id] ? favToggleHTML(page.nav.id) : "";
-    header = `<div class="title-row"><h1 class="page-title">${esc(title)}</h1>${heart}</div>
+    header = `<div class="title-row"><h1 class="page-title">${esc(title)}</h1>${heart}<span id="pageHeart"></span></div>
       ${sub ? `<p class="page-sub">${esc(sub)}</p>` : ""}
       ${playItem ? `<div class="actions-row">${playButtonsHTML()}</div>` : ""}`;
   }
@@ -82,6 +82,7 @@ function renderList(page) {
   setTitle(title);
   page.playItem = playItem;
   renderListBody(page);
+  loadPageHeart(page);
   if (!isRoot && page.round) loadDeepInfo(page, "artist", { name: title }); // with or without a photo
   else if (page.isAlbum) loadDeepInfo(page, "album", { title, artist: clean(list.subtitle) });
   else if (page.isPlaylist) loadPlaylistInfo(page);

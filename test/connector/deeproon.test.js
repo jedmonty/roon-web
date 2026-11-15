@@ -27,7 +27,7 @@ test.beforeEach(() => { deep.ready = true; deep.tools = null; deep.cache.clear()
 test("a tool Roon Web doesn't use is refused before reaching Deep Roon", async () => {
   const ep = fakeEndpoint(() => ({}));
   try {
-    for (const tool of ["roon_playlist_create", "roon_favorite", "roon_library_add", "roon_listen_later_set"]) {
+    for (const tool of ["roon_playlist_create", "roon_library_add", "roon_listen_later_set"]) {
       await assert.rejects(deep.call(tool, {}), /doesn't use deep-roon's/);
     }
     assert.equal(ep.calls.length, 0);

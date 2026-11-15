@@ -203,4 +203,7 @@ function countLibrary() {
   });
 }
 
-module.exports = { router, resetStats };
+// Composers' favourite names were read before a heart changed: read them again.
+const forgetFavourites = () => { classicalNames.clear(); };
+
+module.exports = { router, resetStats, forgetFavourites };

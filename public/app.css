@@ -542,6 +542,12 @@ button.sr-name { text-align: left; }
 .fav-toggle svg { width: 24px; height: 24px; }
 .fav-toggle.on { color: var(--accent); }
 .fav-toggle.on svg path { fill: currentColor; }
+.hero-titlerow { display: flex; align-items: center; gap: 8px; }
+.hero-titlerow .hero-title { margin-bottom: 0; }
+.hero-titlerow .fav-toggle, .page-heart { margin-top: 0; }
+.hero-titlerow .fav-toggle { color: rgba(255,255,255,.75); }
+.hero-titlerow .fav-toggle.on { color: var(--accent); }
+.hero-text .hero-kicker + .hero-titlerow + .hero-sub, .hero-titlerow + .hero-sub { margin-top: 8px; }
 .ftable { margin-top: 10px; container: ftable / inline-size; }
 /* Track name, Artist, Album and Length always; Year, Plays, Last played and
    Format join (in that order) as the table gets wide enough. --fx holds the

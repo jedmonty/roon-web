@@ -113,3 +113,48 @@ function playButtonsHTML() {
     <button data-action="page-play-menu" aria-label="More play options">${icon("down")}</button>
   </div>`;
 }
+
+/* ---------- the heart on an album, artist or composer page ---------- */
+// Hearts this thing in Roon (through Deep Roon) and shows whether it is. The
+// button appears once the connector has found it in Roon; the Albums, Artists
+// and Composers lists are refreshed by the connector when a heart changes.
+function pageHeartOf(page) {
+  if (S.stack.length < 2 && !page.isAlbum) return null; // a list root has the filter heart instead
+  const title = pageTitle(page);
+  if (page.isAlbum) return { kind: "album", title, artist: clean(page.list.subtitle || "") };
+  if (page.round) return { kind: page.hierarchy === "composers" ? "composer" : "artist", title };
+  return null;
+}
+const pageHeartHTML = (h) => {
+  const label = h.favorite ? "Remove from favourites" : "Add to favourites";
+  return `<button class="fav-toggle page-heart${h.favorite ? " on" : ""}" data-action="page-heart" aria-pressed="${!!h.favorite}" aria-label="${label}" title="${label}">${icon("heart")}</button>`;
+};
+function showPageHeart(page) {
+  const slot = $("#pageHeart");
+  if (!slot || cur() !== page) return;
+  slot.innerHTML = page.heart && page.heart.found ? pageHeartHTML(page.heart) : "";
+}
+async function loadPageHeart(page) {
+  const id = pageHeartOf(page);
+  if (!id) return;
+  if (page.heart === undefined) {
+    page.heart = null; // on its way
+    try { page.heart = await api(`/api/favourite?${new URLSearchParams(id)}`); } catch { page.heart = undefined; return; }
+  }
+  if (page.heart) showPageHeart(page);
+}
+ACTIONS["page-heart"] = async () => {
+  const page = cur();
+  const id = page && pageHeartOf(page);
+  if (!id || !page.heart || !page.heart.found || page.heart.busy) return;
+  const was = page.heart.favorite;
+  page.heart.busy = true;
+  page.heart.favorite = !was; // shown at once; put back if Roon refuses
+  showPageHeart(page);
+  try {
+    const r = await api("/api/favourite", { ...id, on: !was });
+    page.heart.favorite = r.favorite;
+    toast(r.note || `${r.favorite ? "Added to" : "Removed from"} favourites: ${id.title}`);
+  } catch (e) { page.heart.favorite = was; toast(e.message); }
+  finally { page.heart.busy = false; showPageHeart(page); }
+};

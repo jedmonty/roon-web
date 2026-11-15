@@ -37,6 +37,7 @@ const nowPlaying = require("./features/now-playing");
 const deepPages = require("./features/deep-pages");
 const extras = require("./features/track-extras");
 const library = require("./features/library");
+const hearts = require("./features/hearts");
 const folders = require("./features/folders");
 const transport = require("./features/transport");
 
@@ -137,7 +138,7 @@ app.use(system.guard);
 app.use(compression());
 app.use(express.json());
 app.use(staticFiles(path.join(ROOT, "public")));
-for (const f of [system, browse, search, images, historyPages, genres, nowPlaying, deepPages, extras, library, folders, transport]) {
+for (const f of [system, browse, search, images, historyPages, genres, nowPlaying, deepPages, extras, library, hearts, folders, transport]) {
   app.use(f.router);
 }
 

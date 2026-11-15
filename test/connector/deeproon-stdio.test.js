@@ -53,8 +53,8 @@ test("it is given no network port, whatever this machine's settings say", async 
 });
 
 test("only the tools Roon Web uses reach it, even though it offers more", async () => {
-  assert.equal(deep.has("roon_favorite"), true, "Deep Roon offers it (read-only mode is off)…");
-  await assert.rejects(deep.call("roon_favorite", { key: "x" }), /doesn't use deep-roon's roon_favorite/);
+  assert.equal(deep.has("roon_library_add"), true, "Deep Roon offers it (read-only mode is off)…");
+  await assert.rejects(deep.call("roon_library_add", { key: "x" }), /doesn't use deep-roon's roon_library_add/);
 });
 
 test("a tool error comes back as an error with Deep Roon's message", async () => {

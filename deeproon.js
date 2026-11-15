@@ -10,7 +10,8 @@
 // picker can load MUSE presets (roon_dsp_set); deep-roon's "library" read-only
 // mode would drop that tool together with its library-editing ones. Roon Web
 // still only calls the tools in ALLOWED below, so it never changes the library,
-// playlists, hearts or Listen Later; playlist editing also stays off inside
+// playlists or Listen Later, and hearts only when asked to by the heart on an
+// album, artist or composer page (roon_favorite); playlist editing also stays off inside
 // deep-roon (DEEP_ROON_PLAYLIST_EDIT is never set).
 //
 // No network port. Deep Roon used to listen on 127.0.0.1:3101, where it
@@ -36,6 +37,7 @@ const ALLOWED = new Set([
   "roon_play", "roon_play_tracks", // playing favourite albums/tracks by their deep-roon key
   "roon_album", // album details: year, and track lengths/formats for History rows and album pages
   "roon_track_files", // where each library track's file is, for the Folders page
+  "roon_favorite", // the heart on an album, artist or composer page (the one write to the library)
   "roon_playlist", // a playlist's tracks (album, length) for the playlist page; read-only
 ]);
 const ENABLED = !/^(off|false|0|no)$/i.test(process.env.DEEP_ROON || "");
@@ -79,7 +81,7 @@ class DeepRoon {
       try {
         script = path.join(path.dirname(require.resolve("deep-roon-mcp/package.json")), "dist", "deep-roon-mcp.js");
         const r = require("./lib/deep-roon-patch").patchDeepRoon(script); // artist favourites
-        if (!/^(already|patched)$/.test(r)) console.warn(`[deep-roon] artist favourites patch: ${r}`);
+        if (/unrecognised|failed/.test(r)) console.warn(`[deep-roon] artist favourites patch: ${r}`);
       } catch {
         this.lastError = "deep-roon-mcp is not installed (run npm install)";
         console.warn(this.lastError);

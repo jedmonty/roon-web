@@ -61,6 +61,7 @@ function render() {
     case "folders": renderFolders(page); break;
   }
   onScroll();
+  updateBackBtn();
 }
 
 function setTitle(t) { $("#topbarTitle").textContent = t; }

@@ -147,6 +147,22 @@ function back() {
   while (i > 0 && S.stack[i].transit) i--;
   if (i >= 0) popTo(i);
 }
+
+// A Back button in the top bar, only in an installed app's window (no browser
+// Back arrow there), and only when there is somewhere to go back to.
+const inAppWindow = () => {
+  try {
+    return window.navigator.standalone === true
+      || ["standalone", "minimal-ui", "fullscreen", "window-controls-overlay"].some((m) => window.matchMedia(`(display-mode: ${m})`).matches);
+  } catch { return false; }
+};
+function updateBackBtn() {
+  const b = $("#backBtn");
+  if (!b) return;
+  const canGo = !!(history.state && history.state.app && history.state.pos > 0) || S.stack.length > 1;
+  b.hidden = !(inAppWindow() && canGo);
+}
+ACTIONS.back = () => back();
 const markTransit = (page) => { if (page && page.kind === "list") page.transit = true; };
 
 // Back to S.stack[i]: drop the pages above it and pop Roon's browse stack by
@@ -234,6 +250,7 @@ function navigated(page, route) {
     (replace ? history.replaceState : history.pushState).call(history, st, "", url);
   }
   page.seq = st.seq;
+  updateBackBtn();
 }
 // Open the page at an address (Forward, reload, bookmark).
 async function openRoute(route) {
@@ -341,7 +358,7 @@ async function onHistory(st) {
   restoring = st && st.app ? { seq, pos: st.pos } : { seq: `${LOAD_ID}.${++navN}`, pos: 0 };
   try { await openRoute(location.hash.replace(/^#/, "")); } finally { restoring = null; }
 }
-window.addEventListener("popstate", (e) => { onHistory(e.state); });
+window.addEventListener("popstate", (e) => { onHistory(e.state).finally(updateBackBtn); });
 
 /* ---------- actions ---------- */
 

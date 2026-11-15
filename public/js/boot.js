@@ -180,6 +180,8 @@ function start() {
 
 renderThemeBtn();
 $("#menuBtn").innerHTML = icon("menu");
+$("#backBtn").innerHTML = icon("back");
+try { window.matchMedia("(display-mode: standalone)").addEventListener("change", updateBackBtn); } catch { /* no display-mode: the button stays hidden */ }
 $("#searchIcon").innerHTML = icon("search");
 $("[data-action=close-sidebar].icon-btn").innerHTML = icon("close");
 readColors();

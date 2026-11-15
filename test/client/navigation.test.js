@@ -36,7 +36,7 @@ test("every page opened gets an address and a history entry", async (t) => {
   const c = await bootClient({ server: base, zones: [makeZone()], routes: gimg });
   t.after(c.close);
   assert.equal(hash(c), "#/");
-  assert.equal(c.$('[data-action="back"]'), null, "no in-app back button: the browser's Back does it");
+  assert.equal(c.$("#backBtn").hidden, true, "no in-app back button in a browser tab: the browser's Back does it");
   const start = c.window.history.length;
   await genresThenRB(c);
   assert.equal(hash(c), "#/nav/genres/R%26B");
@@ -265,4 +265,27 @@ test("only the current live connection is listened to", async (t) => {
   assert.match(c.text("#zoneBtn"), /Office/, "ignored");
   c.push({ type: "zones", zones: [makeZone({ display_name: "Kitchen" })] });
   assert.match(c.text("#zoneBtn"), /Kitchen/);
+});
+
+test("an installed app's window gets a Back button when there's somewhere to go back to; a browser tab doesn't", async (t) => {
+  const c = await bootClient({ server: base, zones: [makeZone()], routes: gimg });
+  t.after(c.close);
+  const btn = () => c.$("#backBtn");
+  assert.equal(btn().hidden, true, "nothing to go back to on Home");
+  // In a browser tab (display-mode: browser) the browser's own Back is there: no button
+  c.window.matchMedia = (q) => ({ matches: /browser/.test(q) });
+  c.click('[data-action="nav"][data-id="history"]');
+  await c.until(() => c.text("#nav .nav-item.active") === "History");
+  c.run("updateBackBtn()");
+  assert.equal(btn().hidden, true, "a browser tab keeps its own Back");
+  // Installed: standalone window
+  c.window.matchMedia = (q) => ({ matches: /standalone/.test(q) });
+  c.run("updateBackBtn()");
+  assert.equal(btn().hidden, false);
+  assert.ok(btn().querySelector("svg"), "has its arrow");
+  // It goes back like the browser's Back
+  c.click("#backBtn");
+  await c.until(() => c.text("#nav .nav-item.active") === "Home");
+  c.run("updateBackBtn()");
+  assert.equal(btn().hidden, true, "back on Home, nothing further to go back to");
 });

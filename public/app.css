@@ -94,6 +94,7 @@ svg { display: block; flex: none; }
 .icon-btn:hover { background: var(--card); }
 .icon-btn svg { width: 20px; height: 20px; }
 .icon-btn[disabled] { opacity: .3; pointer-events: none; }
+.icon-btn[hidden] { display: none; }
 .radio-btn { position: relative; color: var(--muted); }
 .radio-btn.on { color: var(--accent); }
 .radio-btn.on::after { content: ""; position: absolute; bottom: 2px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
@@ -896,7 +897,7 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
   .search input { flex: 1; min-width: 0; height: 40px; border-radius: 20px; font-size: 16px; }
   .search-icon { top: 11px; }
   /* While searching, the box takes the whole bar; Cancel puts it back (suggest.js) */
-  .topbar.searching #menuBtn, .topbar.searching .topbar-title { display: none; }
+  .topbar.searching #menuBtn, .topbar.searching #backBtn, .topbar.searching .topbar-title { display: none; }
   .topbar.searching .search { max-width: none; margin-left: 0; }
   .topbar.searching .search-cancel { display: block; }
   .sg-opt { padding: 8px 16px; } /* bigger rows for fingers */

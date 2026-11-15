@@ -470,3 +470,17 @@ test("refresh=1 (the heart was clicked) reads the favourites lists afresh instea
   await call("/api/favourites?kind=artists&sort=name&refresh=1");
   assert.ok(n() > before, "refresh asks Deep Roon again");
 });
+
+test("the app can be installed: a manifest whose icons exist, and a service worker that is always checked afresh", async () => {
+  const fs = require("fs"), path = require("path");
+  const m = await fetch(env.base + "/manifest.webmanifest");
+  assert.match(m.headers.get("content-type"), /manifest\+json/);
+  const manifest = await m.json();
+  assert.equal(manifest.display, "standalone");
+  assert.ok(manifest.icons.some((i) => i.sizes === "192x192") && manifest.icons.some((i) => i.sizes === "512x512"), "the sizes browsers ask for");
+  for (const i of manifest.icons) assert.ok(fs.existsSync(path.join(__dirname, "..", "..", "public", i.src)), i.src);
+  const sw = await fetch(env.base + "/sw.js");
+  assert.equal(sw.status, 200);
+  assert.equal(sw.headers.get("cache-control"), "no-cache", "a new worker is noticed at once");
+  assert.match(sw.headers.get("content-type"), /javascript/);
+});

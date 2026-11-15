@@ -188,3 +188,5 @@ renderStatus();
 renderPlayer();
 document.fonts && document.fonts.ready.then(tick);
 locateConnector().then((ok) => { if (ok) start(); });
+// Lets the page be installed as an app (see sw.js). Needs https or localhost.
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

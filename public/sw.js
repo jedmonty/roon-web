@@ -3,10 +3,10 @@
 // and opens without a wait; it never touches Roon data. Only the page's own
 // files are handled: the stamped scripts and stylesheet (app.css?v=…, which
 // never change under one address) come from the cache, and the page itself
-// (index.html) is fetched fresh, falling back to the last copy when the
-// network or the connector isn't reachable. The API, images, the live
+// (index.html) and the icons (no stamp, so they can change) are fetched fresh,
+// falling back to the last copy when the network or the connector isn't reachable. The API, images, the live
 // connection and every other site are left alone.
-const CACHE = "roonweb-shell-v1";
+const CACHE = "roonweb-shell-v2";
 
 self.addEventListener("install", (e) => { self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
@@ -24,24 +24,25 @@ self.addEventListener("fetch", (e) => {
   const dir = self.location.pathname.replace(/[^/]*$/, "");
   const rel = url.pathname.startsWith(dir) ? url.pathname.slice(dir.length) : null;
   if (rel === null) return;
-  if (req.mode === "navigate") {
-    e.respondWith((async () => {
-      try {
-        const fresh = await fetch(req);
-        if (fresh.ok) (await caches.open(CACHE)).put(dir, fresh.clone());
-        return fresh;
-      } catch (err) {
-        return (await caches.match(dir)) || Response.error();
-      }
-    })());
-  } else if (/^(js\/[\w-]+\.js|app\.css|icons\/[\w.-]+)$/.test(rel) && (url.searchParams.get("v") || rel.startsWith("icons/"))) {
+  const fresh = (key) => (async () => {
+    try {
+      const r = await fetch(req);
+      if (r.ok) (await caches.open(CACHE)).put(key, r.clone());
+      return r;
+    } catch (err) {
+      return (await caches.match(key)) || Response.error();
+    }
+  })();
+  if (req.mode === "navigate") e.respondWith(fresh(dir));
+  else if (/^icons\/[\w.-]+$/.test(rel)) e.respondWith(fresh(req));
+  else if (/^(js\/[\w-]+\.js|app\.css)$/.test(rel) && url.searchParams.get("v")) {
     e.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const hit = await cache.match(req);
       if (hit) return hit;
-      const fresh = await fetch(req);
-      if (fresh.ok) cache.put(req, fresh.clone());
-      return fresh;
+      const got = await fetch(req);
+      if (got.ok) cache.put(req, got.clone());
+      return got;
     })());
   }
 });

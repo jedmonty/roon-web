@@ -11,9 +11,9 @@ const { trackExtras } = require("./track-extras");
 
 const router = express.Router();
 
-// all=1 lists everything; otherwise only favourites (hearted albums / tracks;
-// Roon can't heart artists, so artists are always all). sort is one of the
-// page's columns; asc=1|0.
+// all=1 lists everything; otherwise only favourites (hearted albums, artists
+// and tracks; artists need the favorites filter lib/deep-roon-patch.js gives
+// roon_artists). sort is one of the page's columns; asc=1|0.
 const LIB_SORTS = {
   albums: ["title", "artist", "released"], artists: ["name", "albums"],
   tracks: ["title", "artist", "album", "released", "most_played", "last_played"],
@@ -21,14 +21,15 @@ const LIB_SORTS = {
 router.get("/api/favourites", wrap(async (req, res) => {
   const kind = LIB_SORTS[req.query.kind] ? req.query.kind : "albums";
   const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
-  const all = kind === "artists" || req.query.all === "1";
+  const all = req.query.all === "1";
   const sort = LIB_SORTS[kind].includes(req.query.sort) ? req.query.sort : LIB_SORTS[kind][0];
   const asc = req.query.asc !== "0";
+  if (req.query.refresh === "1" && offset === 0) deep.invalidate("lib:"); // the heart was clicked: read the lists afresh
   if (!deep.ready) return res.status(503).json({ error: `${all ? "Sorting this list needs" : "Favourites need"} Deep Roon, which isn’t running`, ...NO_DEEP });
   const fav = all ? {} : { favorites: true };
   const tool = { albums: "roon_library", artists: "roon_artists", tracks: "roon_tracks" }[kind];
   const fetchPage = (o, background) => deep.cached(`lib:${kind}:${all}:${sort}:${asc}:${o}`, 60000,
-    () => deep.call(tool, { ...(kind === "artists" ? {} : fav), sort, ascending: asc, limit: 100, offset: o }, { background }),
+    () => deep.call(tool, { ...fav, sort, ascending: asc, limit: 100, offset: o }, { background }),
     { background });
   const r = await fetchPage(offset);
   // Someone scrolling will want the next page: start on it now so it's ready.

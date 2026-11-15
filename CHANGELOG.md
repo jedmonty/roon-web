@@ -4,6 +4,9 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 
 ## Unreleased
 
+### Added
+- **Favourites heart on Artists and Composers**: shows only the artists or composers you've hearted in Roon, remembered per page. Deep Roon's artist query has no favourites option, so Roon Web adds one to the installed copy (`lib/deep-roon-patch.js`; it does nothing if a newer Deep Roon changes the code it patches).
+
 ### Security
 From a review of the site hosted elsewhere (Cloudflare Pages) with the connector at home. **Re-upload `public/` after updating the connector**: an older copy of the site can't take the new pairing code.
 - **Longer pairing codes**: 8 letters and digits, shown as `ABCD-EFGH`, instead of 6 digits. Behind a public tunnel the code is all that stops anyone on the internet pairing, and a 6-digit code could be guessed in a couple of months at the 8 tries a minute the lock allows. Codes can be typed in any case, with or without the dash.
@@ -23,6 +26,7 @@ From a review of the site hosted elsewhere (Cloudflare Pages) with the connector
 - **Auto radio button**: beside the volume control in the player bar. It turns Roon's "keep playing similar music when the queue ends" on or off for the zone, shows its state, and the queue says *Auto playing* instead of *Nothing up next* while it's on.
 
 ### Fixed
+- **The Ubuntu installer copies all the code**: it left out the `lib/` and `features/` folders, so the service failed to start with *Cannot find module './lib/memo'*. Build a new package and run the installer again.
 - **Album column headers**: *Plays* and *Last played* lined up with their columns and sat above the table's first row instead of floating above it (the header row had missing column widths at wider sizes).
 - **Shuffle, Repeat and Auto radio react at once**: the button changes as you click, so two quick taps no longer send the same value twice and leave the button out of step with Roon.
 - **Composers open their page**: picking a composer from the results-as-you-type list ran a search for them, and a composer as the top result opened a bare list; both now open the composer's page (biography, compositions), as the Composers section does. A composer's page has its own address (`#/composer/<name>`), so Back, reload and bookmarks work.

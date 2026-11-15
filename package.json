@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node server.js",
+    "postinstall": "node lib/deep-roon-patch.js",
     "test": "node --test --test-timeout=30000 \"test/**/*.test.js\""
   },
   "license": "MIT",

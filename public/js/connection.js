@@ -41,7 +41,11 @@ async function refreshStalePage() {
 // session; pages reached by a name lookup (an album from Home, a similar
 // artist …) carry their own, so a later lookup can't reset the browse position
 // that earlier pages' item keys belong to.
-const bbase = (hierarchy, page) => ({ session: (page && page.session) || S.session, zone_id: S.zoneId || undefined, hierarchy });
+const bbase = (hierarchy, page) => ({
+  session: (page && page.session) || S.session, zone_id: S.zoneId || undefined, hierarchy,
+  // Composers with the heart on: only favourite composers come back
+  ...(hierarchy === "composers" && Library.favOn.composers ? { favorites: true } : {}),
+});
 // Up to 30 lookup sessions, used in turn; one a page in the stack still relies
 // on is skipped (reusing it would reset that page's browse position).
 const lookupSession = () => {

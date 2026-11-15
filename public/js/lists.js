@@ -127,7 +127,7 @@ function renderListBody(page) {
   if (!body) return;
   const sections = sectionsOf(page);
   if (!sections.length) {
-    body.innerHTML = `<div class="empty"><p>${page.filter ? "Nothing matches that filter." : "Nothing here."}</p></div>`;
+    body.innerHTML = `<div class="empty"><p>${page.filter ? "Nothing matches that filter." : (page.nav && Library.favOn[page.nav.id] ? `No favourite ${page.nav.unit} yet. Heart some in Roon.` : "Nothing here.")}</p></div>`;
     return;
   }
   body.innerHTML = sections.map((sec, idx) => {

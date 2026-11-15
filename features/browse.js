@@ -18,22 +18,22 @@ const router = express.Router();
 // songwriter credited on a track. Deep Roon knows which composers are classical
 // (roon_artists with classical: true), so the list is cut down to those, by
 // name. Without Deep Roon (or if it fails) the list stays as Roon gives it.
-const classicalNames = new Memo({ max: 1 });
-async function loadClassicalNames() {
+const classicalNames = new Memo({ max: 2 });
+async function loadClassicalNames(favorites) {
   const names = new Map(); // name -> portrait (a Deep Roon image key, or null)
   for (let offset = 0; offset < 20000; offset += 100) {
-    const r = await deep.call("roon_artists", { classical: true, composers: true, limit: 100, offset });
+    const r = await deep.call("roon_artists", { classical: true, composers: true, ...(favorites ? { favorites: true } : {}), limit: 100, offset });
     const rows = r.rows || [];
     for (const x of rows) names.set(norm(x.name), x.image || null);
     if (!rows.length || offset + rows.length >= (Number(r.total) || 0)) break;
   }
   return names;
 }
-async function onlyClassical(r) {
+async function onlyClassical(r, favorites) {
   if (!deep.ready || !r || !r.items) return r;
   let names;
-  try { names = await classicalNames.get("names", 10 * 60 * 1000, loadClassicalNames); } catch { return r; }
-  if (!names.size) return r;
+  try { names = await classicalNames.get(favorites ? "favs" : "names", favorites ? 60 * 1000 : 10 * 60 * 1000, () => loadClassicalNames(favorites)); } catch { return r; }
+  if (!names.size && !favorites) return r;
   // Roon's browse list gives composers no picture; Deep Roon has the portraits
   // (paintings and photographs) Roon's own apps show.
   const items = r.items.filter((i) => names.has(norm(i.title)))
@@ -73,7 +73,8 @@ router.post("/api/browse", requireCore, wrap(async (req, res) => {
     for (const k of ["item_key", "input", "pop_all", "pop_levels", "refresh_list"]) {
       if (b[k] !== undefined && b[k] !== null) opts[k] = b[k];
     }
-    if (isComposersRoot(b)) return browseAndLoad(opts, ALL_COMPOSERS).then(onlyClassical);
+    if (isComposersRoot(b) && b.refresh === true) classicalNames.clear();
+    if (isComposersRoot(b)) return browseAndLoad(opts, ALL_COMPOSERS).then((r) => onlyClassical(r, b.favorites === true));
     return browseAndLoad(opts, count);
   });
   res.json(result);
@@ -98,7 +99,7 @@ router.post("/api/action", requireCore, wrap(async (req, res) => {
     let r = { action: "none" };
     if (b.item_key) r = await browseP({ ...base, item_key: b.item_key });
     const back = await restoreAndReload(base, isComposersRestore(base, b) ? { ...b, reload: ALL_COMPOSERS } : b);
-    return { action: r.action, message: r.message, is_error: r.is_error, ...(isComposersRestore(base, b) ? await onlyClassical(back) : back) };
+    return { action: r.action, message: r.message, is_error: r.is_error, ...(isComposersRestore(base, b) ? await onlyClassical(back, b.favorites === true) : back) };
   });
   res.json(result);
 }));
@@ -113,7 +114,7 @@ router.post("/api/quickplay", requireCore, wrap(async (req, res) => {
     try { r = await playItemKey(base, b.item_key, b.action); }
     catch (e) { r = { action: "message", message: e.message, is_error: true }; }
     const back = await restoreAndReload(base, isComposersRestore(base, b) ? { ...b, reload: ALL_COMPOSERS } : b);
-    return { ...r, ...(isComposersRestore(base, b) ? await onlyClassical(back) : back) };
+    return { ...r, ...(isComposersRestore(base, b) ? await onlyClassical(back, b.favorites === true) : back) };
   });
   res.json(result);
 }));
@@ -177,7 +178,7 @@ router.post("/api/play-from-here", requireCore, wrap(async (req, res) => {
 
 // How many artists, albums, composers and tracks the library has (Home).
 // Every tab's Home asks; one count every 5 minutes answers them all.
-const stats = new Memo({ max: 1 });
+const stats = new Memo({ max: 2 });
 const resetStats = () => stats.clear();
 router.get("/api/stats", requireCore, wrap(async (req, res) => {
   res.json(await stats.get("counts", 5 * 60 * 1000, countLibrary));

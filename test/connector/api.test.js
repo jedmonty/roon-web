@@ -333,7 +333,9 @@ test("library lists pass the sort through, and fall back to a safe one", async (
   await call("/api/favourites?kind=tracks&sort=most_played&offset=100");
   assert.deepEqual(srv.deep.calls.at(-1), { tool: "roon_tracks", args: { favorites: true, sort: "most_played", ascending: true, limit: 100, offset: 100 } });
   await call("/api/favourites?kind=artists&sort=albums");
-  assert.deepEqual(srv.deep.calls.at(-1), { tool: "roon_artists", args: { sort: "albums", ascending: true, limit: 100, offset: 0 } }, "artists: no favourites filter");
+  assert.deepEqual(srv.deep.calls.at(-1), { tool: "roon_artists", args: { favorites: true, sort: "albums", ascending: true, limit: 100, offset: 0 } }, "artists: favourites unless all=1");
+  await call("/api/favourites?kind=artists&all=1&sort=albums");
+  assert.deepEqual(srv.deep.calls.at(-1), { tool: "roon_artists", args: { sort: "albums", ascending: true, limit: 100, offset: 0 } });
   await call("/api/favourites?kind=weird");
   assert.equal(srv.deep.calls.at(-1).tool, "roon_library");
 });
@@ -341,7 +343,7 @@ test("library lists pass the sort through, and fall back to a safe one", async (
 test("library rows: albums, artists and tracks (the track's own artist), with image links", async () => {
   const a = (await call("/api/favourites?kind=albums&all=1")).body;
   assert.deepEqual(a.rows[0], { key: "102", title: "Abbey Road", artist: "The Beatles", year: 1969, format: "FLAC 44/16", image_src: "/api/dimage/imga" });
-  const ar = (await call("/api/favourites?kind=artists")).body;
+  const ar = (await call("/api/favourites?kind=artists&all=1")).body;
   assert.deepEqual(ar.rows.map((x) => [x.name, x.albums]), [["Fleetwood Mac", 7], ["Kate Bush", 3], ["The Beatles", 12]]);
   const t = (await call("/api/favourites?kind=tracks&all=1")).body;
   assert.equal(t.total, 4);
@@ -443,4 +445,28 @@ test("Composers lists only classical composers, by last name then first, from th
   const back = await call("/api/action", { hierarchy: "composers", session: "c1", restore_level: 0, reload: 4 });
   assert.deepEqual(back.body.items.map((i) => i.title), ["Carl Philipp Emanuel Bach", "Johann Sebastian Bach", "Ludwig van Beethoven", "Wolfgang Amadeus Mozart"]);
   assert.equal(back.body.list.count, 4);
+});
+
+test("Composers with the heart on lists only favourite classical composers, also after an action", async () => {
+  stubDeep(srv.deep, { roon_artists: (a) => {
+    const rows = (a.favorites ? ["Ludwig van Beethoven"] : ["Wolfgang Amadeus Mozart", "Ludwig van Beethoven"]).map((name) => ({ name }));
+    return { total: rows.length, rows };
+  } });
+  srv.deep.invalidate("");
+  const r = await call("/api/browse", { hierarchy: "composers", session: "c1", pop_all: true, favorites: true });
+  assert.deepEqual(r.body.items.map((i) => i.title), ["Ludwig van Beethoven"]);
+  assert.equal(r.body.list.count, 1);
+  assert.deepEqual(srv.deep.calls.at(-1).args.favorites, true);
+  const back = await call("/api/action", { hierarchy: "composers", session: "c1", restore_level: 0, reload: 1, favorites: true });
+  assert.deepEqual(back.body.items.map((i) => i.title), ["Ludwig van Beethoven"]);
+});
+
+test("refresh=1 (the heart was clicked) reads the favourites lists afresh instead of from the cache", async () => {
+  const n = () => srv.deep.calls.filter((x) => x.tool === "roon_artists").length;
+  await call("/api/favourites?kind=artists&sort=name");
+  const before = n();
+  await call("/api/favourites?kind=artists&sort=name");
+  assert.equal(n(), before, "second ask answered from the cache");
+  await call("/api/favourites?kind=artists&sort=name&refresh=1");
+  assert.ok(n() > before, "refresh asks Deep Roon again");
 });

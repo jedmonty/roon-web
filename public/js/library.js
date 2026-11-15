@@ -2,14 +2,14 @@
 // Roon Web: Albums / Artists / Tracks: favourites, sorting and infinite loading.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
-/* ---------- favourites filter (Albums and Tracks pages) ---------- */
-// The heart beside the page title shows only hearted albums / tracks. Roon's
+/* ---------- favourites filter (Albums, Artists, Composers and Tracks pages) ---------- */
+// The heart beside the page title shows only hearted albums / artists / composers / tracks. Roon's
 // browse lists can't be filtered, so the favourites come from deep-roon (via
 // the connector) and are drawn here. The choice is remembered per page.
-const FAV_PAGES = { albums: "albums", tracks: "tracks" };
+const FAV_PAGES = { albums: "albums", artists: "artists", composers: "composers", tracks: "tracks" };
 const Library = {
   // The heart on Albums / Tracks, remembered per page
-  favOn: { albums: lsGet("roonweb.fav.albums") === "on", tracks: lsGet("roonweb.fav.tracks") === "on" },
+  favOn: Object.fromEntries(Object.keys(FAV_PAGES).map((id) => [id, lsGet(`roonweb.fav.${id}`) === "on"])),
 };
 function favToggleHTML(id) {
   const on = !!Library.favOn[id];
@@ -21,6 +21,7 @@ function toggleFavourites(id) {
   if (!FAV_PAGES[id]) return;
   Library.favOn[id] = !Library.favOn[id];
   lsSet(`roonweb.fav.${id}`, Library.favOn[id] ? "on" : "off");
+  Library.refresh = true; // the next load reads the list afresh: the heart doubles as a refresh
   S.replaceNext = true; // same page, filtered: no new history entry
   openNav(id);
 }
@@ -71,6 +72,7 @@ async function loadFavourites(page, reset) {
     const offset = had;
     const q = new URLSearchParams({ kind: page.favKind, offset: String(offset) });
     if (page.all) q.set("all", "1");
+    if (reset && Library.refresh) { q.set("refresh", "1"); Library.refresh = false; }
     if (page.sort) { q.set("sort", page.sort.by); q.set("asc", page.sort.asc ? "1" : "0"); }
     const r = await api(`/api/favourites?${q}`);
     if (cur() !== page || gen !== (page.gen || 0)) return;

@@ -9,7 +9,7 @@ const albums = [
 ];
 const artists = [
   { key: "201", name: "Kate Bush", albums_in_library: 3, image: "ak" },
-  { key: "202", name: "Fleetwood Mac", albums_in_library: 7, image: "af" },
+  { key: "202", name: "Fleetwood Mac", albums_in_library: 7, image: "af", fav: true },
   { key: "203", name: "The Beatles", albums_in_library: 12, image: "ab" },
 ];
 const tracks = [
@@ -40,7 +40,7 @@ function libraryTools({ big } = {}) {
   return {
     roon_library: (a) => page(albums.filter((x) => !a.favorites || x.fav), a,
       { title: (x) => x.title, artist: (x) => x.artist, released: (x) => x.year }[a.sort || "artist"]),
-    roon_artists: (a) => page(artists, a, { name: (x) => x.name, albums: (x) => x.albums_in_library }[a.sort || "name"]),
+    roon_artists: (a) => page(artists.filter((x) => !a.favorites || x.fav), a, { name: (x) => x.name, albums: (x) => x.albums_in_library }[a.sort || "name"]),
     roon_tracks: (a) => page(allTracks.filter((x) => !a.favorites || x.fav), a,
       { title: (x) => x.title, artist: (x) => x.track_artist || x.artist, album: (x) => x.album, most_played: (x) => playCount(x.key) }[a.sort || "title"]),
     // like deep-roon: `since` (YYYY-MM-DD) keeps only plays from that day on

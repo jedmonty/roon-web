@@ -49,6 +49,7 @@ async function openNav(id, opts = {}) {
   try {
     const body = bbase(nav.hierarchy);
     if (nav.path) body.path = nav.path; else body.pop_all = true;
+    if (Library.refresh) { body.refresh = true; Library.refresh = false; }
     const r = await api("/api/browse", body);
     if (t !== S.token) return;
     S.stack = [makePage(r, { hierarchy: nav.hierarchy, nav })];

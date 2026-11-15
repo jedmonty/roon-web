@@ -76,12 +76,11 @@ test("an album card opens the album page; its play button plays it on the zone",
 
 /* ---------- My Artists ---------- */
 
-test("My Artists sorts by Name or Albums, has round photos and no heart", async (t) => {
+test("My Artists sorts by Name or Albums and has round photos", async (t) => {
   const c = await bootClient({ server: env.base, zones: [makeZone()] });
   t.after(c.close);
   await open(c, "artists");
   assert.equal(c.text(".page-sub"), "3 artists");
-  assert.equal(c.$(".fav-toggle"), null);
   assert.ok(c.$(".grid .card.round"));
   assert.deepEqual(titles(c, ".fsortbar .fsort"), ["Name▲", "Albums"]);
   assert.deepEqual(titles(c, ".grid .card-title"), ["Fleetwood Mac", "Kate Bush", "The Beatles"]);
@@ -89,6 +88,19 @@ test("My Artists sorts by Name or Albums, has round photos and no heart", async 
   c.click('[data-fav-sort="albums"]'); c.click('[data-fav-sort="albums"]');
   await c.until(() => c.text(".fsort.on") === "Albums▼" && c.text(".grid .card-title") === "The Beatles");
   assert.deepEqual(titles(c, ".grid .card-title"), ["The Beatles", "Fleetwood Mac", "Kate Bush"]);
+});
+
+test("the heart on My Artists shows only favourite artists", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()] });
+  t.after(c.close);
+  await open(c, "artists");
+  assert.equal(c.$(".fav-toggle").getAttribute("aria-pressed"), "false");
+  c.click(".fav-toggle");
+  await c.until(() => c.text(".page-sub") === "1 favourite artist");
+  assert.deepEqual(titles(c, ".grid .card-title"), ["Fleetwood Mac"]);
+  assert.equal(lastDeep("roon_artists").favorites, true);
+  assert.equal(c.window.localStorage.getItem("roonweb.fav.artists"), "on");
+  assert.ok(c.callsTo("/api/favourites").at(-1).query.refresh === "1", "the click reads the list afresh");
 });
 
 test("clicking an artist opens their page by name", async (t) => {

@@ -1,23 +1,33 @@
 "use strict";
-// Draws the app icons in public/icons/ (the page's purple circle and white dot)
-// for the web app manifest and iPhone/iPad home screens:  node tools/make-icons.js
+// Draws the app icons in public/icons/ for the web app manifest and iPhone/iPad
+// home screens:  node tools/make-icons.js
+// The "roon" lettering is redrawn as strokes to match Roon's logo (a small
+// raster was all there was to trace), so it stays sharp at any size.
 const fs = require("fs");
 const path = require("path");
 const sharp = require("sharp");
 
 const OUT = path.join(__dirname, "..", "public", "icons");
-const PURPLE = "#7166f0";
-// A circle on transparent ("any" purpose), or a full-bleed square that stays
-// good when a phone crops it to its own shape (maskable, and Apple's icon).
-const svg = (full) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  ${full ? `<rect width="512" height="512" fill="${PURPLE}"/>` : `<circle cx="256" cy="256" r="240" fill="${PURPLE}"/>`}
-  <circle cx="256" cy="256" r="${full ? 60 : 64}" fill="#fff"/></svg>`;
+const INK = "#1d1d20";
+// The wordmark: r, o, o, n; round-capped strokes 12 wide, in a box 74..564 by 86..232.
+const WORD = `<g fill="none" stroke="${INK}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M80 225V157A65 65 0 0 1 145 92"/>
+  <circle cx="227" cy="158" r="68"/>
+  <circle cx="375" cy="158" r="68"/>
+  <path d="M456 225V143A51 51 0 0 1 558 143V225"/>
+</g>`;
+// Centred on a white tile; the word is 76% of the width, inside the safe zone
+// a phone's round or squircle crop leaves (maskable icons). `round` gives the
+// plain icon its own rounded corners; the others are full-bleed squares.
+const svg = (round) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="${round ? 112 : 0}" fill="#fff"/>
+  <g transform="translate(256 256) scale(0.79) translate(-319 -159)">${WORD}</g></svg>`;
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, "icon.svg"), svg(false));
-  for (const [file, full, size] of [["icon-192.png", false, 192], ["icon-512.png", false, 512], ["maskable-512.png", true, 512], ["apple-touch-icon.png", true, 180]]) {
-    await sharp(Buffer.from(svg(full))).resize(size, size).png().toFile(path.join(OUT, file));
+  fs.writeFileSync(path.join(OUT, "icon.svg"), svg(true));
+  for (const [file, round, size] of [["icon-192.png", true, 192], ["icon-512.png", true, 512], ["maskable-512.png", false, 512], ["apple-touch-icon.png", false, 180]]) {
+    await sharp(Buffer.from(svg(round)), { density: 300 }).resize(size, size).png().toFile(path.join(OUT, file));
     console.log("wrote", file);
   }
 })();

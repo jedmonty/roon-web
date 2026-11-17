@@ -3,8 +3,9 @@
 // files are in, as on Roon's own Folders page. Roon's official API has no such
 // list, so it is built from Deep Roon: every library track (roon_tracks) and
 // where its file is (roon_track_files). Streaming tracks have no file and are
-// left out. The tree is built in the background on first use, held in memory
-// and rebuilt when it is half an hour old.
+// left out. The tree is built in the background on first use and held in
+// memory; it is rebuilt only when the page's Refresh button asks (?refresh=1),
+// and the old tree keeps being served while that runs.
 
 const express = require("express");
 const deep = require("../deeproon");
@@ -13,7 +14,6 @@ const { dimg } = require("../lib/text");
 
 const router = express.Router();
 
-const TTL = 30 * 60 * 1000;
 const PAGE = 100;        // tracks per roon_tracks call (its most)
 const FILES_AT_ONCE = 500; // track keys per roon_track_files call (its most)
 const PLAY_AT_ONCE = 60;   // keys per roon_play_tracks call (its most)
@@ -82,10 +82,11 @@ async function build() {
   return { root: top, prefix: top === root ? "" : null };
 }
 
-function ensure() {
+// Starts a build when there is no tree yet, or when `rebuild` asks for a fresh
+// one (the Refresh button). Otherwise the tree is kept as it is.
+function ensure(rebuild = false) {
   if (!deep.ready) return;
-  const stale = index.status === "ready" && Date.now() - index.builtAt > TTL;
-  if (index.promise || (index.status === "ready" && !stale)) return;
+  if (index.promise || (index.status === "ready" && !rebuild)) return;
   const first = index.status !== "ready";
   if (first) index.status = "building";
   index.error = null;
@@ -128,8 +129,7 @@ router.get("/api/folders", wrap(async (req, res) => {
   if (!deep.ready) return res.status(503).json({ error: "Folders need Deep Roon, which isn’t running", ...NO_DEEP });
   const path = pathFrom(req.query.path);
   if (!path) return res.status(400).json({ error: "“path” must be a JSON list of folder names" });
-  if (req.query.refresh === "1" && index.status !== "building") index.builtAt = 0;
-  ensure();
+  ensure(req.query.refresh === "1");
   if (index.status === "error") return res.status(502).json({ error: `Couldn’t read the folders: ${index.error}` });
   if (index.status !== "ready") return res.json({ status: "building", done: index.done, total: index.total });
   const node = nodeAt(path);

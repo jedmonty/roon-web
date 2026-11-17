@@ -32,15 +32,19 @@ async function openFolders(path, { stack } = {}) {
   navigated(page, route);
 }
 
-async function loadFolders(page) {
+// opts.refresh: ask the connector to read the library again (the Refresh button).
+// It keeps serving the old tree meanwhile, so the page asks again until it says it's done.
+async function loadFolders(page, { refresh } = {}) {
   if (page.loading) return;
   page.loading = true;
   try {
-    const r = await api(`/api/folders?path=${encodeURIComponent(JSON.stringify(page.path))}`);
+    const r = await api(`/api/folders?path=${encodeURIComponent(JSON.stringify(page.path))}${refresh ? "&refresh=1" : ""}`);
     if (!S.stack.includes(page)) return;
     page.error = null;
-    if (r.status === "ready") { page.data = r; page.status = null; }
-    else { page.status = r; setTimeout(() => { if (cur() === page && !page.data) loadFolders(page); }, FOLDER_POLL_MS); }
+    if (r.status === "ready") {
+      page.data = r; page.status = null; page.refreshing = !!r.refreshing;
+      if (r.refreshing) setTimeout(() => { if (cur() === page) loadFolders(page); }, FOLDER_POLL_MS);
+    } else { page.status = r; setTimeout(() => { if (cur() === page && !page.data) loadFolders(page); }, FOLDER_POLL_MS); }
   } catch (e) {
     if (!S.stack.includes(page)) return;
     page.error = e.message;
@@ -83,7 +87,8 @@ function renderFolders(page) {
     ? `<div class="actions-row"><div class="split"><button data-action="folder-play" data-mode="now">${icon("play")}<span>Play now</span></button><button data-action="folder-play-menu" aria-label="More play options">${icon("down")}</button></div></div>`
     : "";
   view.innerHTML = `<div class="page wide">
-    <div class="title-row"><h1 class="page-title">${esc(folderTitle(page))}</h1></div>
+    <div class="title-row"><h1 class="page-title">${esc(folderTitle(page))}</h1>
+      <button class="fav-toggle refresh-btn${page.refreshing ? " spinning" : ""}" data-action="folder-refresh" aria-label="Refresh the folders" title="${page.refreshing ? "Reading your library…" : "Read the library again"}" ${page.refreshing ? "disabled" : ""}>${icon("refresh")}</button></div>
     ${folderCrumbsHTML(page)}
     <p class="page-sub">${d ? `${fmtNum(d.count)} track${d.count === 1 ? "" : "s"}` : ""}</p>
     ${play}
@@ -123,6 +128,7 @@ function showFolderTrackActions(page, i, anchor) {
 
 const folderAt = (a) => { const page = cur(); return page && page.data ? { page, f: page.data.folders[Number(a.dataset.i)] } : {}; };
 Object.assign(ACTIONS, {
+  "folder-refresh": () => { const page = cur(); if (page && page.kind === "folders" && !page.refreshing && !page.loading) { page.refreshing = true; renderFolders(page); loadFolders(page, { refresh: true }); } },
   "folder-open": (a) => { const { page, f } = folderAt(a); if (f) openFolders([...page.path, f.name]); },
   "folder-more": (a) => { const { page, f } = folderAt(a); if (f) folderMenu(a, f.name, { path: [...page.path, f.name] }); },
   "folder-go": (a) => { const page = cur(); if (page) openFolders(page.path.slice(0, Number(a.dataset.up))); },

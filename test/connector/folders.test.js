@@ -60,6 +60,23 @@ test("a folder that isn't there is a 404; a bad path is a 400", async () => {
   assert.equal((await call("/api/folders?path=nonsense")).status, 400);
 });
 
+test("the tree is only read again when asked: a plain ask never rebuilds, ?refresh=1 does, and the old tree is served meanwhile", async () => {
+  await ready([]);
+  stubDeep(srv.deep, tools);
+  const reads = () => srv.deep.calls.filter((c) => c.tool === "roon_tracks").length;
+  srv.deep.calls = [];
+  const plain = await folders([]);
+  assert.equal(plain.body.refreshing, false);
+  assert.equal(reads(), 0);
+  const r = await call(`/api/folders?path=${encodeURIComponent("[]")}&refresh=1`);
+  assert.equal(r.body.status, "ready");
+  assert.equal(r.body.refreshing, true);
+  assert.equal(r.body.count, 4);
+  for (let i = 0; i < 100 && (await folders([])).body.refreshing; i++) await new Promise((s) => setTimeout(s, 20));
+  assert.ok(reads() > 0, "the library was read again");
+  assert.equal((await folders([])).body.refreshing, false);
+});
+
 test("playing a folder plays everything under it, in folder order, on the chosen zone", async () => {
   await ready([]);
   stubDeep(srv.deep, tools);

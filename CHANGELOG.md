@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Added
+- **Refresh button on Folders**: the folder tree is no longer rebuilt every half hour. It is kept until you press the Refresh button beside the page title, which reads the library again (the old tree stays on screen, and the button spins, until the new one is ready).
 - **A Back button in the installed app**: an installed app's window has no browser Back arrow, so a Back button appears at the left of the top bar (only there, and only when there is somewhere to go back to). It does what the browser's Back does.
 - **Install as an app (PWA)**: a web app manifest, icons and a small service worker, so Roon Web can be added to the home screen or installed from the browser and opens in its own window. The worker only keeps the page's own files; it never touches Roon data or the API. Browsers need https (or localhost) to install it, so use the hosted site or a tunnel when away from this PC. `tools/make-icons.js` redraws the icons.
 - **A heart on album, artist and composer pages**: marks it as a favourite in Roon (or removes the heart). The Albums, Artists and Composers favourites lists are refreshed straight away. This is the one thing Roon Web writes to your library, only when you click it; artist and composer hearts rely on the Deep Roon patch.

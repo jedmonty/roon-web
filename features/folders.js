@@ -135,7 +135,7 @@ router.get("/api/folders", wrap(async (req, res) => {
   const node = nodeAt(path);
   if (!node) return res.status(404).json({ error: "That folder isn’t there any more" });
   res.json({
-    status: "ready", refreshing: !!index.promise, path, count: node.count,
+    status: "ready", refreshing: !!index.promise, ...(index.promise ? { done: index.done, total: index.total } : {}), path, count: node.count,
     folders: [...node.dirs.values()].sort((a, b) => collator.compare(a.name, b.name)).map((d) => ({ name: d.name, tracks: d.count })),
     tracks: node.tracks.slice().sort(byFile).map(publicTrack),
   });

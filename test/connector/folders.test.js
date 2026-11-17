@@ -71,6 +71,7 @@ test("the tree is only read again when asked: a plain ask never rebuilds, ?refre
   const r = await call(`/api/folders?path=${encodeURIComponent("[]")}&refresh=1`);
   assert.equal(r.body.status, "ready");
   assert.equal(r.body.refreshing, true);
+  assert.ok("done" in r.body && "total" in r.body, "progress is reported while it runs");
   assert.equal(r.body.count, 4);
   for (let i = 0; i < 100 && (await folders([])).body.refreshing; i++) await new Promise((s) => setTimeout(s, 20));
   assert.ok(reads() > 0, "the library was read again");

@@ -43,7 +43,7 @@ test("the Refresh button asks the connector to read the library again and shows 
   const NEW = { ...TOP, count: 4, folders: [...TOP.folders, { name: "Soul", tracks: 1 }] };
   const c = await bootClient({ zones: [makeZone()], routes: { "/api/folders": (req) => {
     if (req.query.refresh === "1") { asks = 1; return { ...TOP, refreshing: true }; }
-    return asks === 0 ? TOP : ++asks < 3 ? { ...TOP, refreshing: true } : NEW;
+    return asks === 0 ? TOP : ++asks < 3 ? { ...TOP, refreshing: true, done: 200, total: 400 } : NEW;
   } } });
   t.after(c.close);
   c.click('[data-action="nav"][data-id="folders"]');
@@ -51,6 +51,7 @@ test("the Refresh button asks the connector to read the library again and shows 
   c.click('[data-action="folder-refresh"]');
   await c.until(() => c.callsTo("/api/folders").some((x) => x.query.refresh === "1"));
   await c.until(() => c.$(".refresh-btn.spinning"));
+  await c.until(() => /50%/.test(c.text(".folder-progress")), 5000);
   await c.until(() => c.$$(".rows .row").length === 3, 8000);
   assert.ok(!c.$(".refresh-btn.spinning"));
 });

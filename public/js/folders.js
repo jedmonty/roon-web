@@ -54,6 +54,9 @@ async function loadFolders(page, { refresh } = {}) {
 
 const folderTitle = (page) => (page.path.length ? page.path[page.path.length - 1] : "Folders");
 
+// "42%" while the connector reads the library again; nothing until it knows the total.
+const refreshPercent = (d) => (d && d.total ? `${Math.min(100, Math.floor((d.done / d.total) * 100))}%` : "");
+
 function folderCrumbsHTML(page) {
   if (!page.path.length) return "";
   const crumb = (name, upTo) => `<button class="linkish" data-action="folder-go" data-up="${upTo}">${esc(name)}</button>`;
@@ -90,7 +93,7 @@ function renderFolders(page) {
     <div class="title-row"><h1 class="page-title">${esc(folderTitle(page))}</h1>
       <button class="fav-toggle refresh-btn${page.refreshing ? " spinning" : ""}" data-action="folder-refresh" aria-label="Refresh the folders" title="${page.refreshing ? "Reading your library…" : "Read the library again"}" ${page.refreshing ? "disabled" : ""}>${icon("refresh")}</button></div>
     ${folderCrumbsHTML(page)}
-    <p class="page-sub">${d ? `${fmtNum(d.count)} track${d.count === 1 ? "" : "s"}` : ""}</p>
+    <p class="page-sub">${d ? `${fmtNum(d.count)} track${d.count === 1 ? "" : "s"}` : ""}${page.refreshing ? ` · <span class="folder-progress">Refreshing… ${refreshPercent(d)}</span>` : ""}</p>
     ${play}
     ${body}
   </div>`;

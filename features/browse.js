@@ -6,6 +6,7 @@ const express = require("express");
 const { requireCore, wrap } = require("../lib/http");
 const { Memo } = require("../lib/memo");
 const deep = require("../deeproon");
+const { libraryChanged } = require("../lib/freshness");
 const { norm, dimg } = require("../lib/text");
 const {
   inSession, browseP, loadP, browseBase, listOf, loadAll, browseAndLoad, browsePath,
@@ -18,7 +19,7 @@ const router = express.Router();
 // songwriter credited on a track. Deep Roon knows which composers are classical
 // (roon_artists with classical: true), so the list is cut down to those, by
 // name. Without Deep Roon (or if it fails) the list stays as Roon gives it.
-const classicalNames = new Memo({ max: 2 });
+// Kept in Deep Roon's cache under "lib:…" keys, so lib/freshness forgets them with the library lists.
 async function loadClassicalNames(favorites) {
   const names = new Map(); // name -> portrait (a Deep Roon image key, or null)
   for (let offset = 0; offset < 20000; offset += 100) {
@@ -32,7 +33,7 @@ async function loadClassicalNames(favorites) {
 async function onlyClassical(r, favorites) {
   if (!deep.ready || !r || !r.items) return r;
   let names;
-  try { names = await classicalNames.get(favorites ? "favs" : "names", favorites ? 60 * 1000 : 10 * 60 * 1000, () => loadClassicalNames(favorites)); } catch { return r; }
+  try { names = await deep.cached(`lib:classical:${favorites ? "favs" : "names"}`, favorites ? 60 * 1000 : 10 * 60 * 1000, () => loadClassicalNames(favorites)); } catch { return r; }
   if (!names.size && !favorites) return r;
   // Roon's browse list gives composers no picture; Deep Roon has the portraits
   // (paintings and photographs) Roon's own apps show.
@@ -73,7 +74,7 @@ router.post("/api/browse", requireCore, wrap(async (req, res) => {
     for (const k of ["item_key", "input", "pop_all", "pop_levels", "refresh_list"]) {
       if (b[k] !== undefined && b[k] !== null) opts[k] = b[k];
     }
-    if (isComposersRoot(b) && b.refresh === true) classicalNames.clear();
+    if (isComposersRoot(b) && b.refresh === true) libraryChanged();
     if (isComposersRoot(b)) return browseAndLoad(opts, ALL_COMPOSERS).then((r) => onlyClassical(r, b.favorites === true));
     return browseAndLoad(opts, count);
   });
@@ -203,7 +204,4 @@ function countLibrary() {
   });
 }
 
-// Composers' favourite names were read before a heart changed: read them again.
-const forgetFavourites = () => { classicalNames.clear(); };
-
-module.exports = { router, resetStats, forgetFavourites };
+module.exports = { router, resetStats };

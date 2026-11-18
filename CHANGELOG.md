@@ -4,6 +4,9 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 
 ## Unreleased
 
+### Changed
+- **Caches are cleared by events, not remembered by key**: the library lists and the classical-composer names behind Composers now share one cache, cleared together when a heart changes or a list is read afresh (`lib/freshness.js` names the events). Behaviour is the same; the time limits stay as a backstop because Roon doesn't announce library changes.
+
 ### Added
 - **The Folders tree survives a restart**: it is saved to `folders-tree.json` in the data folder, so after the connector restarts Folders opens at once instead of reading the whole library again. Press Refresh to read it again; the button's tooltip says when it was last read.
 - **Refresh button on Folders**: the folder tree is no longer rebuilt every half hour. It is kept until you press the Refresh button beside the page title, which reads the library again (the old tree stays on screen, with a percentage and a spinning button, until the new one is ready).

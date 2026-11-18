@@ -5,6 +5,7 @@
 
 const express = require("express");
 const deep = require("../deeproon");
+const { historyChanged } = require("../lib/freshness");
 const History = require("../history");
 const { broadcast } = require("../lib/context");
 const { requireCore, wrap } = require("../lib/http");
@@ -30,8 +31,7 @@ const history = new History((kind) => {
     const started = historyStarted;
     historyStarted = false;
     if (started) {
-      deep.invalidate("hist:");
-      deep.invalidate("shelves");
+      historyChanged();
       broadcast({ type: "history" });
     } else broadcast({ type: "history", progress: true });
   }, deep.ready ? HISTORY_NOTIFY.deep : HISTORY_NOTIFY.local);

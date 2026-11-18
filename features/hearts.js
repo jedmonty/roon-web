@@ -3,13 +3,13 @@
 // and hearting / un-hearting it. Roon Web is otherwise read-only for hearts;
 // this is the one place it writes them, only when asked to by a click.
 // The favourites lists (Albums / Artists / Composers pages) are cached for a
-// minute: a change forgets them at once, so the next look is up to date.
+// minute: a change forgets them at once (lib/freshness), so the next look is up to date.
 
 const express = require("express");
 const deep = require("../deeproon");
 const { wrap, NO_DEEP } = require("../lib/http");
 const { same } = require("../lib/text");
-const browse = require("./browse");
+const { libraryChanged } = require("../lib/freshness");
 
 const router = express.Router();
 
@@ -62,8 +62,7 @@ router.post("/api/favourite", wrap(async (req, res) => {
   if (!found) return res.status(404).json({ error: `Roon has no ${p.kind} called ${p.title}` });
   const r = await deep.call("roon_favorite", { kind: p.kind, key: found.key, on });
   // The lists that show hearts are stale now.
-  deep.invalidate("lib:");
-  browse.forgetFavourites();
+  libraryChanged();
   res.json({ ok: r.ok !== false, favorite: r.favorite === undefined ? on : !!r.favorite, note: r.note });
 }));
 

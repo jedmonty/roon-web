@@ -5,6 +5,7 @@
 
 const express = require("express");
 const deep = require("../deeproon");
+const { libraryChanged } = require("../lib/freshness");
 const { requireCore, wrap, NO_DEEP, zoneOf } = require("../lib/http");
 const { dimg } = require("../lib/text");
 const { trackExtras } = require("./track-extras");
@@ -24,7 +25,7 @@ router.get("/api/favourites", wrap(async (req, res) => {
   const all = req.query.all === "1";
   const sort = LIB_SORTS[kind].includes(req.query.sort) ? req.query.sort : LIB_SORTS[kind][0];
   const asc = req.query.asc !== "0";
-  if (req.query.refresh === "1" && offset === 0) deep.invalidate("lib:"); // the heart was clicked: read the lists afresh
+  if (req.query.refresh === "1" && offset === 0) libraryChanged(); // the heart was clicked: read the lists afresh
   if (!deep.ready) return res.status(503).json({ error: `${all ? "Sorting this list needs" : "Favourites need"} Deep Roon, which isn’t running`, ...NO_DEEP });
   const fav = all ? {} : { favorites: true };
   const tool = { albums: "roon_library", artists: "roon_artists", tracks: "roon_tracks" }[kind];

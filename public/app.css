@@ -223,6 +223,8 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 .row .more:hover { background: var(--line); color: var(--text); }
 .row .chev svg, .row .more svg { width: 18px; height: 18px; }
 .row.playing .row-title { color: var(--accent); }
+/* Stands in for a row or card scrolled far out of view (public/js/windowing.js); its height is set to the original's. */
+.wph { flex: none; }
 /* An album's tracks: Length always; Plays and Last played join as the list
    gets wide enough (--rx holds the widths of the ones that fit). */
 .rows.album { container: albumrows / inline-size; }

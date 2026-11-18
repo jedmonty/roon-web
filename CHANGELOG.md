@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Long lists stay light**: in Albums, Artists, Tracks, Composers and other long lists, once there are 300 or more rows, those scrolled far out of view are swapped for empty placeholders of the same height and drawn again as they come near. The list keeps its length and scroll position, but its DOM stays at a few hundred nodes instead of tens of thousands (900 tracks were about 20,000). Rows in use (focused) are left alone. Ctrl+F finds only the rows currently drawn; the filter box searches the whole list.
 - **Caches are cleared by events, not remembered by key**: the library lists and the classical-composer names behind Composers now share one cache, cleared together when a heart changes or a list is read afresh (`lib/freshness.js` names the events). Behaviour is the same; the time limits stay as a backstop because Roon doesn't announce library changes.
 
 ### Added

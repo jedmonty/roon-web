@@ -127,6 +127,7 @@ function renderListBody(page) {
   const body = $("#listBody");
   if (!body) return;
   const sections = sectionsOf(page);
+  windowing.reset();
   if (!sections.length) {
     body.innerHTML = `<div class="empty"><p>${page.filter ? "Nothing matches that filter." : (page.nav && Library.favOn[page.nav.id] ? `No favourite ${page.nav.unit} yet. Heart some in Roon.` : "Nothing here.")}</p></div>`;
     return;
@@ -137,6 +138,7 @@ function renderListBody(page) {
     const head = sec.title ? `<h2 class="section-title">${esc(sec.title)}</h2>` : "";
     return head + itemsHTML(mode, sec.items, page);
   }).join("") + (hasMore(page) ? sentinelHTML("sentinel") : "");
+  body.querySelectorAll(".ftable, .grid, .rows").forEach((c) => windowing.watch(c));
   pager.watch(page, "#sentinel", () => loadMore(page));
   if (body.querySelector(".genre-grid")) loadGenreImages(page);
 }

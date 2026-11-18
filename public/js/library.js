@@ -98,6 +98,7 @@ function appendFavourites(page, from) {
   if (!box) return false;
   const rowHTML = { tracks: favTrackRowHTML, albums: favAlbumCardHTML, artists: libArtistCardHTML }[page.favKind];
   box.insertAdjacentHTML("beforeend", page.items.slice(from).map((x, k) => rowHTML(x, from + k)).join(""));
+  windowing.watch(box);
   pager.added(page, "#fSentinel", () => loadFavourites(page, false), page.items.length < page.total);
   return true;
 }
@@ -147,12 +148,14 @@ function renderFavourites(page) {
   else if (page.favKind === "artists") body = `<div class="fgrid">${head}<div class="grid">${items.map(libArtistCardHTML).join("")}</div></div>`;
   else body = `<div class="ftable">${head}${items.map(favTrackRowHTML).join("")}</div>`;
   const more = items && items.length < page.total;
+  windowing.reset();
   view.innerHTML = `<div class="page wide">
     <div class="title-row"><h1 class="page-title">${esc(title)}</h1>${FAV_PAGES[page.favKind] ? favToggleHTML(page.favKind) : ""}</div>
     <p class="page-sub">${items ? `${fmtNum(page.total)} ${what}${page.total === 1 ? "" : "s"}` : page.all ? "" : "Favourites"}</p>
     ${body}
     ${more ? sentinelHTML("fSentinel") : ""}
   </div>`;
+  windowing.watch(view.querySelector(".ftable, .fgrid .grid"));
   pager.watch(page, "#fSentinel", () => loadFavourites(page, false));
 }
 async function playFavourites(body, done) {
@@ -225,6 +228,7 @@ async function loadMore(page) {
     if (!hasHeaders && !page.filter && last && page.lastMode) {
       // Add the new rows to the end of the last section (no redraw).
       last.insertAdjacentHTML("beforeend", itemsInnerHTML(page.lastMode, fresh.map((item, k) => ({ item, i: start + k })), page));
+      windowing.watch(last);
       pager.added(page, "#sentinel", () => loadMore(page), hasMore(page));
     } else {
       const top = view.scrollTop;

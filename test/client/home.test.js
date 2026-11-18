@@ -21,6 +21,20 @@ test("Home greets, shows the library counters and links them to their pages", as
   assert.deepEqual(c.$$(".stat").map((e) => e.dataset.id), ["artists", "albums", "tracks", "composers"]);
 });
 
+test("a library count the connector couldn't read shows a dash, and is asked for again until it arrives", async (t) => {
+  let asks = 0;
+  const full = { artists: 10, albums: 20, tracks: 300, composers: 5 };
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/stats": () => (++asks === 1 ? { ...full, artists: null } : full) } });
+  t.after(c.close);
+  await c.until(() => c.$$(".stat b").length === 4 && c.text(".stat b") === "—");
+  assert.deepEqual(c.$$(".stat b").map((e) => e.textContent), ["—", "20", "300", "5"]);
+  // The page's own retry (4 s on, shortened here) asks again and fills the count in
+  c.run("Home.statsRetryMs = 30; loadStats(2)");
+  await c.until(() => c.text(".stat b") === "10");
+  assert.deepEqual(c.$$(".stat b").map((e) => e.textContent), ["10", "20", "300", "5"]);
+  assert.ok(asks >= 2);
+});
+
 test("Recent activity switches between Played and Added", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes: { "/api/shelves": () => shelves } });
   t.after(c.close);

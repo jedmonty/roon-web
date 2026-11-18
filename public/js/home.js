@@ -86,6 +86,7 @@ function notPairedHTML() {
 // What Home shows, kept between visits (each with the time it was fetched).
 const Home = {
   stats: null,          // library counts
+  statsRetryMs: 4000,   // how long before asking for them again when one is missing (times the attempt)
   shelves: null,        // Recent activity: played / added
   gfy: null,            // Genres for you
   activityTab: "played", // which Recent activity tab is showing
@@ -147,11 +148,19 @@ function renderHome() {
         renderActivity();
       }).catch(() => {});
     }
-    if (!Home.stats) {
-      Home.stats = {};
-      api("/api/stats").then((s) => { Home.stats = s; if (cur() && cur().kind === "home") renderHome(); }).catch(() => { Home.stats = null; });
-    }
+    if (!Home.stats) { Home.stats = {}; loadStats(); }
   }
+}
+
+// The library counts. A count the connector couldn't read (null) or a failed ask is tried
+// again a few times, a little later each time, rather than leaving dashes until Home is reopened.
+function loadStats(attempt = 1) {
+  const again = () => { if (attempt < 4) setTimeout(() => loadStats(attempt + 1), Home.statsRetryMs * attempt); else Home.stats = null; };
+  api("/api/stats").then((s) => {
+    Home.stats = s;
+    if (cur() && cur().kind === "home") renderHome();
+    if (Object.values(s).some((v) => v == null)) again();
+  }).catch(again);
 }
 
 function renderActivity() {

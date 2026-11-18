@@ -186,28 +186,35 @@ router.post("/api/play-from-here", requireCore, wrap(async (req, res) => {
 }));
 
 // How many artists, albums, composers and tracks the library has (Home).
-// Every tab's Home asks; one count every 5 minutes answers them all.
+// Every tab's Home asks; one count every 5 minutes answers them all, but only
+// a complete one: if a count couldn't be read (Roon busy or still starting) the
+// answer isn't kept, so the next ask tries again instead of showing blanks for 5 minutes.
 const stats = new Memo({ max: 2 });
 const resetStats = () => stats.clear();
 router.get("/api/stats", requireCore, wrap(async (req, res) => {
-  res.json(await stats.get("counts", 5 * 60 * 1000, countLibrary));
+  const counts = await stats.get("counts", 5 * 60 * 1000, countLibrary);
+  if (Object.values(counts).some((v) => v == null)) stats.delete("counts");
+  res.json(counts);
 }));
+// One count, tried twice: a first read right after a start or a heavy load can fail.
+async function counted(read) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const r = await read();
+      return r.list ? r.list.count : null;
+    } catch { if (attempt >= 2) return null; }
+  }
+}
 function countLibrary() {
   const session = "stats";
   return inSession(session, async () => {
     const out = {};
     for (const h of ["artists", "albums", "composers"]) {
-      try {
-        let r;
-        if (h === "composers") r = await onlyClassical(await browseAndLoad({ hierarchy: h, multi_session_key: session, pop_all: true }, ALL_COMPOSERS));
-        else r = await browseP({ hierarchy: h, multi_session_key: session, pop_all: true });
-        out[h] = r.list ? r.list.count : null;
-      } catch { out[h] = null; }
+      out[h] = await counted(() => (h === "composers"
+        ? browseAndLoad({ hierarchy: h, multi_session_key: session, pop_all: true }, ALL_COMPOSERS).then((r) => onlyClassical(r))
+        : browseP({ hierarchy: h, multi_session_key: session, pop_all: true })));
     }
-    try {
-      const r = await browsePath({ hierarchy: "browse", multi_session_key: session }, ["Library", "Tracks"], 1);
-      out.tracks = r.list ? r.list.count : null;
-    } catch { out.tracks = null; }
+    out.tracks = await counted(() => browsePath({ hierarchy: "browse", multi_session_key: session }, ["Library", "Tracks"], 1));
     return out;
   });
 }

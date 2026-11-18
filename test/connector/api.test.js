@@ -444,6 +444,26 @@ test("History comes from Roon's own play history, or Roon Web's when Deep Roon f
   assert.equal(local.source, "local");
 });
 
+test("Home's counts: a count that fails once is read again; one that keeps failing is null and isn't kept for 5 minutes", async () => {
+  const { resetStats } = require("../../features/browse");
+  const real = env.browse.browse.bind(env.browse);
+  let failArtists = 0;
+  env.browse.browse = (o, cb) => (o.hierarchy === "artists" && failArtists > 0 ? (failArtists--, setImmediate(() => cb("Error"))) : real(o, cb));
+  try {
+    resetStats();
+    failArtists = 1; // the first read fails, the second works
+    const once = (await call("/api/stats")).body;
+    assert.equal(once.artists, 0, "read again, and counted");
+    resetStats();
+    failArtists = 2; // both reads fail
+    const down = (await call("/api/stats")).body;
+    assert.equal(down.artists, null);
+    assert.equal(typeof down.albums, "number", "the other counts are still there");
+    const later = (await call("/api/stats")).body; // asked again at once: not the kept null
+    assert.equal(later.artists, 0);
+  } finally { env.browse.browse = real; env.browse.sessions.delete("composers|stats"); resetStats(); }
+});
+
 test("Composers lists only classical composers, by last name then first, from the whole list; Home counts the same", async () => {
   const filler = Array.from({ length: 2500 }, (_, n) => `Songwriter ${String(n).padStart(4, "0")}`);
   env.browse.tree.composers = { title: "Composers", children: [...filler, "Wolfgang Amadeus Mozart", "Lennon–McCartney", "Ludwig van Beethoven", "Johann Sebastian Bach", "Carl Philipp Emanuel Bach"].map((title) => ({ title, hint: "list", children: [] })) };

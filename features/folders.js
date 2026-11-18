@@ -4,13 +4,17 @@
 // list, so it is built from Deep Roon: every library track (roon_tracks) and
 // where its file is (roon_track_files). Streaming tracks have no file and are
 // left out. The tree is built in the background on first use and held in
-// memory; it is rebuilt only when the page's Refresh button asks (?refresh=1),
-// and the old tree keeps being served while that runs.
+// memory and saved to DATA_DIR/folders-tree.json, so a restart serves it at once
+// instead of reading the whole library again. It is rebuilt only when the page's
+// Refresh button asks (?refresh=1); the old tree keeps being served meanwhile.
 
+const fs = require("fs");
+const path = require("path");
 const express = require("express");
 const deep = require("../deeproon");
 const { wrap, requireCore, zoneOf, NO_DEEP } = require("../lib/http");
 const { dimg } = require("../lib/text");
+const { DATA_DIR } = require("../lib/context");
 
 const router = express.Router();
 
@@ -18,6 +22,8 @@ const PAGE = 100;        // tracks per roon_tracks call (its most)
 const FILES_AT_ONCE = 500; // track keys per roon_track_files call (its most)
 const PLAY_AT_ONCE = 60;   // keys per roon_play_tracks call (its most)
 const PLAY_MAX = 1000;     // the most one "play this folder" queues
+const SAVED = path.join(DATA_DIR, "folders-tree.json");
+const SAVED_VERSION = 1;
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 const index = { status: "idle", done: 0, total: 0, builtAt: 0, root: null, error: null, promise: null };
@@ -43,8 +49,21 @@ function splitPath(p) {
   return { dirs: parts.slice(0, -1), file: parts[parts.length - 1] || "" };
 }
 
+// What is saved: one row per track, [folders, file name, key, title, artist,
+// album, album artist, length, format, image], so the tree can be made again.
+const toRow = (dirs, t) => [dirs, t.file, t.key, t.title, t.artist, t.album, t.album_artist, t.length, t.format, t.image_src];
+const fromRow = (r) => ({ dirs: r[0], track: { file: r[1], key: r[2], title: r[3], artist: r[4], album: r[5], album_artist: r[6], length: r[7], format: r[8], image_src: r[9] } });
+
+// Folders every track shares (D:\Music, /Volumes/Library …) aren't worth a click each.
+function collapse(root) {
+  let top = root;
+  while (!top.tracks.length && top.dirs.size === 1) top = [...top.dirs.values()][0];
+  return top;
+}
+
 async function build() {
   const root = newNode("Folders");
+  const rows = [];
   index.done = 0;
   index.total = 0;
   let pending = [];
@@ -58,7 +77,9 @@ async function build() {
       const p = paths.get(t.key);
       if (!p) continue;
       const { dirs, file } = splitPath(p);
-      insert(root, dirs, { ...t, file });
+      const track = { ...t, file };
+      insert(root, dirs, track);
+      rows.push(toRow(dirs, track));
     }
   };
   for (let offset = 0; ; offset += PAGE) {
@@ -76,10 +97,26 @@ async function build() {
     if (!rows.length || offset + rows.length >= index.total) break;
   }
   await flush();
-  // Folders every track shares (D:\Music, /Volumes/Library …) aren't worth a click each.
-  let top = root;
-  while (!top.tracks.length && top.dirs.size === 1) top = [...top.dirs.values()][0];
-  return { root: top, prefix: top === root ? "" : null };
+  return { root: collapse(root), rows };
+}
+
+// The tree saved by an earlier run, or null (no file, or not one of ours).
+async function loadSaved() {
+  try {
+    const saved = JSON.parse(await fs.promises.readFile(SAVED, "utf8"));
+    if (!saved || saved.v !== SAVED_VERSION || !Array.isArray(saved.rows) || !saved.rows.length) return null;
+    const root = newNode("Folders");
+    for (const r of saved.rows) { const { dirs, track } = fromRow(r); insert(root, dirs, track); }
+    return { root: collapse(root), builtAt: Number(saved.builtAt) || Date.now() };
+  } catch { return null; }
+}
+
+// Written after a build (atomically: a crash mid-write leaves the old file).
+async function save(rows, builtAt) {
+  try {
+    await fs.promises.writeFile(`${SAVED}.tmp`, JSON.stringify({ v: SAVED_VERSION, builtAt, rows }));
+    await fs.promises.rename(`${SAVED}.tmp`, SAVED);
+  } catch (e) { console.warn(`[folders] couldn't save the folder tree: ${e.message}`); }
 }
 
 // Starts a build when there is no tree yet, or when `rebuild` asks for a fresh
@@ -90,14 +127,24 @@ function ensure(rebuild = false) {
   const first = index.status !== "ready";
   if (first) index.status = "building";
   index.error = null;
-  index.promise = build().then((r) => {
+  const fresh = async () => {
+    const r = await build();
+    const builtAt = Date.now();
     index.root = r.root;
     index.status = "ready";
-    index.builtAt = Date.now();
-  }).catch((e) => {
-    index.error = e.message;
-    if (first) index.status = "error"; // else keep serving the old tree
-  }).finally(() => { index.promise = null; });
+    index.builtAt = builtAt;
+    await save(r.rows, builtAt);
+  };
+  // The first time after a start: the saved tree if there is one. A refresh always reads the library.
+  index.promise = (first && !rebuild && index.status === "building" ? loadSaved() : Promise.resolve(null))
+    .then(async (saved) => {
+      if (saved) { index.root = saved.root; index.status = "ready"; index.builtAt = saved.builtAt; return; }
+      await fresh();
+    })
+    .catch((e) => {
+      index.error = e.message;
+      if (first) index.status = "error"; // else keep serving the old tree
+    }).finally(() => { index.promise = null; });
 }
 
 function pathFrom(q) {
@@ -135,7 +182,7 @@ router.get("/api/folders", wrap(async (req, res) => {
   const node = nodeAt(path);
   if (!node) return res.status(404).json({ error: "That folder isn’t there any more" });
   res.json({
-    status: "ready", refreshing: !!index.promise, ...(index.promise ? { done: index.done, total: index.total } : {}), path, count: node.count,
+    status: "ready", built_at: index.builtAt, refreshing: !!index.promise, ...(index.promise ? { done: index.done, total: index.total } : {}), path, count: node.count,
     folders: [...node.dirs.values()].sort((a, b) => collator.compare(a.name, b.name)).map((d) => ({ name: d.name, tracks: d.count })),
     tracks: node.tracks.slice().sort(byFile).map(publicTrack),
   });

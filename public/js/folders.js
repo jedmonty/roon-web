@@ -91,7 +91,7 @@ function renderFolders(page) {
     : "";
   view.innerHTML = `<div class="page wide">
     <div class="title-row"><h1 class="page-title">${esc(folderTitle(page))}</h1>
-      <button class="fav-toggle refresh-btn${page.refreshing ? " spinning" : ""}" data-action="folder-refresh" aria-label="Refresh the folders" title="${page.refreshing ? "Reading your library…" : "Read the library again"}" ${page.refreshing ? "disabled" : ""}>${icon("refresh")}</button></div>
+      <button class="fav-toggle refresh-btn${page.refreshing ? " spinning" : ""}" data-action="folder-refresh" aria-label="Refresh the folders" title="${page.refreshing ? "Reading your library…" : `Read the library again${d && d.built_at ? ` (last read ${new Date(d.built_at).toLocaleString()})` : ""}`}" ${page.refreshing ? "disabled" : ""}>${icon("refresh")}</button></div>
     ${folderCrumbsHTML(page)}
     <p class="page-sub">${d ? `${fmtNum(d.count)} track${d.count === 1 ? "" : "s"}` : ""}${page.refreshing ? ` · <span class="folder-progress">Refreshing… ${refreshPercent(d)}</span>` : ""}</p>
     ${play}

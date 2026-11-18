@@ -1,9 +1,12 @@
 "use strict";
 // The Folders page: the library's local tracks by the folders their files are
 // in, built from Deep Roon's track list and file paths.
+const fs = require("fs");
+const path = require("path");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { startServer, stopServer, stubDeep, api, srv } = require("../helpers/server");
+const { index } = require("../../features/folders");
 
 const FILES = {
   1: "/music/Rock/Fleetwood Mac/Rumours/02 Dreams.flac",
@@ -76,6 +79,28 @@ test("the tree is only read again when asked: a plain ask never rebuilds, ?refre
   for (let i = 0; i < 100 && (await folders([])).body.refreshing; i++) await new Promise((s) => setTimeout(s, 20));
   assert.ok(reads() > 0, "the library was read again");
   assert.equal((await folders([])).body.refreshing, false);
+});
+
+test("the tree is saved, so after a restart it is served from the file without reading the library", async () => {
+  const file = path.join(process.env.ROONWEB_DATA_DIR, "folders-tree.json");
+  await ready([]);
+  for (let i = 0; i < 100 && !fs.existsSync(file); i++) await new Promise((s) => setTimeout(s, 20));
+  assert.ok(fs.existsSync(file), "the tree was written to disk");
+  assert.deepEqual(fs.readdirSync(process.env.ROONWEB_DATA_DIR).filter((f) => f.endsWith(".tmp")), [], "no temp file left behind");
+  // A restart: nothing in memory, and the library can't be read.
+  Object.assign(index, { status: "idle", root: null, builtAt: 0, error: null });
+  stubDeep(srv.deep, { ...tools, roon_tracks: () => { throw new Error("must not be read"); } });
+  const r = await ready([]);
+  assert.equal(r.body.status, "ready");
+  assert.deepEqual(r.body.folders, [{ name: "Jazz", tracks: 1 }, { name: "Rock", tracks: 3 }]);
+  assert.equal(r.body.count, 4);
+  assert.ok(r.body.built_at > 0);
+  assert.equal(srv.deep.calls.filter((c) => c.tool === "roon_tracks").length, 0);
+  // A bad file is ignored: the library is read.
+  fs.writeFileSync(file, "not json");
+  Object.assign(index, { status: "idle", root: null, builtAt: 0, error: null });
+  stubDeep(srv.deep, tools);
+  assert.equal((await ready([])).body.count, 4);
 });
 
 test("playing a folder plays everything under it, in folder order, on the chosen zone", async () => {

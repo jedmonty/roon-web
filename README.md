@@ -175,6 +175,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `auth.json` | Tokens of paired hosted sites | Sites must pair again |
 | `history.json` | Plays recorded by Roon Web (fallback history) | Fallback history starts over |
 | `genre-images.json` | Genre photo choices (kept a week) | Rebuilt automatically |
+| `folders-tree.json` | The Folders tree, so a restart doesn't re-read the library | Press Refresh on the Folders page (or delete the file) |
 | `zone-devices.json` | Each zone's connection type and model, for its icon | Relearned as zones play |
 | `artist-images.json` | Artist photo links from TheAudioDB (refreshed monthly) | Looked up again as tracks play |
 | `album-cache.json` | Album details for History's length, year and format columns, and each track's performer on compilations (kept 30 days; entries saved before performers were kept are looked up again) | Looked up again as History rows appear |

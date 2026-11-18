@@ -200,6 +200,20 @@ test("Play From Here finds the track by title if the list moved, and says when i
   assert.equal((await call("/api/play-from-here", { hierarchy: "browse", session: s, index: 0, title: "x" })).status, 400, "needs restore_level");
 });
 
+test("Play From Here can be given the order to play on in (a playlist sorted by a column)", async () => {
+  const s = "f4";
+  const albums = await call("/api/browse", { hierarchy: "browse", session: s, path: ["Library", "Albums"] });
+  await call("/api/browse", { hierarchy: "browse", session: s, item_key: albums.body.items[0].item_key });
+  const after = [{ index: 4, title: "4. Don't Stop" }, { index: 2, title: "2. Dreams" }, { index: "x", title: "bad" }, { index: 3 }];
+  const r = await call("/api/play-from-here", { hierarchy: "browse", session: s, zone_id: "z1", index: 1, title: "1. Second Hand News", after, restore_level: 3 });
+  assert.equal(r.status, 200);
+  // Added last-first, each right after the one playing: Don't Stop, then Dreams. The unusable entries are skipped.
+  assert.deepEqual(env.browse.actionsRun.map((a) => `${a.action}: ${a.target}`), [
+    "Play Now: 1. Second Hand News", "Add Next: 2. Dreams", "Add Next: 4. Don't Stop",
+  ]);
+  assert.match(r.body.message, /2 more tracks queued/);
+});
+
 test("the last track plays with nothing to queue", async () => {
   const s = "f3";
   const albums = await call("/api/browse", { hierarchy: "browse", session: s, path: ["Library", "Albums"] });

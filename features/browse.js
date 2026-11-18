@@ -155,9 +155,17 @@ router.post("/api/play-from-here", requireCore, wrap(async (req, res) => {
     if (!items[start] || items[start].title !== b.title) start = items.findIndex((i) => i.title === b.title);
     if (start < 0) return { action: "message", message: "That track isn’t in the list any more", is_error: true };
     const later = [];
-    for (let i = start + 1; i < items.length && later.length < 300; i++) {
-      const it = items[i];
-      if (it.hint === "action_list" && !PLAY_GROUP.test(it.title)) later.push({ i, title: it.title });
+    if (Array.isArray(b.after)) {
+      // The caller's own order (a playlist sorted by a column): rows by position and title, each checked as it is played.
+      for (const t of b.after.slice(0, 300)) {
+        const i = Number(t && t.index);
+        if (Number.isInteger(i) && i >= 0 && i !== start && typeof t.title === "string") later.push({ i, title: t.title });
+      }
+    } else {
+      for (let i = start + 1; i < items.length && later.length < 300; i++) {
+        const it = items[i];
+        if (it.hint === "action_list" && !PLAY_GROUP.test(it.title)) later.push({ i, title: it.title });
+      }
     }
 
     let added = 0, failed = 0;

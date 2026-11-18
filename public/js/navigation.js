@@ -377,9 +377,11 @@ async function showActions(item, anchor) {
   if (!actions.length) { restore(); return toast("No actions available"); }
   // Roon has no "Play From Here"; offer our own (connector runs Play Now, then
   // Add Next on the later tracks) when this is a track with tracks after it.
+  // A playlist sorted by a column plays on in the order shown (shownAfter), not the playlist's own.
   const at = page.items.indexOf(item);
+  const after = shownAfter(page, item);
   const fromHere = at >= 0 && !PLAY_GROUP.test(item.title) && actions.some((a) => /^play now$/i.test(a.title))
-    && page.items.slice(at + 1).some((i) => i.hint === "action_list" && !PLAY_GROUP.test(i.title));
+    && (after ? after.length > 0 : page.items.slice(at + 1).some((i) => i.hint === "action_list" && !PLAY_GROUP.test(i.title)));
   const menu = actions.map((a) => ({
     title: a.title,
     run: async () => {
@@ -392,7 +394,7 @@ async function showActions(item, anchor) {
   }));
   if (fromHere) {
     const p = menu.findIndex((m) => /^play now$/i.test(m.title));
-    menu.splice(p + 1, 0, { title: "Play From Here", icon: "playlist", run: () => playFromHere(page, item, at, level) });
+    menu.splice(p + 1, 0, { title: "Play From Here", icon: "playlist", run: () => playFromHere(page, item, at, level, after) });
   }
   actionMenu(anchor, clean(item.title), menu, { onDismiss: restore });
 }
@@ -434,12 +436,12 @@ function applyFresh(page, res) {
 }
 
 // (PLAY_GROUP, rows that play a whole group rather than a single track, is in shared.js.)
-async function playFromHere(page, item, index, level) {
+async function playFromHere(page, item, index, level, after) {
   if (!S.zoneId) { restoreQuiet(page, level); return toast("Pick a zone first"); }
   setBusy(true);
   toast("Playing from here…");
   try {
-    const res = await api("/api/play-from-here", { ...bbase(page.hierarchy, page), index, title: item.title, restore_level: level, reload: page.items.length });
+    const res = await api("/api/play-from-here", { ...bbase(page.hierarchy, page), index, title: item.title, ...(after ? { after } : {}), restore_level: level, reload: page.items.length });
     applyFresh(page, res);
     feedback(res, `Playing from ${clean(item.title)}`);
   } catch (e) { toast(e.message); restoreQuiet(page, level); }

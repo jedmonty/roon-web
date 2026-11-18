@@ -120,7 +120,52 @@ function sectionsOf(page) {
     s.items.push({ item, i });
   });
   if (s.items.length || s.title) sections.push(s);
-  return sections.filter((x) => x.items.length);
+  const shown = sections.filter((x) => x.items.length);
+  if (page.isPlaylist && page.sort) for (const sec of shown) sec.items = sortPlaylistItems(page, sec.items);
+  return shown;
+}
+
+/* ---------- sorting a playlist's tracks ----------
+   The header buttons sort the loaded rows by a column, as on Tracks (▲, then ▼, then back to the
+   playlist's own order). Album, Year, Plays and Last played come from Deep Roon's details
+   (loadPlaylistInfo); a track without one goes last, whichever way it's sorted. */
+const sortCollator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+function sortPlaylistItems(page, entries) {
+  const { by, asc } = page.sort;
+  const key = ({ item, i }) => {
+    const x = (page.trackInfo && page.trackInfo.get(i)) || {};
+    if (by === "title") return clean(item.title);
+    if (by === "artist") return x.artist || clean(item.subtitle);
+    if (by === "album") return x.album;
+    if (by === "released") return x.year;
+    if (by === "most_played") return x.plays;
+    return x.last_played;
+  };
+  const missing = (k) => k == null || k === "";
+  return entries.map((e, n) => ({ e, n, k: key(e) })).sort((a, b) => {
+    if (missing(a.k) || missing(b.k)) return missing(a.k) - missing(b.k) || a.n - b.n;
+    const c = typeof a.k === "number" && typeof b.k === "number" ? a.k - b.k : sortCollator.compare(String(a.k), String(b.k));
+    return (asc ? c : -c) || a.n - b.n;
+  }).map((x) => x.e);
+}
+async function sortPlaylist(page, by) {
+  if (!LIB_SORTS.tracks[by]) return;
+  page.sort = !page.sort || page.sort.by !== by ? { by, asc: true } : page.sort.asc ? { by, asc: false } : null;
+  redrawListBody(page);
+  // Only the rows loaded so far can be sorted: bring in the rest first.
+  while (page.sort && hasMore(page) && cur() === page) {
+    const n = page.items.length;
+    await loadMore(page);
+    if (page.items.length === n) break;
+  }
+}
+// The tracks after this one as the page shows them now (a sorted playlist), for Play From Here.
+function shownAfter(page, item) {
+  if (!(page.isPlaylist && page.sort)) return null;
+  const shown = sectionsOf(page).flatMap((s) => s.items);
+  const at = shown.findIndex((x) => x.item === item);
+  if (at < 0) return null;
+  return shown.slice(at + 1).filter((x) => x.item.hint === "action_list" && !PLAY_GROUP.test(x.item.title)).map((x) => ({ index: x.i, title: x.item.title }));
 }
 
 function renderListBody(page) {
@@ -145,7 +190,7 @@ function renderListBody(page) {
 
 // A section's items as tiles, cards, rows or a track table, in their container…
 function itemsHTML(mode, entries, page) {
-  if (mode === "tracks") return `<div class="ftable ptable">${TRACK_TABLE_HEAD}${itemsInnerHTML(mode, entries, page)}</div>`;
+  if (mode === "tracks") return `<div class="ftable ptable">${trackTableHead(page)}${itemsInnerHTML(mode, entries, page)}</div>`;
   if (mode === "album") return `<div class="rows album">${ALBUM_ROWS_HEAD}${itemsInnerHTML(mode, entries, page)}</div>`;
   const box = mode === "tiles" ? "gfy-grid genre-grid" : mode === "grid" || mode === "round" ? "grid" : "rows";
   return `<div class="${box}">${itemsInnerHTML(mode, entries, page)}</div>`;
@@ -164,9 +209,12 @@ function itemsInnerHTML(mode, entries, page) {
    Roon's rows give the title and artists; the album, length, year, plays and
    last played come from Deep Roon (loadPlaylistInfo) and fill in when they
    arrive. A row opens Roon's own menu for the track (with Play From Here). */
-const TRACK_TABLE_HEAD = `<div class="fhead"><span></span><span>Track name</span><span>Artist</span><span>Album</span>`
-  + `<span class="f-x f-year">Year</span><span class="f-x f-plays">Plays</span><span class="f-x f-last">Last played</span>`
-  + `<span class="f-x f-format">Format</span><span class="f-len-head">Length</span><span></span></div>`;
+function trackTableHead(page) {
+  const b = (by) => sortButtonHTML(LIB_SORTS.tracks, by, page && page.sort, "data-pl-sort", true);
+  return `<div class="fhead"><span></span>${b("title")}${b("artist")}${b("album")}`
+    + `<span class="f-x f-year">${b("released")}</span><span class="f-x f-plays">${b("most_played")}</span><span class="f-x f-last">${b("last_played")}</span>`
+    + `<span class="f-x f-format">Format</span><span class="f-len-head">Length</span><span></span></div>`;
+}
 function trackTableRowHTML(item, i, x) {
   const t = clean(item.title);
   const artist = x.artist || clean(item.subtitle); // Deep Roon's performers rather than every credit

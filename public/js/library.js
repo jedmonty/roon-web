@@ -44,6 +44,14 @@ function extraCellsHTML(t) {
     <span class="f-x f-last" title="${esc(fullDate(t.last_played))}">${esc(fmtLast(t.last_played))}</span>
     <span class="f-x f-format" title="${esc(t.format || "")}">${esc(t.format || "")}</span>`;
 }
+// A column's sort button (Tracks, and a playlist's tracks): ▲ A to Z, ▼ reversed.
+// `cycle`: a third click goes back to the list's own order (a playlist's).
+function sortButtonHTML(names, by, sort, attr, cycle = false) {
+  const on = sort && sort.by === by;
+  const dir = on ? (sort.asc ? "ascending" : "descending") : "none";
+  const next = on ? (sort.asc ? " (reverse next)" : cycle ? " (playlist order next)" : " (A to Z next)") : "";
+  return `<button class="fsort${on ? " on" : ""}" ${attr}="${by}" aria-sort="${dir}" title="Sort by ${names[by].toLowerCase()}${next}">${names[by]}<span class="fsort-arrow">${on ? (sort.asc ? "▲" : "▼") : ""}</span></button>`;
+}
 function libSort(kind) {
   const opts = LIB_SORTS[kind];
   try {
@@ -132,11 +140,7 @@ function renderFavourites(page) {
   // Sort buttons: the table's column headers on Tracks (Length doesn't
   // sort), a bar of the same buttons above the grid on Albums / Artists.
   const names = LIB_SORTS[page.favKind] || {};
-  const sortHead = (by) => {
-    const on = page.sort && page.sort.by === by;
-    const dir = on ? (page.sort.asc ? "ascending" : "descending") : "none";
-    return `<button class="fsort${on ? " on" : ""}" data-fav-sort="${by}" aria-sort="${dir}" title="Sort by ${names[by].toLowerCase()}${on ? (page.sort.asc ? " (reverse next)" : " (A to Z next)") : ""}">${names[by]}<span class="fsort-arrow">${on ? (page.sort.asc ? "▲" : "▼") : ""}</span></button>`;
-  };
+  const sortHead = (by) => sortButtonHTML(names, by, page.sort, "data-fav-sort");
   const head = page.favKind === "tracks"
     ? `<div class="fhead"><span></span>${sortHead("title")}${sortHead("artist")}${sortHead("album")}<span class="f-x f-year">${sortHead("released")}</span><span class="f-x f-plays">${sortHead("most_played")}</span><span class="f-x f-last">${sortHead("last_played")}</span><span class="f-x f-format">Format</span><span class="f-len-head">Length</span><span></span></div>`
     : `<div class="fsortbar"><span class="fsortbar-label">Sort by</span>${Object.keys(names).map(sortHead).join("")}</div>`;
@@ -225,7 +229,7 @@ async function loadMore(page) {
     const hasHeaders = fresh.some((i) => i.hint === "header");
     const containers = $("#listBody").querySelectorAll(".grid, .rows, .tiles, .ftable");
     const last = containers[containers.length - 1];
-    if (!hasHeaders && !page.filter && last && page.lastMode) {
+    if (!hasHeaders && !page.filter && !page.sort && last && page.lastMode) {
       // Add the new rows to the end of the last section (no redraw).
       last.insertAdjacentHTML("beforeend", itemsInnerHTML(page.lastMode, fresh.map((item, k) => ({ item, i: start + k })), page));
       windowing.watch(last);

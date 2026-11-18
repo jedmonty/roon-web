@@ -79,6 +79,8 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (!page || page.kind !== "list") return;
+  const ps = e.target.closest("[data-pl-sort]");
+  if (ps) return page.isPlaylist && sortPlaylist(page, ps.dataset.plSort);
   const play = e.target.closest("[data-play]");
   if (play) return quickPlay(page.items[Number(play.dataset.play)], page);
   const more = e.target.closest("[data-more]");

@@ -65,6 +65,60 @@ test("a playlist row opens Roon's menu for the track, with Play From Here", asyn
   assert.equal(c.callsTo("/api/browse").at(-1).body.item_key, "r1");
 });
 
+const names = (c) => c.$$(".ftable .frow .f-name").map((e) => e.textContent);
+
+test("a playlist's columns sort like My Tracks: ▲, then ▼, then back to the playlist's own order", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: playlistRoutes() });
+  t.after(c.close);
+  await openPlaylist(c);
+  await c.until(() => c.text(".frow .f-len") === "4:14");
+  assert.deepEqual(names(c), ["Dreams", "Hey Jude", "867-5309 (Jenny)"], "the playlist's order to begin with");
+  assert.deepEqual(c.$$(".fhead .fsort").map((b) => b.getAttribute("aria-sort")), Array(6).fill("none"));
+  c.click('[data-pl-sort="title"]');
+  assert.deepEqual(names(c), ["867-5309 (Jenny)", "Dreams", "Hey Jude"]);
+  assert.equal(c.$('[data-pl-sort="title"]').getAttribute("aria-sort"), "ascending");
+  assert.equal(c.text('[data-pl-sort="title"] .fsort-arrow'), "▲");
+  c.click('[data-pl-sort="title"]');
+  assert.deepEqual(names(c), ["Hey Jude", "Dreams", "867-5309 (Jenny)"]);
+  assert.equal(c.text('[data-pl-sort="title"] .fsort-arrow'), "▼");
+  c.click('[data-pl-sort="title"]');
+  assert.deepEqual(names(c), ["Dreams", "Hey Jude", "867-5309 (Jenny)"], "a third click: the playlist's own order");
+  assert.equal(c.$('[data-pl-sort="title"]').getAttribute("aria-sort"), "none");
+});
+
+test("sorting by plays uses Deep Roon's counts; a track without one stays last either way", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: playlistRoutes() });
+  t.after(c.close);
+  await openPlaylist(c);
+  await c.until(() => c.text(".frow .f-len") === "4:14");
+  c.click('[data-pl-sort="most_played"]');
+  assert.deepEqual(names(c), ["Hey Jude", "Dreams", "867-5309 (Jenny)"]);
+  c.click('[data-pl-sort="most_played"]');
+  assert.deepEqual(names(c), ["Dreams", "Hey Jude", "867-5309 (Jenny)"]);
+  c.click('[data-pl-sort="artist"]');
+  assert.deepEqual(names(c), ["Dreams", "Hey Jude", "867-5309 (Jenny)"], "Fleetwood Mac, The Beatles, Tommy Tutone");
+});
+
+test("Play From Here on a sorted playlist plays on in the order shown", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: playlistRoutes({ "/api/play-from-here": () => ({ action: "message", message: "ok", items: [] }) }) });
+  t.after(c.close);
+  await openPlaylist(c);
+  // In the playlist's own order the last track has nothing after it: no Play From Here
+  c.click(c.$$(".ftable .frow")[2]);
+  await c.until(() => !c.$("#popover").hidden);
+  assert.ok(!c.$$("#popover .menu-item span").some((s) => s.textContent === "Play From Here"));
+  c.document.body.dispatchEvent(new c.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await c.until(() => c.$("#popover").hidden);
+  c.click('[data-pl-sort="title"]'); // Jenny, Dreams, Hey Jude
+  c.click(c.$$(".ftable .frow")[0]);
+  await c.until(() => !c.$("#popover").hidden);
+  c.click(c.$$("#popover .menu-item").find((b) => b.textContent.trim() === "Play From Here"));
+  await c.until(() => c.callsTo("/api/play-from-here").length === 1);
+  const body = c.callsTo("/api/play-from-here")[0].body;
+  assert.equal(body.title, "867-5309 (Jenny)");
+  assert.deepEqual(body.after, [{ index: 1, title: "Dreams" }, { index: 2, title: "Hey Jude" }]);
+});
+
 test("without Deep Roon a playlist still shows its tracks (title and artist)", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes: playlistRoutes({ "/api/deep/playlist": () => ({ found: false }) }) });
   t.after(c.close);

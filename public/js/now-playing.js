@@ -1,5 +1,5 @@
 "use strict";
-// Roon Web: The queue drawer and Now Playing: quiet mode, artist slideshow and level meter.
+// Roon Web: The queue drawer and Now Playing: quiet mode and artist slideshow.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 /* ======================================================================
@@ -114,7 +114,7 @@ function closeNowPlaying(o = {}) {
   if ($("#nowPlaying").hidden) return;
   $("#nowPlaying").hidden = true;
   document.body.classList.remove("np-showing");
-  stopSlideshow(); stopScope(); stopAmbient();
+  stopSlideshow(); stopAmbient();
   const onEntry = history.state && history.state.np;
   if (onEntry && o.leaving) S.replaceNext = true;
   else if (onEntry && !o.fromHistory) history.back();
@@ -324,104 +324,10 @@ function renderNowPlaying() {
           ${tl.line2 ? `<p class="np-line">Performed by <b>${artistLinks(tl.line2)}</b></p>` : ""}
         </div>
         <aside class="np-side"><h3>Up next</h3><div class="list" id="npQueue"></div></aside>
-      </div>
-      <canvas class="np-scope" id="npScope" aria-hidden="true" title="Level meter: follows the loudness of the track from Roon's waveform"></canvas>`;
+      </div>`;
   }
   patch($("#npQueue"), queueItemsHTML(items ? items.slice(1) : null, 40));
   updateSlideshow();
-  startScope();
-}
-
-/* ---------- Now Playing LED level meter (mono) ---------- */
-// The browser never receives the audio (Roon streams it straight to the
-// zone), so the meter is driven by Roon's own waveform at the current moment
-// of the track: the level is real and in sync; the bounce around it is
-// simulated. One combined channel (Roon's waveform is mono). The peak marker
-// holds, then falls. Off when paused; runs only while Now Playing is open,
-// at about 30 frames a second. Grey for quieter levels, a grey-purple in the
-// middle, the accent purple at the top.
-const scope = { raf: 0, amp: 0, last: 0, phase: 0, ch: [{ lvl: 0, peak: 0, hold: 0 }] };
-const METER_SEGMENTS = 24;
-function startScope() {
-  if (!scope.raf && $("#npScope")) scope.raf = requestAnimationFrame(drawScope);
-}
-function stopScope() {
-  cancelAnimationFrame(scope.raf);
-  scope.raf = 0;
-  scope.amp = 0;
-  scope.ch.forEach((c) => { c.lvl = 0; c.peak = 0; c.hold = 0; });
-}
-// Loudness (0–1) at the current moment, from Roon's waveform for this track,
-// on the seek bar's true-loudness scale (waveLoudness, WAVE_DB in player.js):
-// the track's loudest moment fills the meter and quiet passages drop low.
-function loudnessNow(z) {
-  const np = z && z.now_playing;
-  if (!np || z.state !== "playing") return 0;
-  const data = realWaveform(z);
-  if (!data || !np.length) return 0.5; // no waveform from Roon (yet): steady middle level
-  const x = Math.min(0.9999, Math.max(0, curPos() / np.length)) * (data.length - 1);
-  const i = Math.floor(x), f = x - i;
-  const v = (data[i] || 0) * (1 - f) + (data[i + 1] ?? data[i] ?? 0) * f;
-  return waveLoudness(v, data);
-}
-function drawScope(t) {
-  scope.raf = 0;
-  const c = $("#npScope");
-  if (!c || $("#nowPlaying").hidden) return;
-  const frameMs = reduceMotion.matches ? 500 : 33;
-  if (t - scope.last < frameMs) { scope.raf = requestAnimationFrame(drawScope); return; }
-  const dt = Math.min(0.1, scope.last ? (t - scope.last) / 1000 : 0.033);
-  scope.last = t;
-
-  // The real level: Roon's waveform at this moment, smoothed like a meter.
-  const target = loudnessNow(zone());
-  scope.amp += (target - scope.amp) * Math.min(1, dt * (target > scope.amp ? 12 : 4));
-  if (!reduceMotion.matches) scope.phase += dt;
-
-  // Bounce around the real level (beat-like wobble), fast attack, slower
-  // release, plus peak hold.
-  const p = scope.phase;
-  const m = scope.ch[0];
-  const wobble = reduceMotion.matches ? 1 :
-    0.78 + 0.16 * Math.sin(p * 7.1) + 0.1 * Math.sin(p * 17.3 + 1) + 0.06 * Math.sin(p * 31.7 + 4);
-  const want = Math.max(0, Math.min(1, scope.amp * wobble));
-  m.lvl += (want - m.lvl) * Math.min(1, dt * (want > m.lvl ? 22 : 7));
-  if (m.lvl >= m.peak) { m.peak = m.lvl; m.hold = 0.8; }
-  else if (m.hold > 0) m.hold -= dt;
-  else m.peak = Math.max(m.lvl, m.peak - dt * 0.6);
-  const z = zone();
-  const idle = (!z || z.state !== "playing") && m.lvl < 0.005 && m.peak < 0.02;
-
-  const dpr = window.devicePixelRatio || 1;
-  const w = c.clientWidth, h = c.clientHeight;
-  if (!w || !h) { if (idle) scope.last = 0; else scope.raf = requestAnimationFrame(drawScope); return; } // hidden (no size)
-  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
-  const g = c.getContext("2d");
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, w, h);
-
-  // Draw one row of LED segments: grey (quieter), grey-purple (middle),
-  // accent purple (top). Kept soft: dim unlit LEDs and only a faint glow.
-  const gap = 2, padX = 10, padY = 9;
-  const rowH = h - padY * 2;
-  const segW = (w - padX * 2 - gap * (METER_SEGMENTS - 1)) / METER_SEGMENTS;
-  const colour = (i) => (i >= METER_SEGMENTS * 0.85 ? [141, 132, 255] : i >= METER_SEGMENTS * 0.6 ? [146, 141, 196] : [150, 150, 162]);
-  const lit = Math.round(m.lvl * METER_SEGMENTS);
-  const peakSeg = Math.min(METER_SEGMENTS - 1, Math.round(m.peak * METER_SEGMENTS) - 1);
-  for (let i = 0; i < METER_SEGMENTS; i++) {
-    const x = padX + i * (segW + gap);
-    const [r, gg, b] = colour(i);
-    const on = i < lit || (i === peakSeg && m.peak > 0.02);
-    g.fillStyle = on ? `rgba(${r},${gg},${b},.62)` : `rgba(${r},${gg},${b},.07)`;
-    if (on) { g.shadowColor = `rgba(${r},${gg},${b},.22)`; g.shadowBlur = 3; } else g.shadowBlur = 0;
-    g.fillRect(x, padY, segW, rowH);
-  }
-  g.shadowBlur = 0;
-
-  // Paused or stopped and the meter has fallen to nothing: stop drawing until
-  // playback resumes (renderNowPlaying calls startScope on every zone update).
-  if (idle) { scope.last = 0; return; }
-  scope.raf = requestAnimationFrame(drawScope);
 }
 
 document.addEventListener("click", async (e) => {

@@ -616,8 +616,13 @@ button.sr-name { text-align: left; }
 @container htable (min-width: 1030px) { .hhead, .hrow { --fx: 56px 60px; } .f-plays { display: block; } }
 @container htable (min-width: 1170px) { .hhead, .hrow { --fx: 56px 60px 104px; } .f-last { display: block; } }
 @container htable (min-width: 1360px) { .hhead, .hrow { --fx: 56px 60px 104px 160px; } .f-format { display: block; } }
-.hhead { font-size: 14px; color: var(--text); padding: 0 0 10px; border-bottom: 1px solid var(--line); }
-.hrow { padding: 11px 0; }
+.hhead { font-size: 14px; color: var(--text); padding: 10px 0; border-bottom: 1px solid var(--line); }
+/* Header row stays pinned to the top of the scrolling list, as on Tracks */
+.htable .hhead { position: sticky; top: 0; z-index: 3; background: var(--bg); }
+.hhead .h-len { text-align: right; }
+.hhead .h-len .fsort, .hhead .h-pct .fsort { margin-left: auto; margin-right: -6px; }
+.hrow { padding: 11px 0; cursor: pointer; }
+.hrow:focus-visible { outline: none; background: linear-gradient(90deg, transparent, var(--card) 4%, var(--card) 96%, transparent); }
 .hrow:hover { background: linear-gradient(90deg, transparent, var(--card) 4%, var(--card) 96%, transparent); }
 .h-when { font-size: 12px; color: var(--muted); }
 .h-art { width: 58px; height: 58px; object-fit: cover; background: var(--card); display: block; }
@@ -638,7 +643,8 @@ button.sr-name { text-align: left; }
 .h-more:hover { background: var(--line); }
 .h-more svg { width: 20px; height: 20px; }
 @media (max-width: 820px) {
-  .hhead { display: none; }
+  .hhead { display: flex; gap: 18px; flex-wrap: wrap; }
+  .hhead > span { display: none; }
   .hrow { grid-template-columns: 52px minmax(0, 1fr) 36px; column-gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
   .h-when, .h-pct, .h-len, .h-artist, .h-album, .hrow .f-x { display: none; }
   .h-mobile { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -813,11 +819,6 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .np-bg.layer { opacity: 0; transition: opacity 1.4s ease; }
 .np-bg.layer.on { opacity: 1; }
 .np-content { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; min-height: 0; }
-/* LED level meter (mono), bottom right of Now Playing */
-.np-scope { position: absolute; right: 24px; bottom: 20px; width: 260px; height: 34px; z-index: 2; border-radius: 10px;
-  background: rgba(8, 8, 16, .28); border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(3px); pointer-events: none; }
-.np-side { padding-bottom: 120px; } /* keep "Up next" clear of the scope */
-@media (max-width: 820px) { .np-scope { right: 12px; bottom: 12px; width: 170px; height: 28px; } }
 .np-top { position: relative; z-index: 1; display: flex; justify-content: space-between; padding: 14px 18px; }
 .np-top .icon-btn { color: #fff; }
 .np-top .icon-btn:hover { background: rgba(255,255,255,.12); }
@@ -838,13 +839,12 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .np-side { width: 340px; display: flex; flex-direction: column; min-height: 0; }
 
 /* Quiet mode (30 s of playback without a click): artist photos take over */
-.np-cover, .np-left > :not(.np-cover), .np-top, .np-side, .np-scope, .player { transition: opacity 2.5s ease, filter 2.5s ease; }
+.np-cover, .np-left > :not(.np-cover), .np-top, .np-side, .player { transition: opacity 2.5s ease, filter 2.5s ease; }
 .np-bg.layer.photo { transition: filter 2.5s ease, opacity 1.4s ease; } /* keep the slideshow's crossfade speed */
 .np-bg.photo::after { transition: opacity 2.5s ease; }
 .nowplaying.ambient .np-cover { opacity: .2; box-shadow: none; }
 .nowplaying.ambient .np-left > :not(.np-cover) { opacity: .35; }
 .nowplaying.ambient .np-top, .nowplaying.ambient .np-side { opacity: .25; }
-.nowplaying.ambient .np-scope { opacity: .4; }
 .nowplaying.ambient .np-bg.photo { filter: brightness(.85); }
 .nowplaying.ambient .np-bg.photo::after { opacity: .45; }
 body.np-ambient .player { opacity: .35; filter: saturate(.4); }
@@ -939,7 +939,7 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 /* The device asks for less motion: things change at once instead of sliding,
    zooming or fading (menus, the sidebar, cover hover zoom, Now Playing's
    quiet mode and slideshow). Loading spinners keep turning, slowly, so it's
-   still clear something is happening. The level meter calms itself (now-playing.js). */
+   still clear something is happening. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important; animation-iteration-count: 1 !important;

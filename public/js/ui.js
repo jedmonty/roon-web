@@ -62,6 +62,13 @@ document.addEventListener("click", (e) => {
   const page = cur();
   const hm = e.target.closest("[data-hmore]");
   if (hm && page && page.kind === "history") return showHistoryActions(page.items[Number(hm.dataset.hmore)], hm);
+  if (page && page.kind === "history") {
+    const hs = e.target.closest("[data-h-sort]");
+    if (hs) return sortHistory(page, hs.dataset.hSort);
+    // A click on the row itself opens its menu where it was clicked, as on Tracks.
+    const hr = e.target.closest("[data-hrow]");
+    if (hr) return showHistoryActions(page.items[Number(hr.dataset.hrow)], hr);
+  }
   if (page && page.kind === "favs") {
     const fs = e.target.closest("[data-fav-sort]");
     if (fs) return sortLibrary(page, fs.dataset.favSort);
@@ -90,7 +97,7 @@ document.addEventListener("click", (e) => {
 });
 
 view.addEventListener("keydown", (e) => {
-  if ((e.key === "Enter" || e.key === " ") && e.target.matches(".row[data-i], .frow[data-fav-track], .frow[data-i]")) { e.preventDefault(); e.target.click(); }
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches(".row[data-i], .frow[data-fav-track], .frow[data-i], .hrow[data-hrow]")) { e.preventDefault(); e.target.click(); }
 });
 view.addEventListener("input", (e) => {
   if (e.target.id !== "filterInput") return;

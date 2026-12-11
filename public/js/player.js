@@ -377,8 +377,7 @@ function realWaveform(z) {
 // instead: each value is read as decibels below the track's loudest moment
 // (WAVE_DB for the whole 0–1 range) and turned back into loudness, so the
 // loudest moment still fills the height and quiet passages shrink. A smaller
-// WAVE_DB makes quiet parts taller; a larger one, smaller. Now Playing's
-// level meter uses the same scale (waveLoudness), so the two agree.
+// WAVE_DB makes quiet parts taller; a larger one, smaller.
 const WAVE_DB = 40;
 const loudness = (v, peak) => (v > 0 ? Math.pow(10, ((v - peak) * WAVE_DB) / 20) : 0);
 // The loudest value in a track's waveform, worked out once per waveform.
@@ -393,7 +392,6 @@ function wavePeak(data) {
   return peak;
 }
 // One waveform value (0–1, Roon's scale) as true loudness (0–1).
-const waveLoudness = (v, data) => loudness(v, wavePeak(data));
 
 // Fit the waveform to the number of bars that fit: each bar takes the loudest
 // point in its slice, so peaks survive downsampling.

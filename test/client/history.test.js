@@ -40,7 +40,93 @@ test("History's columns: Played, Track, Artist, Album, then Year, Plays, Last pl
   t.after(c.close);
   await openHistory(c);
   const head = [...c.$(".hhead").children].map((e) => e.textContent.trim());
-  assert.deepEqual(head, ["Played", "", "Track name", "Artist", "Album/Show", "Year", "Plays", "Last played", "Format", "Length", "Heard", ""]);
+  assert.deepEqual(head, ["Played▼", "", "Track name", "Artist", "Album/Show", "Year", "Plays", "Last played", "Format", "Length", "Heard", ""]);
+});
+
+const plays = (extra = {}) => ({ source: "roon", total: 4, items: [
+  { id: "0", at: 4000, title: "Dreams", artist: "Fleetwood Mac", album: "Rumours", album_key: "1", track_key: "1", percent: 100, length: "4:14", year: 1977, plays: 12, last_played: 3000 },
+  { id: "1", at: 3000, title: "Abba Song", artist: "ABBA", album: "Arrival", album_key: "2", track_key: "2", percent: 40, length: "3:00", year: 1976, plays: 2, last_played: 2000 },
+  { id: "2", at: 2000, title: "Zebra", artist: "Beck", album: "Odelay", album_key: "3", track_key: "3", percent: 90, length: "1:02:03", year: 1996, plays: 5, last_played: 1000 },
+  { id: "3", at: 1000, title: "No Details", artist: "Cher", album: "Believe", percent: 70 },
+], ...extra });
+const order = (c) => c.$$(".hrow .h-name").map((e) => e.textContent);
+const playRoutes = () => ({ "/api/history": () => plays(), "/api/track-extras": () => ({ pending: false, extras: [] }) });
+
+test("History's headings sort: ▲, ▼, then back to newest first", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: playRoutes() });
+  t.after(c.close);
+  c.click('[data-action="nav"][data-id="history"]');
+  await c.until(() => c.$$(".hrow").length === 4);
+  assert.deepEqual(order(c), ["Dreams", "Abba Song", "Zebra", "No Details"], "newest first to begin with");
+  assert.equal(c.$('[data-h-sort="at"]').getAttribute("aria-sort"), "descending");
+  c.click('[data-h-sort="title"]');
+  assert.deepEqual(order(c), ["Abba Song", "Dreams", "No Details", "Zebra"]);
+  assert.equal(c.text('[data-h-sort="title"] .fsort-arrow'), "▲");
+  assert.equal(c.$('[data-h-sort="at"]').getAttribute("aria-sort"), "none");
+  c.click('[data-h-sort="title"]');
+  assert.deepEqual(order(c), ["Zebra", "No Details", "Dreams", "Abba Song"]);
+  c.click('[data-h-sort="title"]');
+  assert.deepEqual(order(c), ["Dreams", "Abba Song", "Zebra", "No Details"], "a third click: newest first");
+  c.click('[data-h-sort="at"]');
+  assert.deepEqual(order(c), ["No Details", "Zebra", "Abba Song", "Dreams"], "Played: oldest first");
+  c.click('[data-h-sort="at"]');
+  assert.deepEqual(order(c), ["Dreams", "Abba Song", "Zebra", "No Details"]);
+});
+
+test("History sorts by plays, length (1:02:03 is longer than 4:14) and heard; a play without a value stays last", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: playRoutes() });
+  t.after(c.close);
+  c.click('[data-action="nav"][data-id="history"]');
+  await c.until(() => c.$$(".hrow").length === 4);
+  c.click('[data-h-sort="most_played"]');
+  assert.deepEqual(order(c), ["Abba Song", "Zebra", "Dreams", "No Details"]);
+  c.click('[data-h-sort="most_played"]');
+  assert.deepEqual(order(c), ["Dreams", "Zebra", "Abba Song", "No Details"], "reversed, and the one without a count still last");
+  c.click('[data-h-sort="length"]');
+  assert.deepEqual(order(c), ["Abba Song", "Dreams", "Zebra", "No Details"]);
+  c.click('[data-h-sort="percent"]');
+  assert.deepEqual(order(c), ["Abba Song", "No Details", "Zebra", "Dreams"]);
+});
+
+test("sorting loads more of the history first (up to 2,000) and says so; a row's menu is for the play clicked", async (t) => {
+  const row = (n) => ({ id: String(n), at: 100000 - n, title: `Song ${String(n).padStart(4, "0")}`, artist: "A", album: "B", percent: 50 });
+  const pages = [];
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/history": (req) => { const o = Number(req.query.offset), l = Number(req.query.limit); pages.push([o, l]); return { source: "roon", total: 3000, items: Array.from({ length: Math.min(l, 3000 - o) }, (_, k) => row(o + k)) }; },
+    "/api/track-extras": () => ({ pending: false, extras: [] }),
+  } });
+  t.after(c.close);
+  c.click('[data-action="nav"][data-id="history"]');
+  await c.until(() => c.$$(".hrow").length === 100);
+  c.click('[data-h-sort="title"]');
+  await c.until(() => /^Sorted from the most recent 2,000 of 3,000 plays$/.test(c.text(".page-sub")), 8000);
+  assert.deepEqual(pages.slice(1).map((p) => p[0]), [100, 600, 1100, 1600], "in chunks of 500, up to 2,000");
+  assert.equal(c.$$(".hrow").length, 2000);
+  assert.equal(c.text(".hrow .h-name"), "Song 0000");
+  c.click('[data-h-sort="title"]'); // Z to A
+  c.click(c.$$(".hrow")[0]);
+  await c.until(() => !c.$("#popover").hidden);
+  assert.equal(c.text("#popover .pop-title"), "Song 1999");
+});
+
+test("clicking a play's row opens its menu where you clicked", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: playRoutes() });
+  t.after(c.close);
+  c.click('[data-action="nav"][data-id="history"]');
+  await c.until(() => c.$$(".hrow").length === 4);
+  const r = c.place(c.$$(".hrow")[1], { left: 200, top: 300, width: 700, height: 56 });
+  c.click(r.querySelector(".h-name"), { x: 450, y: 320 });
+  await c.until(() => !c.$("#popover").hidden);
+  assert.equal(c.text("#popover .pop-title"), "Abba Song");
+  assert.equal(c.$("#popover").style.top, "300px");
+  assert.equal(c.$("#popover").style.left, "434px", "16px left of the click");
+  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Add Next", "Queue", "Start Radio", "Find in library"]);
+});
+
+test("the headings stay pinned while the list scrolls, on phones too", () => {
+  const css = require("fs").readFileSync(require("path").join(__dirname, "..", "..", "public", "app.css"), "utf8");
+  assert.match(css, /\.htable \.hhead \{ position: sticky; top: 0; z-index: 3; background: var\(--bg\); \}/);
+  assert.match(css, /@media \(max-width: 820px\) \{[^@]*\.hhead \{ display: flex; gap: 18px; flex-wrap: wrap; \}/);
 });
 
 test("History asks for the missing lengths, years and formats, and fills them in", async (t) => {

@@ -53,11 +53,6 @@ test("cover strips (Home, genre pages) fit whole covers: 3 to 11 across", () => 
   assert.deepEqual(ns, [3, 4, 5, 6, 7, 8, 9, 10, 11]);
 });
 
-test("the level meter panel is see-through", () => {
-  const m = /\.np-scope \{[^}]*background: rgba\(8, 8, 16, ([\d.]+)\)/.exec(css);
-  assert.ok(m && Number(m[1]) <= 0.3);
-});
-
 test("less motion: transitions and animations stop, spinners keep turning slowly, no hover zoom", () => {
   const m = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/.exec(css);
   assert.ok(m, "a reduced-motion block");

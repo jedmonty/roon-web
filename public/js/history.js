@@ -36,13 +36,13 @@ ON_MESSAGE.history = (msg) => {
   }
 };
 
-async function loadHistory(page, reset) {
+async function loadHistory(page, reset, more = 100) {
   if (page.loading) { if (reset) page.reloadAfter = true; return; }
   page.loading = true;
   try {
     const have = page.items ? page.items.length : 0;
     const offset = reset ? 0 : have;
-    const limit = reset ? Math.min(Math.max(100, have), 500) : 100;
+    const limit = reset ? Math.min(Math.max(100, have), 500) : more;
     const r = await api(`/api/history?offset=${offset}&limit=${limit}`);
     if (cur() !== page) return;
     page.total = r.total;
@@ -50,7 +50,7 @@ async function loadHistory(page, reset) {
     page.items = reset ? r.items : page.items.concat(r.items);
     page.stale = false;
     // A further page is added to the end; only the first (or a reload) redraws.
-    const table = !reset && have && view.querySelector(".htable");
+    const table = !reset && have && !page.sort && view.querySelector(".htable");
     if (table) {
       table.insertAdjacentHTML("beforeend", page.items.slice(have).map((e, k) => historyRowHTML(e, have + k)).join(""));
       pager.added(page, "#hSentinel", () => loadHistory(page, false), page.items.length < page.total);
@@ -64,7 +64,78 @@ async function loadHistory(page, reset) {
   finally {
     page.loading = false;
     if (page.reloadAfter) { page.reloadAfter = false; loadHistory(page, true); }
+    else if (reset && page.sort && !page.sortLoading && cur() === page) loadForSort(page); // a reload shrinks a sorted list back to its first page
   }
+}
+
+/* ---------- sorting the history ----------
+   Roon gives its history newest first and nothing else, so the column buttons sort the plays
+   loaded so far (as many as HISTORY_SORT_MAX of the most recent): choosing a sort loads them
+   first. Year, Plays, Last played and Length arrive per track (fillHistoryExtras); a play without
+   one goes last. ▲ A to Z (oldest first for Played), ▼ reversed, a third click back to newest first. */
+const HISTORY_SORT_MAX = 2000;
+const HISTORY_SORTS = { at: "Played", title: "Track name", artist: "Artist", album: "Album/Show", released: "Year", most_played: "Plays", last_played: "Last played", length: "Length", percent: "Heard" };
+function historySortKey(e, by) {
+  if (by === "at") return e.at;
+  if (by === "title") return clean(e.title);
+  if (by === "artist") return clean(e.track_artist || e.artist);
+  if (by === "album") return clean(e.album);
+  if (by === "released") return e.year;
+  if (by === "most_played") return e.plays;
+  if (by === "last_played") return e.last_played;
+  if (by === "percent") return e.percent;
+  // length: seconds (Roon Web's own history) or "3:42" / "1:02:03"
+  if (typeof e.length === "number") return e.length;
+  const p = String(e.length || "").split(":").map(Number);
+  return p.length > 1 && p.every(Number.isFinite) ? p.reduce((t, n) => t * 60 + n, 0) : null;
+}
+// The positions of page.items in the order to show them.
+function historyOrder(page) {
+  const idx = page.items.map((_, i) => i);
+  return page.sort ? sortByKey(idx, (i) => historySortKey(page.items[i], page.sort.by), page.sort.asc) : idx;
+}
+function nextHistorySort(sort, by) {
+  if (by === "at") return sort && sort.by === "at" ? null : { by, asc: true }; // newest first is the unsorted order
+  if (!sort || sort.by !== by) return { by, asc: true };
+  return sort.asc ? { by, asc: false } : null;
+}
+function historySortButton(page, by) {
+  const s = page.sort || { by: "at", asc: false }; // newest first, shown on Played
+  const on = s.by === by;
+  const label = HISTORY_SORTS[by].toLowerCase();
+  const next = !on ? "" : by === "at" ? (s.asc ? " (newest first next)" : " (oldest first next)") : s.asc ? " (reverse next)" : " (newest first next)";
+  return `<button class="fsort${on ? " on" : ""}" data-h-sort="${by}" aria-sort="${on ? (s.asc ? "ascending" : "descending") : "none"}" title="Sort by ${esc(label)}${next}">${HISTORY_SORTS[by]}<span class="fsort-arrow">${on ? (s.asc ? "▲" : "▼") : ""}</span></button>`;
+}
+function historySubText(page) {
+  const n = fmtNum(page.total);
+  if (page.sortLoading) return `Loading plays to sort… ${fmtNum(page.items.length)} of ${fmtNum(Math.min(page.total, HISTORY_SORT_MAX))}`;
+  const some = page.sort && page.items.length < page.total;
+  return some ? `Sorted from the most recent ${fmtNum(page.items.length)} of ${n} plays` : `${n} play${page.total === 1 ? "" : "s"}${page.source === "local" ? " recorded by Roon Web" : ""}`;
+}
+async function loadForSort(page) {
+  const want = Math.min(page.total, HISTORY_SORT_MAX);
+  if (page.sortLoading || page.items.length >= want) return;
+  page.sortLoading = true;
+  try {
+    while (page.sort && cur() === page && page.items.length < want) {
+      if (page.loading) { await new Promise((r) => setTimeout(r, 150)); continue; }
+      const n = page.items.length;
+      const sub = view.querySelector(".page-sub");
+      if (sub) sub.textContent = historySubText(page);
+      await loadHistory(page, false, Math.min(500, want - n));
+      if (page.items.length === n) break; // nothing more came
+    }
+  } finally {
+    page.sortLoading = false;
+    if (cur() === page) { const sub = view.querySelector(".page-sub"); if (sub) sub.textContent = historySubText(page); }
+  }
+}
+async function sortHistory(page, by) {
+  if (!HISTORY_SORTS[by]) return;
+  page.sort = nextHistorySort(page.sort, by);
+  renderHistory(page);
+  view.scrollTop = 0;
+  if (page.sort) await loadForSort(page);
 }
 
 // The artists in one of Roon's credit lines. Roon separates them with ", "
@@ -124,16 +195,22 @@ async function fillHistoryExtras(page, tries = 0) {
     r = await api("/api/track-extras", { items: missing.map((e) => ({ track_key: e.track_key, album_key: e.album_key, title: e.title, artist: e.artist })) });
   } catch { return; }
   if (cur() !== page) return;
-  // Update just the rows that got something new (not the whole table).
-  const rows = view.querySelectorAll(".htable .hrow");
+  // Update just the rows that got something new (not the whole table), unless the order
+  // depends on what arrived: then the list is put in order again.
+  const resort = !!page.sort && ["released", "most_played", "last_played", "length"].includes(page.sort.by);
+  let any = false;
   missing.forEach((e, k) => {
     const x = r.extras[k];
     if (!x) return;
     let changed = false;
     for (const f of ["length", "format", "year", "plays", "last_played", "track_artist"]) if (x[f] != null && e[f] !== x[f]) { e[f] = x[f]; changed = true; }
+    if (!changed) return;
+    any = true;
     const i = page.items.indexOf(e);
-    if (changed && rows[i]) rows[i].outerHTML = historyRowHTML(e, i);
+    const row = resort ? null : view.querySelector(`.hrow[data-hrow="${i}"]`);
+    if (row) row.outerHTML = historyRowHTML(e, i);
   });
+  if (any && resort) { const top = view.scrollTop; renderHistory(page); view.scrollTop = top; }
   if (r.pending) setTimeout(() => fillHistoryExtras(page, tries + 1), 4000);
 }
 
@@ -147,7 +224,7 @@ function historyRowHTML(e, i) {
   const artist = e.track_artist || e.artist;
   const artists = artistLinks(artist, "link");
   const album = albumLink(e.album, e.artist, "link");
-  return `<div class="hrow">
+  return `<div class="hrow" data-hrow="${i}" tabindex="0" role="button" aria-label="${esc(clean(e.title))}">
     <span class="h-when" title="${esc(when)}${e.zone ? ` · ${esc(e.zone)}` : ""}" data-at="${esc(e.at)}">${esc(timeAgo(e.at))}</span>
     ${e.image_src ? `<img class="h-art" loading="lazy" decoding="async" src="${esc(thumb(e.image_src, 128))}" alt="">` : `<span class="h-art"></span>`}
     <span class="h-title">
@@ -175,13 +252,13 @@ function renderHistory(page) {
       Every track played in any zone is recorded here from now on, while the Roon Web server is running.</p>
     </div></div>`;
   else body = `<div class="htable">
-      <div class="hhead"><span>Played</span><span></span><span>Track name</span><span>Artist</span><span>Album/Show</span><span class="f-x f-year">Year</span><span class="f-x f-plays">Plays</span><span class="f-x f-last">Last played</span><span class="f-x f-format">Format</span><span class="h-len">Length</span><span class="h-pct">Heard</span><span></span></div>
-      ${items.map(historyRowHTML).join("")}
+      <div class="hhead">${historySortButton(page, "at")}<span></span>${historySortButton(page, "title")}${historySortButton(page, "artist")}${historySortButton(page, "album")}<span class="f-x f-year">${historySortButton(page, "released")}</span><span class="f-x f-plays">${historySortButton(page, "most_played")}</span><span class="f-x f-last">${historySortButton(page, "last_played")}</span><span class="f-x f-format">Format</span><span class="h-len">${historySortButton(page, "length")}</span><span class="h-pct">${historySortButton(page, "percent")}</span><span></span></div>
+      ${historyOrder(page).map((i) => historyRowHTML(items[i], i)).join("")}
     </div>
     ${items.length < page.total ? sentinelHTML("hSentinel") : ""}`;
   view.innerHTML = `<div class="page history">
     <h1 class="page-title">History</h1>
-    <p class="page-sub">${items ? `${fmtNum(page.total)} play${page.total === 1 ? "" : "s"}${page.source === "local" ? " recorded by Roon Web" : ""}` : ""}</p>
+    <p class="page-sub">${items ? historySubText(page) : ""}</p>
     ${body}
   </div>`;
   pager.watch(page, "#hSentinel", () => loadHistory(page, false));

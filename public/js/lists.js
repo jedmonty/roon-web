@@ -130,6 +130,16 @@ function sectionsOf(page) {
    playlist's own order). Album, Year, Plays and Last played come from Deep Roon's details
    (loadPlaylistInfo); a track without one goes last, whichever way it's sorted. */
 const sortCollator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+// `entries` in the order of key(entry): numbers as numbers, text in natural order (case ignored);
+// ties keep their order, and an entry with no key goes last whichever way it's sorted.
+function sortByKey(entries, key, asc) {
+  const missing = (k) => k == null || k === "";
+  return entries.map((e, n) => ({ e, n, k: key(e) })).sort((a, b) => {
+    if (missing(a.k) || missing(b.k)) return missing(a.k) - missing(b.k) || a.n - b.n;
+    const c = typeof a.k === "number" && typeof b.k === "number" ? a.k - b.k : sortCollator.compare(String(a.k), String(b.k));
+    return (asc ? c : -c) || a.n - b.n;
+  }).map((x) => x.e);
+}
 function sortPlaylistItems(page, entries) {
   const { by, asc } = page.sort;
   const key = ({ item, i }) => {
@@ -141,12 +151,7 @@ function sortPlaylistItems(page, entries) {
     if (by === "most_played") return x.plays;
     return x.last_played;
   };
-  const missing = (k) => k == null || k === "";
-  return entries.map((e, n) => ({ e, n, k: key(e) })).sort((a, b) => {
-    if (missing(a.k) || missing(b.k)) return missing(a.k) - missing(b.k) || a.n - b.n;
-    const c = typeof a.k === "number" && typeof b.k === "number" ? a.k - b.k : sortCollator.compare(String(a.k), String(b.k));
-    return (asc ? c : -c) || a.n - b.n;
-  }).map((x) => x.e);
+  return sortByKey(entries, key, asc);
 }
 async function sortPlaylist(page, by) {
   if (!LIB_SORTS.tracks[by]) return;

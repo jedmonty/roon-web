@@ -20,30 +20,12 @@ test("Now Playing opens from the bar, shows the track, and the bar hides its cop
   assert.equal(c.text(".np-title"), "Dream On");
   assert.match(c.text(".np-left"), /Performed by Aerosmith/);
   assert.ok(c.document.body.classList.contains("np-showing"));
-  assert.ok(c.$("#npScope"), "the level meter is there");
+  assert.equal(c.$("#npScope"), null, "no level meter");
   c.click('[data-action="close-nowplaying"]');
   assert.equal(c.$("#nowPlaying").hidden, true);
   assert.equal(c.document.body.classList.contains("np-showing"), false);
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
   assert.match(css, /body\.np-showing \.np-mini \{ visibility: hidden;/);
-});
-
-test("the level meter reads Roon's waveform on the seek bar's true-loudness scale", async (t) => {
-  const c = await bootClient({ zones: [makeZone()] });
-  t.after(c.close);
-  await c.until(() => c.run("zone() && zone().now_playing"));
-  // A waveform that's at its loudest for the first half, then 0.5 on Roon's scale
-  const levels = c.run(`(() => {
-    const z = zone(), len = z.now_playing.length;
-    const data = Array.from({ length: 100 }, (_, i) => (i < 50 ? 0.9 : 0.4));
-    Player.waveforms[z.zone_id] = { key: trackKey(z.now_playing), data };
-    const at = (pos) => { Player.seek.pos = pos; Player.seek.at = performance.now(); return loudnessNow(z); };
-    return { loud: at(len * 0.1), quiet: at(len * 0.9), bar: barsFor(data, 2) };
-  })()`);
-  assert.ok(Math.abs(levels.loud - 1) < 0.01, "the track's loudest moment fills the meter");
-  const quiet = Math.pow(10, (-0.5 * 40) / 20); // 0.5 below the peak, 40 dB for the whole range: 20 dB down
-  assert.ok(Math.abs(levels.quiet - quiet) < 0.01, `quiet passage at ${levels.quiet}, not Roon's raw 0.4`);
-  assert.ok(Math.abs(levels.quiet - levels.bar[1]) < 0.01, "the same height as the seek bar's bar there");
 });
 
 test("clicking the player bar's blank space closes Now Playing, like the X", async (t) => {
@@ -180,17 +162,6 @@ test("quiet mode fades the cover to 20% and dims the rest (CSS)", () => {
   assert.match(css, /\.nowplaying\.ambient \.np-cover \{ opacity: \.2;/);
   assert.match(css, /body\.np-ambient \.player \{ opacity: \.35;/);
   assert.match(css, /\.nowplaying\.ambient \.np-bg\.photo \{ filter: brightness\(\.85\)/);
-});
-
-test("the level meter stops drawing once paused and fallen to nothing, and starts again on play", async (t) => {
-  const c = await bootClient({ zones: [makeZone()] });
-  t.after(c.close);
-  await openNP(c);
-  await c.until(() => c.run("scope.raf"));
-  c.push({ type: "zones", zones: [makeZone({ state: "paused" })] });
-  await c.until(() => c.run("scope.raf") === 0, 3000);
-  c.push({ type: "zones", zones: [makeZone({ state: "playing" })] });
-  await c.until(() => c.run("scope.raf"));
 });
 
 test("closing Now Playing ends quiet mode", async (t) => {

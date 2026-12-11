@@ -16,14 +16,14 @@ A browser remote for Roon, for desktop and phone, modelled on Roon's own app. A 
 
 ## What it does
 
-- **Browse your library** like Roon's own app: Home with recent activity and *Genres for you*, Albums, Artists, Tracks, Composers, Genres, Live Radio, Playlists and Search, with artist and album links throughout.
-- **Album, artist and genre pages** with Roon's reviews and biographies, credits, appearances and similar artists.
-- **Sortable tables** for Tracks, History and playlists, with play counts, last played, year and format, plus a favourites filter on Albums and Tracks.
-- **Your real Roon play history**, with how much of each track was heard.
+- **Browse your library** like Roon's own app: Home with recent activity and *Genres for you*, Albums, Artists, Tracks, Composers, Genres, Folders, Live Radio, Playlists and Search (with results as you type), with artist and album links throughout.
+- **Album, artist, composer and genre pages** with Roon's reviews and biographies, credits, appearances and similar artists, and a heart to add an album, artist or composer to your Roon favourites.
+- **Sortable tables** for Tracks, History and playlists, with play counts, last played, year and format (headings stay pinned as you scroll, and a click on a row opens its menu), plus a favourites filter on Albums, Artists, Composers and Tracks.
+- **Your real Roon play history**, with how much of each track was heard, sortable by any column.
 - **Full playback control**: Play Now, Add Next, Queue, Start Radio and Play From Here; a seek bar drawn from Roon's real waveform; zones with device icons, volume and the queue.
-- **Now Playing** full screen, with an artist photo slideshow, a level meter and a quiet mode.
+- **Now Playing** full screen, with an artist photo slideshow and a quiet mode.
 - **Signal path and DSP**: Roon's signal path for the playing track, and switching MUSE DSP presets.
-- **Light and dark mode**, keyboard shortcuts, live updates in every open browser, and a layout that works on phones.
+- **Light and dark mode**, keyboard shortcuts, live updates in every open browser, a layout that works on phones, and installable as an app (long lists stay light, and covers are kept by the app).
 
 Much of this needs **Deep Roon** (see below); without it, Roon Web still browses and plays. All the details are in **[FEATURES.md](FEATURES.md)**.
 
@@ -189,16 +189,16 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | Path | What |
 |---|---|
 | `server.js` | The connector's entry point: Roon pairing, and wiring the API and live updates together |
-| `features/` | The connector's API, one area per file: `browse` (with the classical-composers filter), `search`, `genres`, `history`, `library`, `folders`, `track-extras`, `now-playing` (formats, signal path, devices, waveforms, artist photos), `deep-pages` (bios, reviews), `transport` (with DSP), `images`, `system` (access, pairing, diagnostics) |
-| `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), pairing (`pairing`), JSON data files (`json-store`), the one cache (`memo`), the WebSocket (`live`), text helpers (`text`), the website's files with their caching (`static-files`) |
+| `features/` | The connector's API, one area per file: `browse` (with the classical-composers filter), `search`, `genres`, `history`, `library`, `folders`, `hearts` (the heart on album, artist and composer pages), `track-extras`, `now-playing` (formats, signal path, devices, waveforms, artist photos), `deep-pages` (bios, reviews), `transport` (with DSP), `images`, `system` (access, pairing, diagnostics) |
+| `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), pairing (`pairing`), JSON data files (`json-store`), the one cache (`memo`) and the named events that clear it (`freshness`), a start-up patch to the installed Deep Roon for artist hearts (`deep-roon-patch`), the WebSocket (`live`), text helpers (`text`), the website's files with their caching (`static-files`) |
 | `deeproon.js` | Starts deep-roon and calls its tools |
 | `auth.js` | Pairing codes and tokens for hosted sites |
 | `history.js` | Fallback play history |
-| `public/` | The web app: `index.html`, `app.css` and `js/`, plain scripts that share one global scope and load in the order `index.html` lists them: `shared.js` (rules the connector uses too), `core.js` (utilities, the shared state `S`, and the `ACTIONS` / `ON_MESSAGE` tables that each page file adds its click actions and live messages to), `windowing.js` (long lists swap rows far off screen for empty placeholders), `components.js` (cover art, cards, infinite loading, action menus, walking Roon's browse lists), the pages (each keeps its own state, e.g. `Player`, `NowPlaying`, `Home`, `Library`), and `boot.js` last. No framework and no build step, so `public/` can be uploaded as it is |
+| `public/` | The web app: `index.html`, `app.css` and `js/`, plain scripts that share one global scope and load in the order `index.html` lists them: `theme.js` (applies the saved light/dark choice, loaded first in the head), `shared.js` (rules the connector uses too), `core.js` (utilities, the shared state `S`, and the `ACTIONS` / `ON_MESSAGE` tables that each page file adds its click actions and live messages to), `windowing.js` (long lists swap rows far off screen for empty placeholders), `components.js` (cover art, cards, infinite loading, action menus, walking Roon's browse lists), the pages (each keeps its own state, e.g. `Player`, `NowPlaying`, `Home`, `Library`), and `boot.js` last. Also in `public/`: `sw.js` (the service worker: lets the page be installed and keeps cover images), `manifest.webmanifest` and `icons/`. No framework and no build step, so `public/` can be uploaded as it is |
 | `node-roon-api-master/` | Roon's base API library (a local dependency, required), with one small patch: see its `LOCAL-CHANGES.md`. The other Roon API packages are pinned to exact commits in `package.json` |
 | `deploy/` | `package.ps1`, `stamp-site.ps1`, `install-ubuntu.sh`, `roon-web.service` |
-| `tools/static-site.js` | Serves only `public/` locally to try hosted mode |
-| `test/` | Automated tests (see below) |
+| `tools/` | `static-site.js` serves only `public/` locally to try hosted mode; `make-icons.js` makes the app icons |
+| `test/` | Automated tests (see below), with `helpers/` (a fake Roon Core, a fake Deep Roon, and the simulated browser) |
 | `FEATURES.md`, `TROUBLESHOOTING.md`, `CHANGELOG.md` | The full feature list, install tips and fixes, and what changed |
 | `docs/images/` | The screenshots at the top of this page |
 
@@ -211,7 +211,7 @@ npm install   # once: also installs jsdom, the simulated browser the tests use
 npm test
 ```
 
-About 240 tests run in under 20 seconds, with no Roon Core, Deep Roon or network needed. They use Node's built-in test runner.
+About 350 tests run in under 20 seconds, with no Roon Core, Deep Roon or network needed. They use Node's built-in test runner.
 
 - **`test/client/`: the website, page by page.** The real `index.html` and its scripts run in a simulated browser (jsdom), loaded in the page's own order; a script that fails to load fails the test. Each test clicks, types and checks what's shown, as a user would: Home, navigation and Back, Genres, album pages and track menus (including Play From Here and where menus open), Albums / Artists / Tracks (sorting, favourites, columns), playlist and album track columns, artist and album links, History, Search, the player bar (transport, DSP presets, zones, volume), Now Playing (slideshow, quiet mode), the queue, the theme switch and connecting a hosted copy with a pairing code. Most of the library pages talk to the **real connector** running on a fake Roon Core, so client and connector are tested together.
 - **`test/connector/`: the connector.** Its API against a fake Roon Core (`test/helpers/server.js`: Roon's browse lists, including re-keying items after every action as the real Core does, plus a transport that records commands) and a stubbed Deep Roon: pairing and cross-site access, browsing and actions, Play From Here, transport, DSP, the library lists, play counts and their top-ups. Plus the pairing codes and tokens (`auth.js`), the fallback history (`history.js`) and the Deep Roon wrapper (only allowed tools, one call at a time, caching).

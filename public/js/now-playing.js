@@ -12,6 +12,7 @@ const NowPlaying = {
   clearTimer: null,
   artistImgs: {},    // primary artist (lower case) -> photo links (TheAudioDB)
   slideshowOn: lsGet("roonweb.slideshow") !== "off",
+  quietOn: lsGet("roonweb.quiet") === "on", // quiet mode (the dimming after 30 s): off unless chosen
 };
 
 function queueItemsHTML(items, limit) {
@@ -94,6 +95,7 @@ Object.assign(ACTIONS, {
   "open-nowplaying": () => openNowPlaying(),
   "close-nowplaying": () => closeNowPlaying(),
   "toggle-slideshow": () => toggleSlideshow(),
+  "toggle-quiet": () => toggleQuiet(),
 });
 
 // Now Playing has a browser history entry of its own, so Back closes it.
@@ -143,7 +145,7 @@ function startAmbient() {
   ambient.timer = setInterval(() => {
     const z = zone();
     if (!z || z.state !== "playing") return;
-    if (++ambient.idle >= AMBIENT_AFTER) setAmbient(true);
+    if (++ambient.idle >= AMBIENT_AFTER && NowPlaying.quietOn) setAmbient(true);
   }, 1000);
 }
 function stopAmbient() { clearInterval(ambient.timer); ambient.timer = 0; ambient.idle = 0; setAmbient(false); }
@@ -278,6 +280,19 @@ function toggleSlideshow() {
   updateSlideshow(); // stops or starts the timer (the current photo stays) and refills the count
   toast(NowPlaying.slideshowOn ? "Slideshow on" : "Slideshow off");
 }
+// Quiet mode on/off, remembered per browser (off by default).
+function quietBtnHTML() {
+  const label = NowPlaying.quietOn ? "Turn off quiet mode (dimming after 30 seconds)" : "Turn on quiet mode (dim everything after 30 seconds so the photos stand out)";
+  return `<button class="icon-btn np-quiet${NowPlaying.quietOn ? " on" : ""}" data-action="toggle-quiet" aria-pressed="${NowPlaying.quietOn}" aria-label="${label}" title="${label}">${icon("dim")}</button>`;
+}
+function toggleQuiet() {
+  NowPlaying.quietOn = !NowPlaying.quietOn;
+  lsSet("roonweb.quiet", NowPlaying.quietOn ? "on" : "off");
+  const btn = $("#nowPlaying .np-quiet");
+  if (btn) btn.outerHTML = quietBtnHTML();
+  if (!NowPlaying.quietOn) { ambient.idle = 0; setAmbient(false); } // wake it now
+  toast(NowPlaying.quietOn ? "Quiet mode on" : "Quiet mode off");
+}
 function ensureArtistImgs(z) {
   const name = primaryArtistName((z.now_playing.three_line || z.now_playing.two_line || {}).line2);
   const k = name.toLowerCase();
@@ -312,6 +327,7 @@ function renderNowPlaying() {
         <button class="icon-btn" data-action="close-nowplaying" aria-label="Close now playing">${icon("close")}</button>
         <span class="np-top-right">
           ${slideshowBtnHTML()}
+          ${quietBtnHTML()}
           <button class="icon-btn" data-action="queue" aria-label="Queue">${icon("queue")}</button>
         </span>
       </div>

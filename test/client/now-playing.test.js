@@ -112,11 +112,37 @@ test("after 30 s of playback without input, Now Playing goes quiet", async (t) =
   const c = await bootClient({ zones: [makeZone()] });
   t.after(c.close);
   await openNP(c);
-  c.run("ambient.idle = 28");
+  c.run("NowPlaying.quietOn = true; ambient.idle = 28");
   await tick(1100);
   assert.equal(quiet(c), false, "29 s");
   await c.until(() => quiet(c));
   assert.ok(c.document.body.classList.contains("np-ambient"), "the player bar dims too");
+});
+
+test("quiet mode is off by default: Now Playing doesn't dim after 30 s", async (t) => {
+  const c = await bootClient({ zones: [makeZone()] });
+  t.after(c.close);
+  await openNP(c);
+  assert.equal(c.run("NowPlaying.quietOn"), false);
+  assert.equal(c.$(".np-quiet").getAttribute("aria-pressed"), "false");
+  c.run("ambient.idle = 40");
+  await tick(1100);
+  assert.equal(quiet(c), false);
+});
+
+test("the quiet mode button beside the slideshow button turns it on and off, and is remembered", async (t) => {
+  const c = await bootClient({ zones: [makeZone()] });
+  t.after(c.close);
+  await openNP(c);
+  c.click('[data-action="toggle-quiet"]');
+  assert.equal(c.run("NowPlaying.quietOn"), true);
+  assert.equal(c.$(".np-quiet").getAttribute("aria-pressed"), "true");
+  assert.equal(c.run('lsGet("roonweb.quiet")'), "on");
+  c.run("ambient.idle = 29");
+  await c.until(() => quiet(c));
+  c.click('[data-action="toggle-quiet"]'); // turning it off wakes it at once
+  assert.equal(quiet(c), false);
+  assert.equal(c.run('lsGet("roonweb.quiet")'), "off");
 });
 
 test("paused time doesn't count towards quiet mode", async (t) => {

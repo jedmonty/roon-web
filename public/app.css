@@ -823,8 +823,8 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .np-top .icon-btn { color: #fff; }
 .np-top .icon-btn:hover { background: rgba(255,255,255,.12); }
 .np-top-right { display: flex; gap: 6px; }
-.np-top .np-slides { opacity: .55; }
-.np-top .np-slides.on { opacity: 1; background: rgba(255,255,255,.16); }
+.np-top .np-slides, .np-top .np-quiet { opacity: .55; }
+.np-top .np-slides.on, .np-top .np-quiet.on { opacity: 1; background: rgba(255,255,255,.16); }
 .np-slides { position: relative; }
 .np-top .np-slides:disabled, .np-top .np-slides.on:disabled { opacity: .25; background: none; cursor: default; pointer-events: none; }
 .np-count { position: absolute; top: -3px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;

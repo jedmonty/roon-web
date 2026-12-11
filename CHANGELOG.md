@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Now Playing's quiet mode is optional, and off by default**: a new button beside the photo slideshow button turns the dimming after 30 seconds on or off (remembered per browser). Turning it off while dimmed brings everything back at once.
 - **Now Playing has no level meter**: the LED level meter in the bottom-right corner is gone.
 - **Covers are kept by the app**: the service worker now keeps cover images (up to 2,000, oldest out first) and shows a kept one without asking the connector again. Covers stay on screen when the browser's own cache has let go of them, and when the connector can't be reached. On the hosted site the worker fetches covers from the connector at home itself, with CORS, because a page's own `<img>` can't be cached across origins. Nothing else from the API is kept.
 - **Long lists stay light**: in Albums, Artists, Tracks, Composers and other long lists, once there are 300 or more rows, those scrolled far out of view are swapped for empty placeholders of the same height and drawn again as they come near. The list keeps its length and scroll position, but its DOM stays at a few hundred nodes instead of tens of thousands (900 tracks were about 20,000). Rows in use (focused) are left alone. Ctrl+F finds only the rows currently drawn; the filter box searches the whole list.

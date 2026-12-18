@@ -75,12 +75,17 @@ function renderList(page) {
   // Appearances and Similar artists (#deepMore, filled with the biography).
   const artistPage = !isRoot && page.round;
   const hasAlbums = page.items.some((i) => i !== playItem && i.hint !== "header");
+  // The album's cover (or the artist's photo) can show faded behind the list (artist-album.js).
+  const artKind = hasHero ? (page.isAlbum ? "album" : artistPage ? "artist" : null) : null;
   view.innerHTML = `<div class="page${wide ? " wide" : ""}">
     ${header}
     <div id="deepInfo"></div>
-    ${artistPage && hasAlbums ? `<h2 class="section-title">Main albums</h2>` : ""}
-    ${showFilter ? `<div class="toolbar"><label class="filter">${icon("search")}<input id="filterInput" type="search" placeholder="Filter" value="${esc(page.filter)}" aria-label="Filter this list"></label></div>` : ""}
-    <div id="listBody"></div>
+    <div class="list-wrap">
+      ${artistPage && hasAlbums ? `<h2 class="section-title">Main albums</h2>` : ""}
+      ${showFilter ? `<div class="toolbar"><label class="filter">${icon("search")}<input id="filterInput" type="search" placeholder="Filter" value="${esc(page.filter)}" aria-label="Filter this list"></label></div>` : ""}
+      <div id="listBody"${artKind ? listArtAttrs(artKind, heroSrc(1200)) : ""}></div>
+      ${artKind && (hasAlbums || page.isAlbum) ? listArtBtnHTML(artKind) : ""}
+    </div>
     ${artistPage ? `<div id="deepMore"></div>` : ""}
   </div>`;
   setTitle(title);

@@ -509,7 +509,20 @@ button.sr-name { text-align: left; }
 /* ---------- bios, reviews ---------- */
 .deep-info { margin: 0 0 14px; }
 /* Less space between the banner's info and an artist's albums */
-#deepInfo + .section-title { margin-top: 18px; }
+#deepInfo + .list-wrap > .section-title:first-child { margin-top: 18px; }
+/* The list below the banner, with the button at its top right that puts the album cover / artist photo
+   behind it: full width, top aligned, faded so the text reads, fading out towards the bottom. */
+.list-wrap { position: relative; }
+.list-wrap > .toolbar { padding-right: 36px; }
+.list-art-btn { position: absolute; top: 0; right: 0; z-index: 2; width: 28px; height: 26px; padding: 0; border-radius: 6px;
+  display: grid; place-items: center; color: var(--muted); opacity: .6; background: none; cursor: pointer; }
+.list-art-btn:hover, .list-art-btn:focus-visible { opacity: 1; background: var(--card); }
+.list-art-btn.on { opacity: 1; color: var(--accent); }
+.list-art-btn svg { width: 16px; height: 16px; }
+#listBody.list-art { position: relative; isolation: isolate; }
+#listBody.list-art.on::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--list-art) center top / 100% auto no-repeat; opacity: .16;
+  -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
 .deep-more { margin-top: 40px; }
 .deep-loading, .deep-none { color: var(--muted); font-size: 14px; margin: 0 0 22px; }
 .deep-loading::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px;

@@ -881,7 +881,21 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .np-top .np-quiet.on { opacity: 1; background: rgba(255,255,255,.16); }
 .np-stage { position: relative; z-index: 1; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; padding: 0 48px 54px; min-height: 0; } /* room below for the photo buttons and credit */
 .np-left { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
-.np-cover { width: min(36vh, 360px, 70vw); aspect-ratio: 1; object-fit: cover; box-shadow: 0 30px 80px rgba(0,0,0,.5); background: rgba(255,255,255,.08); margin-bottom: 30px; }
+/* The cover: full size, 35% smaller, half that (--cs), or moved to the player bar (cover-3) */
+.nowplaying { --cs: 1; }
+.nowplaying.cover-1 { --cs: .65; }
+.nowplaying.cover-2 { --cs: .325; }
+.nowplaying.cover-3 .np-cover-wrap { display: none; }
+.np-cover-wrap { position: relative; align-self: flex-start; margin-bottom: 30px; }
+.np-cover { display: block; width: calc(min(36vh, 360px, 70vw) * var(--cs)); aspect-ratio: 1; object-fit: cover; box-shadow: 0 30px 80px rgba(0,0,0,.5); background: rgba(255,255,255,.08); }
+/* The small button in the cover's corner that steps through the sizes */
+.np-cover-size { position: absolute; right: 6px; bottom: 6px; width: 26px; height: 26px; padding: 0; border-radius: 6px; display: grid; place-items: center;
+  color: rgba(255,255,255,.55); background: rgba(0,0,0,.25); cursor: pointer; filter: drop-shadow(0 1px 2px rgba(0,0,0,.8)); }
+.np-cover-size:hover, .np-cover-size:focus-visible { color: #fff; background: rgba(0,0,0,.5); }
+.np-cover-size svg { width: 14px; height: 14px; }
+/* Cover moved to the bar: the bar shows its cover again (its track text stays hidden; it's on screen) */
+body.np-showing.np-cover-in-bar .np-mini { visibility: visible; pointer-events: auto; }
+body.np-showing.np-cover-in-bar .np-mini > div { visibility: hidden; }
 .np-title { font: 600 clamp(28px, 4vw, 52px)/1.1 var(--serif); color: #b8b2ff; margin: 0 0 10px; }
 .np-line { font-size: 17px; opacity: .85; margin: 2px 0; }
 .np-line b { font-weight: 400; opacity: 1; color: #fff; }
@@ -889,11 +903,12 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .np-side { width: 340px; display: flex; flex-direction: column; min-height: 0; }
 
 /* Quiet mode (30 s of playback without a click): artist photos take over */
-.np-cover, .np-left > :not(.np-cover), .np-top, .np-side, .player { transition: opacity 2.5s ease, filter 2.5s ease; }
+.np-cover, .np-left > :not(.np-cover-wrap), .np-top, .np-side, .player { transition: opacity 2.5s ease, filter 2.5s ease; }
 .np-bg.layer.photo { transition: filter 2.5s ease, opacity 1.4s ease; } /* keep the slideshow's crossfade speed */
 .np-bg.photo::after { transition: opacity 2.5s ease; }
 .nowplaying.ambient .np-cover { opacity: .2; box-shadow: none; }
-.nowplaying.ambient .np-left > :not(.np-cover) { opacity: .35; }
+.nowplaying.ambient .np-left > :not(.np-cover-wrap) { opacity: .35; }
+.nowplaying.ambient .np-cover-size { opacity: 0; }
 .nowplaying.ambient .np-top, .nowplaying.ambient .np-side { opacity: .25; }
 .nowplaying.ambient .np-bg.photo { filter: brightness(.85); }
 .nowplaying.ambient .np-bg.photo::after { opacity: .45; }
@@ -982,7 +997,7 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
   .transport { grid-column: 1 / -1; grid-row: 2; flex-direction: column-reverse; gap: 2px; }
   .transport-buttons { gap: 14px; }
   .np-stage { padding: 0 20px 52px; }
-  .np-cover { width: min(80vw, 46vh); }
+  .np-cover { width: calc(min(80vw, 46vh) * var(--cs)); }
   .drawer { width: 100vw; }
 }
 

@@ -95,7 +95,10 @@ Object.assign(ACTIONS, {
   "queue": () => toggleQueue(),
   "close-queue": () => { $("#queueDrawer").hidden = true; },
   "clear-queue": () => clearQueue(),
-  "open-nowplaying": () => openNowPlaying(),
+  // The bar's cover opens Now Playing; with Now Playing open and its cover
+  // moved to the bar, it brings the cover back, full size.
+  "open-nowplaying": () => ($("#nowPlaying").hidden || npCoverSize() !== NP_COVER_IN_BAR ? openNowPlaying() : setNpCoverSize(0)),
+  "np-cover-size": () => setNpCoverSize(npCoverSize() + 1),
   "close-nowplaying": () => closeNowPlaying(),
   "toggle-slideshow": () => toggleSlideshow(),
   "slide-prev": () => stepSlide(-1),
@@ -112,6 +115,7 @@ function openNowPlaying(o = {}) {
   document.body.classList.add("np-showing"); // the bar's track info repeats what's on screen: hide it
   requestQueue();
   renderNowPlaying();
+  applyNpCoverSize();
   startAmbient();
   if (!o.fromHistory) history.pushState({ ...(history.state || {}), np: true, pos: ((history.state && history.state.pos) || 0) + 1 }, "", location.href);
 }
@@ -120,12 +124,41 @@ function openNowPlaying(o = {}) {
 function closeNowPlaying(o = {}) {
   if ($("#nowPlaying").hidden) return;
   $("#nowPlaying").hidden = true;
-  document.body.classList.remove("np-showing");
+  document.body.classList.remove("np-showing", "np-cover-in-bar");
   stopSlideshow(); stopAmbient();
   const onEntry = history.state && history.state.np;
   if (onEntry && o.leaving) S.replaceNext = true;
   else if (onEntry && !o.fromHistory) history.back();
 }
+// The cover's size in Now Playing, remembered per browser: full, 35% smaller,
+// half that, or not there at all, with the player bar showing its own small
+// cover instead (a click on that brings it back, full size). The button in the
+// cover's corner steps through them.
+const NP_COVER_SIZES = 4, NP_COVER_IN_BAR = 3;
+function npCoverSize() {
+  const n = Number(lsGet("roonweb.npcover"));
+  return Number.isInteger(n) && n >= 0 && n < NP_COVER_SIZES ? n : 0;
+}
+const NP_COVER_LABELS = ["Make the cover smaller", "Make the cover smaller still", "Move the cover to the player bar"];
+function npCoverBtnHTML() {
+  const label = NP_COVER_LABELS[npCoverSize()] || NP_COVER_LABELS[0];
+  return `<button class="np-cover-size" data-action="np-cover-size" aria-label="${label}" title="${label}">${icon("resize")}</button>`;
+}
+function applyNpCoverSize() {
+  const el = $("#nowPlaying");
+  const n = npCoverSize();
+  for (let i = 1; i < NP_COVER_SIZES; i++) el.classList.toggle(`cover-${i}`, i === n);
+  document.body.classList.toggle("np-cover-in-bar", n === NP_COVER_IN_BAR && !el.hidden);
+  const btn = el.querySelector(".np-cover-size");
+  if (btn) btn.outerHTML = npCoverBtnHTML();
+  const open = $("#npMini .np-open");
+  if (open) open.setAttribute("aria-label", n === NP_COVER_IN_BAR && !el.hidden ? "Show the cover in now playing" : "Open now playing");
+}
+function setNpCoverSize(n) {
+  lsSet("roonweb.npcover", String(((n % NP_COVER_SIZES) + NP_COVER_SIZES) % NP_COVER_SIZES));
+  applyNpCoverSize();
+}
+
 // While Now Playing is open, a click on the player bar's blank space (not a
 // button, the seek bar or another control) closes it, like the X does.
 $("#player").addEventListener("click", (e) => {
@@ -408,7 +441,7 @@ function renderNowPlaying() {
       </div>
       <div class="np-stage">
         <div class="np-left">
-          ${key ? `<img class="np-cover" src="${esc(img(key, 1000))}" alt="">` : `<div class="np-cover"></div>`}
+          <div class="np-cover-wrap">${key ? `<img class="np-cover" src="${esc(img(key, 1000))}" alt="">` : `<div class="np-cover"></div>`}${npCoverBtnHTML()}</div>
           ${fmt ? `<div class="np-format">${fmt}</div>` : ""}
           <h1 class="np-title">${esc(clean(tl.line1))}</h1>
           ${tl.line3 ? `<p class="np-line">On <b>${albumLink(tl.line3, tl.line2)}</b></p>` : ""}

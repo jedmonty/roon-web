@@ -182,6 +182,56 @@ test("with one photo there are no photo buttons; they're small and dim (CSS)", a
   assert.match(css, /\.np-photo-nav button \{ width: 26px; height: 22px;[^}]*color: rgba\(255,255,255,\.4\)/);
 });
 
+test("the cover's size button: full → 35% smaller → half that → moved to the player bar; remembered", async (t) => {
+  const c = await bootClient({ zones: [makeZone()] });
+  t.after(c.close);
+  await openNP(c);
+  const np = () => c.$("#nowPlaying");
+  const btn = () => c.$("#nowPlaying .np-cover-size");
+  assert.ok(c.$(".np-cover-wrap .np-cover"), "the cover, with the button in its corner");
+  assert.equal(np().className.includes("cover-"), false, "full size at first");
+  assert.equal(btn().title, "Make the cover smaller");
+  c.click(btn());
+  assert.ok(np().classList.contains("cover-1"));
+  assert.equal(c.window.localStorage.getItem("roonweb.npcover"), "1");
+  c.click(btn());
+  assert.ok(np().classList.contains("cover-2") && !np().classList.contains("cover-1"));
+  assert.equal(btn().title, "Move the cover to the player bar");
+  c.click(btn());
+  assert.ok(np().classList.contains("cover-3"));
+  assert.ok(c.document.body.classList.contains("np-cover-in-bar"), "the bar shows its cover");
+  assert.equal(c.$("#npMini .np-open").getAttribute("aria-label"), "Show the cover in now playing");
+  // Closing and reopening keeps it in the bar.
+  c.click('[data-action="close-nowplaying"]');
+  assert.equal(c.document.body.classList.contains("np-cover-in-bar"), false);
+  await openNP(c);
+  assert.ok(c.document.body.classList.contains("np-cover-in-bar"));
+  assert.ok(np().classList.contains("cover-3"));
+});
+
+test("with the cover in the bar, clicking the bar's cover brings it back full size (Now Playing stays open)", async (t) => {
+  const c = await bootClient({ zones: [makeZone()] });
+  t.after(c.close);
+  c.window.localStorage.setItem("roonweb.npcover", "3");
+  await openNP(c);
+  assert.ok(c.document.body.classList.contains("np-cover-in-bar"));
+  c.click("#npMini .np-open");
+  assert.equal(c.$("#nowPlaying").hidden, false, "still open");
+  assert.equal(c.$("#nowPlaying").className.includes("cover-"), false, "full size again");
+  assert.equal(c.document.body.classList.contains("np-cover-in-bar"), false);
+  assert.equal(c.window.localStorage.getItem("roonweb.npcover"), "0");
+});
+
+test("cover sizes are 100%, 65% and 32.5%, and the bar's cover shows only in the fourth (CSS)", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
+  assert.match(css, /\.nowplaying\.cover-1 \{ --cs: \.65; \}/);
+  assert.match(css, /\.nowplaying\.cover-2 \{ --cs: \.325; \}/);
+  assert.match(css, /\.nowplaying\.cover-3 \.np-cover-wrap \{ display: none; \}/);
+  assert.match(css, /\.np-cover \{ display: block; width: calc\(min\(36vh, 360px, 70vw\) \* var\(--cs\)\);/);
+  assert.match(css, /body\.np-showing\.np-cover-in-bar \.np-mini \{ visibility: visible; pointer-events: auto; \}/);
+  assert.match(css, /body\.np-showing\.np-cover-in-bar \.np-mini > div \{ visibility: hidden; \}/);
+});
+
 /* ---------- quiet mode ---------- */
 const quiet = (c) => c.$("#nowPlaying").classList.contains("ambient");
 

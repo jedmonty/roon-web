@@ -128,6 +128,63 @@ test("the slideshow switch turns it off and on, remembered", async (t) => {
   assert.ok(c.run("slide.timer"));
 });
 
+test("back / next step through the photos, wrapping round; the slideshow moves on 10 s after a step", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: photos(3) });
+  t.after(c.close);
+  c.run("window.Image = class { set src(v) { this._src = v; setTimeout(() => this.onload && this.onload(), 0); } get src() { return this._src; } }");
+  await openNP(c);
+  await c.until(() => c.run("slide.timer") && !c.$("#npPhotoNav").hidden);
+  const shown = () => c.run("slide.shown");
+  await c.until(() => shown() === "https://img.example/0.jpg");
+  c.click('[data-action="slide-prev"]'); // from the first back to the last
+  await c.until(() => shown() === "https://img.example/2.jpg");
+  assert.equal(c.run("slide.timer"), null, "the regular timer waits");
+  assert.ok(c.run("slide.resume"), "the 10 s wait is running");
+  c.click('[data-action="slide-next"]'); // from the last on to the first
+  await c.until(() => shown() === "https://img.example/0.jpg");
+  // After the wait, the slideshow moves on by itself and keeps its usual pace.
+  c.run("clearTimeout(slide.resume); slide.resume = null; SLIDE_RESUME_MS = 20; stepSlide(1)");
+  await c.until(() => shown() === "https://img.example/2.jpg");
+  assert.ok(c.run("slide.timer"));
+  assert.equal(c.run("slide.resume"), null);
+  assert.equal(c.run("slide.interval"), 40000);
+});
+
+test("the pause button between them stops the photos, turns into play, and stays paused through the next song", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: photos(3) });
+  t.after(c.close);
+  await openNP(c);
+  await c.until(() => !c.$("#npPhotoNav").hidden);
+  const btns = () => c.$$("#npPhotoNav button").map((b) => b.dataset.action);
+  assert.deepEqual(btns(), ["slide-prev", "toggle-slideshow", "slide-next"]);
+  assert.equal(c.$(".np-photo-pause").title, "Pause the photos");
+  c.click(".np-photo-pause");
+  assert.equal(c.run("slide.timer"), null);
+  assert.equal(c.$(".np-photo-pause").title, "Resume the photos");
+  assert.equal(c.$(".np-slides").getAttribute("aria-pressed"), "false", "the top-right switch agrees");
+  // Stepping while paused doesn't restart it.
+  c.click('[data-action="slide-next"]');
+  assert.equal(c.run("slide.resume"), null);
+  c.push({ type: "zones", zones: [makeZone({ now_playing: { three_line: { line1: "Walk This Way", line2: "Aerosmith", line3: "Toys" } } })] });
+  await c.until(() => c.text(".np-title") === "Walk This Way");
+  assert.equal(c.run("slide.timer"), null, "still paused on the next song");
+  assert.equal(c.$(".np-photo-pause").title, "Resume the photos");
+  c.click(".np-photo-pause");
+  assert.ok(c.run("slide.timer"));
+  assert.equal(c.$(".np-photo-pause").title, "Pause the photos");
+});
+
+test("with one photo there are no photo buttons; they're small and dim (CSS)", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: photos(1) });
+  t.after(c.close);
+  await openNP(c);
+  await c.until(() => c.$(".np-slides").disabled);
+  assert.equal(c.$("#npPhotoNav").hidden, true);
+  const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
+  assert.match(css, /\.np-photo-nav \{ position: absolute; right: 8px; bottom: 26px;/);
+  assert.match(css, /\.np-photo-nav button \{ width: 26px; height: 22px;[^}]*color: rgba\(255,255,255,\.4\)/);
+});
+
 /* ---------- quiet mode ---------- */
 const quiet = (c) => c.$("#nowPlaying").classList.contains("ambient");
 

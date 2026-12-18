@@ -825,6 +825,12 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .np-credit[href] { pointer-events: auto; cursor: pointer; }
 .np-credit[href]:hover { color: #fff; text-decoration: underline; }
 .np-credit .np-credit-size { opacity: .55; }
+/* Back / pause-play / next for the photos, small and dim, just above the credit */
+.np-photo-nav { position: absolute; right: 8px; bottom: 26px; z-index: 2; display: flex; gap: 2px; }
+.np-photo-nav button { width: 26px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer;
+  display: grid; place-items: center; color: rgba(255,255,255,.4); filter: drop-shadow(0 1px 2px rgba(0,0,0,.8)); }
+.np-photo-nav button:hover, .np-photo-nav button:focus-visible { color: #fff; background: rgba(0,0,0,.35); }
+.np-photo-nav svg { width: 13px; height: 13px; }
 .np-content { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .np-top { position: relative; z-index: 1; display: flex; justify-content: space-between; padding: 14px 18px; }
 .np-top .icon-btn { color: #fff; }
@@ -836,7 +842,7 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .np-top .np-slides:disabled, .np-top .np-slides.on:disabled { opacity: .25; background: none; cursor: default; pointer-events: none; }
 .np-count { position: absolute; top: -3px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
   background: var(--accent); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
-.np-stage { position: relative; z-index: 1; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; padding: 0 48px 30px; min-height: 0; }
+.np-stage { position: relative; z-index: 1; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; padding: 0 48px 54px; min-height: 0; } /* room below for the photo buttons and credit */
 .np-left { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
 .np-cover { width: min(36vh, 360px, 70vw); aspect-ratio: 1; object-fit: cover; box-shadow: 0 30px 80px rgba(0,0,0,.5); background: rgba(255,255,255,.08); margin-bottom: 30px; }
 .np-title { font: 600 clamp(28px, 4vw, 52px)/1.1 var(--serif); color: #b8b2ff; margin: 0 0 10px; }
@@ -938,7 +944,7 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
   .zone-btn { max-width: 96px; }
   .transport { grid-column: 1 / -1; grid-row: 2; flex-direction: column-reverse; gap: 2px; }
   .transport-buttons { gap: 14px; }
-  .np-stage { padding: 0 20px 20px; }
+  .np-stage { padding: 0 20px 52px; }
   .np-cover { width: min(80vw, 46vh); }
   .drawer { width: 100vw; }
 }

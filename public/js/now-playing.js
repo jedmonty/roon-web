@@ -98,6 +98,8 @@ Object.assign(ACTIONS, {
   "open-nowplaying": () => openNowPlaying(),
   "close-nowplaying": () => closeNowPlaying(),
   "toggle-slideshow": () => toggleSlideshow(),
+  "slide-prev": () => stepSlide(-1),
+  "slide-next": () => stepSlide(1),
   "toggle-quiet": () => toggleQuiet(),
 });
 
@@ -173,7 +175,7 @@ document.addEventListener("pointermove", (e) => {
 // Wikimedia Commons and Deezer
 // (looked up when the track started). A new photo every 5 seconds, cross-faded
 // between two layers; each one is loaded before it's shown.
-const slide = { key: null, list: [], i: 0, front: 0, timer: null, shown: null };
+const slide = { key: null, list: [], i: 0, front: 0, timer: null, resume: null, shown: null };
 const primaryArtistName = (s) => primaryArtist(clean(s)); // the same name the connector looks photos up by
 function slideList(z) {
   const np = z.now_playing;
@@ -215,6 +217,8 @@ function showCredit(url) {
 function stopSlideshow() {
   clearInterval(slide.timer);
   slide.timer = null;
+  clearTimeout(slide.resume);
+  slide.resume = null;
   slide.key = null;
 }
 function slideLayers() { return document.querySelectorAll("#nowPlaying .np-bg.layer"); }
@@ -270,6 +274,8 @@ function updateSlideshow() {
     slide.i = 0;
     clearInterval(slide.timer);
     slide.timer = null;
+    clearTimeout(slide.resume); // a new song starts its own pace
+    slide.resume = null;
     // Until a photo is ready, show the album cover, blurred.
     const layers = slideLayers();
     if (layers.length === 2) {
@@ -295,15 +301,50 @@ function updateSlideshow() {
   const rounds = n > 3 ? 1 : 2;
   const ms = np.length ? Math.max(3000, Math.round((np.length * 1000) / (n * rounds))) : 10000;
   const run = NowPlaying.slideshowOn && n > 1;
+  if (!run) { clearTimeout(slide.resume); slide.resume = null; }
   if (slide.timer && (!run || slide.interval !== ms)) { clearInterval(slide.timer); slide.timer = null; }
-  if (run && !slide.timer) {
+  if (run && !slide.timer && !slide.resume) { // (after a manual step, the 10 s wait comes first)
     slide.interval = ms;
-    slide.timer = setInterval(() => {
-      if (!slide.list.length) return;
-      slide.i = (slide.i + 1) % slide.list.length;
-      showSlide(slide.i);
-    }, ms);
+    slide.timer = setInterval(advanceSlide, ms);
   }
+}
+// The next photo, back to the first after the last.
+function advanceSlide() {
+  if (!slide.list.length) return;
+  slide.i = (slide.i + 1) % slide.list.length;
+  showSlide(slide.i);
+}
+// Back / next below the photo: step through by hand (wrapping round). The
+// slideshow, unless paused, moves on by itself 10 s later, then keeps its pace.
+let SLIDE_RESUME_MS = 10000; // (let: tests shorten it)
+function stepSlide(d) {
+  const n = slide.list.length;
+  if (n < 2) return;
+  slide.i = (slide.i + d + n) % n;
+  showSlide(slide.i);
+  clearInterval(slide.timer);
+  slide.timer = null;
+  clearTimeout(slide.resume);
+  slide.resume = null;
+  if (!NowPlaying.slideshowOn) return;
+  slide.resume = setTimeout(() => {
+    slide.resume = null;
+    advanceSlide();
+    updateSlideshow(); // restarts the regular timer
+  }, SLIDE_RESUME_MS);
+}
+// The small back / pause-play / next buttons above the credit: only when
+// there's more than one photo. Pause is the slideshow switch (top right) by
+// another name, so it stays paused through song changes.
+function updatePhotoNav() {
+  const nav = $("#npPhotoNav");
+  if (!nav) return;
+  nav.hidden = slide.list.length <= 1;
+  const on = NowPlaying.slideshowOn;
+  const label = on ? "Pause the photos" : "Resume the photos";
+  patch(nav, `<button data-action="slide-prev" aria-label="Previous photo" title="Previous photo">${icon("back")}</button>`
+    + `<button data-action="toggle-slideshow" class="np-photo-pause" aria-pressed="${!on}" aria-label="${label}" title="${label}">${icon(on ? "pause" : "play")}</button>`
+    + `<button data-action="slide-next" aria-label="Next photo" title="Next photo">${icon("chevron")}</button>`);
 }
 
 // Slideshow on/off, remembered per browser (on by default).
@@ -316,6 +357,7 @@ function updateSlideCount() {
   const badge = $("#nowPlaying .np-count");
   if (!badge) return;
   const n = slide.list.length;
+  updatePhotoNav();
   const btn = badge.parentElement;
   const tooFew = n <= 1; // nothing to cycle through: hide the number and disable the button
   badge.hidden = tooFew;
@@ -331,6 +373,7 @@ function toggleSlideshow() {
   lsSet("roonweb.slideshow", NowPlaying.slideshowOn ? "on" : "off");
   const btn = $("#nowPlaying .np-slides");
   if (btn) btn.outerHTML = slideshowBtnHTML();
+  updatePhotoNav();
   updateSlideshow(); // stops or starts the timer (the current photo stays) and refills the count
   toast(NowPlaying.slideshowOn ? "Slideshow on" : "Slideshow off");
 }
@@ -370,7 +413,7 @@ function renderNowPlaying() {
   // The backdrop layers are created once and kept, so redrawing the text
   // doesn't restart the slideshow.
   if (!el.querySelector(".np-backdrop")) {
-    el.innerHTML = `<div class="np-backdrop"><div class="np-bg layer on"></div><div class="np-bg layer"></div></div><div class="np-content" id="npContent"></div><a class="np-credit" id="npCredit" target="_blank" rel="noopener noreferrer" hidden></a>`;
+    el.innerHTML = `<div class="np-backdrop"><div class="np-bg layer on"></div><div class="np-bg layer"></div></div><div class="np-content" id="npContent"></div><div class="np-photo-nav" id="npPhotoNav" hidden></div><a class="np-credit" id="npCredit" target="_blank" rel="noopener noreferrer" hidden></a>`;
     slide.front = 0;
     slide.key = null;
   }

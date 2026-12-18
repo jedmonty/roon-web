@@ -519,8 +519,8 @@ button.sr-name { text-align: left; }
 .list-art-btn:hover, .list-art-btn:focus-visible { opacity: 1; background: var(--card); }
 .list-art-btn.on { opacity: 1; color: var(--accent); }
 .list-art-btn svg { width: 16px; height: 16px; }
-#listBody.list-art { position: relative; isolation: isolate; }
-#listBody.list-art.on::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+.list-wrap[data-art] { isolation: isolate; }
+.list-wrap[data-art-on]::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: var(--list-art) center top / 100% auto no-repeat; opacity: .16;
   -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
 .deep-more { margin-top: 40px; }

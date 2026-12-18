@@ -149,30 +149,35 @@ test("the cover behind an album's tracks: off at first; the corner button turns 
   t.after(c.close);
   c.run(albumPage);
   await c.until(() => c.$(".list-art-btn"));
-  const body = () => c.$("#listBody");
-  assert.ok(body().classList.contains("list-art"));
-  assert.equal(body().classList.contains("on"), false, "off by default");
-  assert.match(body().getAttribute("style"), /--list-art: url\('[^']*r[^']*'\)/, "the album's cover");
+  const wrap = () => c.$(".list-wrap");
+  const on = () => wrap().hasAttribute("data-art-on");
+  assert.equal(wrap().dataset.art, "album");
+  assert.ok(wrap().contains(c.$("#listBody")), "behind the track list");
+  assert.equal(on(), false, "off by default");
+  assert.match(wrap().getAttribute("style"), /--list-art: url\('[^']*r[^']*'\)/, "the album's cover");
   assert.equal(c.$(".list-art-btn").title, "Show the cover behind the tracks");
   c.click(".list-art-btn");
-  assert.ok(body().classList.contains("on"));
+  assert.ok(on());
   assert.equal(c.$(".list-art-btn").getAttribute("aria-pressed"), "true");
   assert.equal(c.$(".list-art-btn").title, "Hide the cover behind the tracks");
   assert.equal(c.window.localStorage.getItem("roonweb.listart.album"), "on");
   c.run("render()"); // every album page opens with it on
-  assert.ok(body().classList.contains("on"));
+  assert.ok(on());
   c.click(".list-art-btn");
-  assert.equal(body().classList.contains("on"), false);
+  assert.equal(on(), false);
   assert.equal(c.window.localStorage.getItem("roonweb.listart.album"), "off");
 });
 
-test("the artist's photo behind their albums is a separate setting from albums'", async (t) => {
+test("the artist's photo goes behind their albums and every section below; a separate setting from albums'", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes });
   t.after(c.close);
   c.window.localStorage.setItem("roonweb.listart.album", "on");
   c.run(artistPage);
   await c.until(() => c.$(".list-art-btn"));
-  assert.equal(c.$("#listBody").classList.contains("on"), false, "artists still off");
+  const wrap = c.$(".list-wrap");
+  assert.equal(wrap.dataset.art, "artist");
+  assert.ok(wrap.contains(c.$("#listBody")) && wrap.contains(c.$("#deepMore")), "Main albums, then Appearances and Similar artists");
+  assert.equal(wrap.hasAttribute("data-art-on"), false, "artists still off");
   assert.equal(c.$(".list-art-btn").title, "Show the photo behind the albums");
   c.click(".list-art-btn");
   assert.equal(c.window.localStorage.getItem("roonweb.listart.artist"), "on");
@@ -180,7 +185,7 @@ test("the artist's photo behind their albums is a separate setting from albums'"
   assert.equal(c.window.localStorage.getItem("roonweb.listart.artist"), "off");
   assert.equal(c.window.localStorage.getItem("roonweb.listart.album"), "on");
   c.run(albumPage);
-  assert.ok(c.$("#listBody").classList.contains("on"));
+  assert.ok(c.$(".list-wrap").hasAttribute("data-art-on"));
 });
 
 test("no picture, no backdrop: a page without one has no button (and the CSS fades it)", async (t) => {
@@ -189,7 +194,7 @@ test("no picture, no backdrop: a page without one has no button (and the CSS fad
   c.run(artistPage.replace('image_key: "b"', "image_key: null"));
   await c.until(() => c.$("#listBody .card") || c.$("#listBody .row") || c.$("#listBody > *"));
   assert.equal(c.$(".list-art-btn"), null);
-  assert.equal(c.$("#listBody").classList.contains("list-art"), false);
+  assert.equal(c.$(".list-wrap").hasAttribute("data-art"), false);
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
-  assert.match(css, /#listBody\.list-art\.on::before \{[^}]*background: var\(--list-art\) center top \/ 100% auto no-repeat; opacity: \.16;/);
+  assert.match(css, /\.list-wrap\[data-art-on\]::before \{[^}]*background: var\(--list-art\) center top \/ 100% auto no-repeat; opacity: \.16;/);
 });

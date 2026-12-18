@@ -150,13 +150,14 @@ let heroFitFrame = 0;
 window.addEventListener("resize", () => { cancelAnimationFrame(heroFitFrame); heroFitFrame = requestAnimationFrame(fitHeroArt); });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeroArt);
 
-// The album's cover, or the artist's photo, behind the track list (or the
-// artist's albums), across its full width and faded so the text reads. A
+// The album's cover, or the artist's photo, behind the track list (or, on an
+// artist page, their albums and everything below: Appearances, Similar
+// artists), across its full width and faded so the text reads. A
 // small button at the list's top right turns it on and off; albums and
 // artists each remember their own choice (off at first).
 const listArtKey = (kind) => `roonweb.listart.${kind}`;
 const listArtOn = (kind) => lsGet(listArtKey(kind)) === "on";
-const listArtAttrs = (kind, src) => ` class="list-art${listArtOn(kind) ? " on" : ""}" style="--list-art: url('${esc(String(src).replace(/'/g, "%27"))}')"`;
+const listArtAttrs = (kind, src) => ` data-art="${kind}"${listArtOn(kind) ? ' data-art-on=""' : ""} style="--list-art: url('${esc(String(src).replace(/'/g, "%27"))}')"`;
 function listArtBtnHTML(kind) {
   const on = listArtOn(kind);
   const what = kind === "album" ? "the cover behind the tracks" : "the photo behind the albums";
@@ -169,8 +170,8 @@ Object.assign(ACTIONS, {
     const kind = a.dataset.kind;
     const on = !listArtOn(kind);
     lsSet(listArtKey(kind), on ? "on" : "off");
-    const body = $("#listBody");
-    if (body) body.classList.toggle("on", on);
+    const wrap = a.closest(".list-wrap");
+    if (wrap) wrap.toggleAttribute("data-art-on", on);
     a.outerHTML = listArtBtnHTML(kind);
   },
   "toggle-blind": (a) => {

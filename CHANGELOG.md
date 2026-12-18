@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Now Playing shows whole photos**: the artist photos are no longer cropped to fill the screen. A landscape photo shows its full width with black bars above and below, and a portrait one its full height with black bars at the sides.
 - **A track's menu opens at once**: clicking a track (or its … button) no longer waits for Roon before the menu appears. It shows Play Now, Play From Here, Add Next, Queue and Start Radio straight away, and a pick plays by name. The first menu of each kind asks Roon in the background and redraws if Roon's own list differs; after that the list is remembered. Nothing is left browsed in Roon when a menu is closed without a pick.
 - **Now Playing's quiet mode is optional, and off by default**: a new button beside the photo slideshow button turns the dimming after 30 seconds on or off (remembered per browser). Turning it off while dimmed brings everything back at once.
 - **Now Playing has no level meter**: the LED level meter in the bottom-right corner is gone.

@@ -183,6 +183,12 @@ test("quiet mode stays on through the next track until there's input", async (t)
   assert.equal(quiet(c), true);
 });
 
+test("slideshow photos show whole, on black (CSS)", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
+  assert.match(css, /\.np-bg\.photo \{[^}]*background-size: contain/);
+  assert.match(css, /\.np-backdrop \{[^}]*background: #000/);
+});
+
 test("quiet mode fades the cover to 20% and dims the rest (CSS)", () => {
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
   assert.match(css, /\.nowplaying\.ambient \.np-cover \{ opacity: \.2;/);

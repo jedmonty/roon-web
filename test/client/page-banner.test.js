@@ -1,7 +1,8 @@
 "use strict";
 // Album and artist pages: the biography / review behind a blind (closed until
-// its button is pressed), and the banner's size button (full, 30% smaller,
-// 30% smaller again, remembered separately for albums and for artists).
+// its button, first in the genre row, is pressed; remembered), and the
+// banner's size button (full, 35% smaller, half that). Albums and artists
+// each remember their own.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -15,60 +16,71 @@ const deepArtist = { found: true, name: "X", genres: ["Pop"], from: "London", bi
 const deepAlbum = { found: true, year: 1977, label: "Warner", genres: ["Rock"], review: { text: "A classic.", author: "Bo" } };
 const routes = { "/api/deep/artist": () => deepArtist, "/api/deep/album": () => deepAlbum };
 
-test("an artist's biography is behind a closed blind; its button opens and closes it", async (t) => {
+const blindBtn = (c) => c.$("#deepInfo .blind-btn");
+const blindBody = (c) => c.$("#deepBlind");
+
+test("an artist's biography is behind a closed blind; its button, first in the genre row, opens and closes it", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes });
   t.after(c.close);
   c.run(artistPage);
-  await c.until(() => c.$("#deepInfo details.blind"));
-  const blind = c.$("#deepInfo details.blind");
-  assert.equal(blind.open, false, "closed by default");
+  await c.until(() => blindBtn(c));
+  assert.equal(blindBody(c).hidden, true, "closed by default");
+  assert.equal(blindBtn(c).getAttribute("aria-expanded"), "false");
   assert.equal(c.text("#deepInfo .blind-btn"), "Biography");
-  assert.ok(c.$("#deepInfo .chips"), "the genres stay outside the blind");
-  assert.ok(blind.querySelector(".lt-body"), "the biography is inside");
-  assert.ok(blind.querySelector(".facts"), "so are From / Active since");
-  assert.equal(c.$("#deepInfo .lt-more"), null, "no Read more: the blind shows it whole");
-  c.click("#deepInfo .blind-btn");
-  assert.equal(blind.open, true);
-  c.click("#deepInfo .blind-btn");
-  assert.equal(blind.open, false);
+  // The button and the genre pills share one row, the button first.
+  const row = c.$("#deepInfo .deep-row");
+  assert.equal(row.firstElementChild, blindBtn(c));
+  assert.ok(row.querySelector(".gchip"), "the pills follow it in the same row");
+  assert.ok(blindBody(c).querySelector(".lt-body"), "the biography is behind the blind");
+  assert.ok(blindBody(c).querySelector(".facts"), "so are From / Active since");
+  c.click(blindBtn(c));
+  assert.equal(blindBody(c).hidden, false);
+  assert.equal(blindBtn(c).getAttribute("aria-expanded"), "true");
+  c.click(blindBtn(c));
+  assert.equal(blindBody(c).hidden, true);
 });
 
-test("an open blind stays open when the page is redrawn; a new page starts closed", async (t) => {
+test("the blind's open state is remembered, separately for artists and albums", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes });
   t.after(c.close);
   c.run(artistPage);
-  await c.until(() => c.$("#deepInfo details.blind"));
-  c.$("#deepInfo details.blind").open = true;
-  c.$("#deepInfo details.blind").dispatchEvent(new c.window.Event("toggle"));
-  c.run("render()");
-  await c.until(() => c.$("#deepInfo details.blind"));
-  assert.equal(c.$("#deepInfo details.blind").open, true);
-  c.run(albumPage);
-  await c.until(() => c.$("#deepInfo details.blind"));
-  assert.equal(c.$("#deepInfo details.blind").open, false);
+  await c.until(() => blindBtn(c));
+  c.click(blindBtn(c));
+  assert.equal(c.window.localStorage.getItem("roonweb.blind.artist"), "open");
+  c.run("render()"); // the next artist page opens with it open
+  await c.until(() => blindBody(c) && !blindBody(c).hidden);
+  c.run(albumPage); // albums keep their own: still closed
+  await c.until(() => c.text("#deepInfo .blind-btn") === "Review");
+  assert.equal(blindBody(c).hidden, true);
+  c.click(blindBtn(c));
+  assert.equal(c.window.localStorage.getItem("roonweb.blind.album"), "open");
+  c.click(blindBtn(c));
+  assert.equal(c.window.localStorage.getItem("roonweb.blind.album"), "closed");
+  assert.equal(c.window.localStorage.getItem("roonweb.blind.artist"), "open");
 });
 
 test("an album's review is behind a blind too; year, label and genres stay visible", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes });
   t.after(c.close);
   c.run(albumPage);
-  await c.until(() => c.$("#deepInfo details.blind"));
+  await c.until(() => blindBtn(c));
   assert.equal(c.text("#deepInfo .blind-btn"), "Review");
-  assert.equal(c.$("#deepInfo details.blind").open, false);
+  assert.equal(blindBody(c).hidden, true);
   assert.match(c.text("#deepInfo .album-meta"), /1977/);
-  assert.ok(c.$("#deepInfo .chips"));
-  assert.match(c.text("#deepInfo .blind-body"), /A classic\./);
+  assert.ok(c.$("#deepInfo .deep-row .gchip"));
+  assert.match(c.text("#deepBlind"), /A classic\./);
 });
 
-test("no biography: the note shows without a blind", async (t) => {
+test("no biography: the note shows without a blind; the genres keep their row", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes: { "/api/deep/artist": () => ({ ...deepArtist, bio: null }) } });
   t.after(c.close);
   c.run(artistPage);
   await c.until(() => c.$("#deepInfo .deep-none"));
-  assert.equal(c.$("#deepInfo details.blind"), null);
+  assert.equal(c.$("#deepInfo .blind-btn"), null);
+  assert.ok(c.$("#deepInfo .deep-row .gchip"));
 });
 
-test("the banner's size button cycles full → 30% smaller → smaller again → full, remembered", async (t) => {
+test("the banner's size button cycles full → 35% smaller → half that → full, remembered", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes });
   t.after(c.close);
   c.run(albumPage);
@@ -103,11 +115,13 @@ test("albums and artists keep their own banner size", async (t) => {
   assert.ok(c.$(".hero").classList.contains("size-2"));
 });
 
-test("banner sizes are 100%, 70% and 49% (CSS)", () => {
+test("banner sizes are 100%, 65% and 32.5%; the blind's row lets the pills flow after its button (CSS)", () => {
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
   assert.match(css, /\.hero \{\s*--hs: 1;/);
-  assert.match(css, /\.hero\.size-1 \{ --hs: \.7; \}/);
-  assert.match(css, /\.hero\.size-2 \{ --hs: \.49; \}/);
+  assert.match(css, /\.hero\.size-1 \{ --hs: \.65; \}/);
+  assert.match(css, /\.hero\.size-2 \{ --hs: \.325; \}/);
+  assert.match(css, /\.deep-row \{ display: flex; flex-wrap: wrap;/);
+  assert.match(css, /\.deep-row \.chips \{ display: contents; \}/);
   assert.match(css, /min-height: calc\(340px \* var\(--hs\)\)/);
   assert.match(css, /\.hero-art \{ width: calc\(220px \* var\(--hs\)\); height: calc\(220px \* var\(--hs\)\);/);
 });

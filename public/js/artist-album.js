@@ -34,12 +34,12 @@ async function loadDeepInfo(page, kind, q, attempt = 1) {
   const more = $("#deepMore");
   if (!page.deep.found) { el.innerHTML = ""; if (more) more.innerHTML = ""; return; }
   if (kind === "artist") {
-    el.innerHTML = artistInfoHTML(page.deep, page.blindOpen);
+    el.innerHTML = artistInfoHTML(page.deep);
     // Appearances and Similar artists go below the artist's own albums.
     if (more) more.innerHTML = artistMoreHTML(page.deep);
     else el.insertAdjacentHTML("beforeend", artistMoreHTML(page.deep));
   } else {
-    el.innerHTML = albumInfoHTML(page.deep, page.blindOpen);
+    el.innerHTML = albumInfoHTML(page.deep);
     applyAlbumTracks(page); // the tracks' Length, Plays and Last played
   }
 }
@@ -58,25 +58,26 @@ function longTextHTML(t, label) {
     </div>`;
 }
 
-// The biography or review sits behind a blind, closed until the button above
-// it is pressed (it stays as left while the page is redrawn).
-const blindHTML = (label, inner, open) => `<details class="blind"${open ? " open" : ""}>
-    <summary class="blind-btn">${icon("down")}<span>${esc(label)}</span></summary>
-    <div class="blind-body">${inner}</div>
-  </details>`;
-document.addEventListener("toggle", (e) => {
-  if (!e.target.matches || !e.target.matches("#deepInfo details.blind")) return;
-  const p = cur();
-  if (p) p.blindOpen = e.target.open;
-}, true);
+// The biography or review sits behind a blind: a button at the start of the
+// genre row opens it below. Closed until opened; albums and artists each
+// remember whether it was left open.
+const blindKey = (kind) => `roonweb.blind.${kind}`;
+const blindOpen = (kind) => lsGet(blindKey(kind)) === "open";
+const blindBtnHTML = (kind, label) => {
+  const open = blindOpen(kind);
+  return `<button class="blind-btn${open ? " open" : ""}" data-action="toggle-blind" data-kind="${kind}" aria-expanded="${open}" aria-controls="deepBlind">${icon("down")}<span>${esc(label)}</span></button>`;
+};
+// The genre row: the blind's button (if there's text behind it), then the pills.
+const deepRowHTML = (btn, genres) => (btn || (genres && genres.length) ? `<div class="deep-row">${btn}${chipsHTML(genres)}</div>` : "");
+const blindBodyHTML = (kind, inner) => `<div class="blind-body" id="deepBlind"${blindOpen(kind) ? "" : " hidden"}>${inner}</div>`;
 
-function artistInfoHTML(d, open) {
+function artistInfoHTML(d) {
   const facts = [["From", d.from || d.country], ["Active since", d.active_since]].filter(([, v]) => v);
   const factsHTML = facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "";
   const hasBio = d.bio && d.bio.text;
   return `<section class="deep-info">
-    ${chipsHTML(d.genres)}
-    ${hasBio ? blindHTML("Biography", `<div class="deep-cols"><div>${longTextHTML(d.bio, "Biography")}</div>${factsHTML}</div>`, open)
+    ${deepRowHTML(hasBio ? blindBtnHTML("artist", "Biography") : "", d.genres)}
+    ${hasBio ? blindBodyHTML("artist", `<div class="deep-cols"><div>${longTextHTML(d.bio, "Biography")}</div>${factsHTML}</div>`)
       : `<div class="deep-cols"><div><p class="deep-none">Roon has no biography for this artist.</p></div>${factsHTML}</div>`}
   </section>`;
 }
@@ -97,19 +98,20 @@ function artistMoreHTML(d) {
   </section>`;
 }
 
-function albumInfoHTML(d, open) {
+function albumInfoHTML(d) {
   const full = Math.max(0, Math.min(5, Math.round(Number(d.stars)) || 0));
   const stars = d.stars ? `<span class="stars" aria-label="${esc(d.stars)} of 5 stars">${"★".repeat(full)}${"☆".repeat(5 - full)}</span>` : "";
   const meta = [d.year, d.label, d.format].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("");
+  const hasReview = !!(d.review && d.review.text);
   return `<section class="deep-info">
-    <div class="album-meta">${meta}${stars}</div>
-    ${chipsHTML(d.genres)}
-    ${d.review && d.review.text ? blindHTML("Review", longTextHTML(d.review, "Review"), open) : ""}
+    ${meta || stars ? `<div class="album-meta">${meta}${stars}</div>` : ""}
+    ${deepRowHTML(hasReview ? blindBtnHTML("album", "Review") : "", d.genres)}
+    ${hasReview ? blindBodyHTML("album", longTextHTML(d.review, "Review")) : ""}
   </section>`;
 }
 
 // The banner at the top of an album or artist page comes in three sizes:
-// full, 30% smaller and 30% smaller again. The button in its corner steps
+// full, 35% smaller, and half that. The button in its corner steps
 // through them; albums and artists each remember their own.
 const HERO_SIZES = 3;
 const heroSizeKey = (kind) => `roonweb.hero.${kind}`;
@@ -124,6 +126,15 @@ const heroSizeBtnHTML = (kind) => {
 };
 
 Object.assign(ACTIONS, {
+  "toggle-blind": (a) => {
+    const body = $("#deepBlind");
+    if (!body) return;
+    const open = body.hidden;
+    body.hidden = !open;
+    a.classList.toggle("open", open);
+    a.setAttribute("aria-expanded", String(open));
+    lsSet(blindKey(a.dataset.kind), open ? "open" : "closed");
+  },
   "hero-size": (a) => {
     const kind = a.dataset.kind;
     const next = (heroSize(kind) + 1) % HERO_SIZES;

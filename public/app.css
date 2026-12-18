@@ -240,11 +240,12 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 /* ---------- hero ---------- */
 .hero {
   --hs: 1; /* banner size: 1, or 35% smaller (.65), or half that (.325) */
+  --ht: var(--hs); /* the title's scale: the same, except the smallest size keeps the middle one's */
   position: relative; overflow: hidden; color: #fff; background: #222;
   min-height: calc(340px * var(--hs)); display: flex; align-items: flex-end; margin: 0 0 18px;
 }
 .hero.size-1 { --hs: .65; }
-.hero.size-2 { --hs: .325; }
+.hero.size-2 { --hs: .325; --ht: .65; }
 /* The small button in the corner that steps through the sizes */
 .hero-size { position: absolute; right: 10px; bottom: 10px; z-index: 2; width: 26px; height: 26px; padding: 0; border-radius: 6px;
   display: grid; place-items: center; color: rgba(255,255,255,.45); background: none; cursor: pointer; }
@@ -263,7 +264,7 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 /* At the smallest size the ALBUM / ARTIST label goes, to leave room for the title */
 .hero.size-2 .hero-kicker { display: none; }
 .hero-kicker { font-size: 12px; letter-spacing: 1px; text-transform: uppercase; opacity: .8; margin-bottom: 6px; }
-.hero-title { font: 600 clamp(max(20px, 32px * var(--hs)), 4.5vw * var(--hs), 60px * var(--hs))/1.05 var(--serif); margin: 0 0 8px; text-shadow: 0 2px 20px rgba(0,0,0,.3); overflow-wrap: anywhere; }
+.hero-title { font: 600 clamp(max(20px, 32px * var(--ht)), 4.5vw * var(--ht), 60px * var(--ht))/1.05 var(--serif); margin: 0 0 8px; text-shadow: 0 2px 20px rgba(0,0,0,.3); overflow-wrap: anywhere; }
 .hero-sub { font-size: 15px; opacity: .9; margin-bottom: calc(20px * var(--hs)); }
 /* Artist names that open the artist's page (album header, track rows) */
 .artist-link { color: inherit; font: inherit; padding: 0; text-align: left; cursor: pointer; text-underline-offset: 2px; }
@@ -587,6 +588,13 @@ button.sr-name { text-align: left; }
 .refresh-btn.spinning svg { animation: spin 1s linear infinite; }.hero-titlerow .fav-toggle { color: rgba(255,255,255,.75); }
 .hero-titlerow .fav-toggle.on { color: var(--accent); }
 .hero-text .hero-kicker + .hero-titlerow + .hero-sub, .hero-titlerow + .hero-sub { margin-top: 8px; }
+/* The smallest banner puts the title and its subtitle on one line, the Play button below:
+   an artist's name then their album count; an album's artist then the album's name. */
+.hero.size-2 .hero-text { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 14px; row-gap: 8px; }
+.hero.size-2 .hero-titlerow, .hero.size-2 .hero-text .hero-sub { grid-row: 1; margin: 0; }
+.hero.size-2 .hero-text > :not(.hero-titlerow):not(.hero-sub):not(.hero-kicker) { grid-column: 1 / -1; justify-self: start; }
+.hero.size-2:not(.artist) .hero-text .hero-sub { grid-column: 1; }
+.hero.size-2:not(.artist) .hero-titlerow { grid-column: 2; }
 .ftable { margin-top: 10px; container: ftable / inline-size; }
 /* Track name, Artist, Album and Length always; Year, Plays, Last played and
    Format join (in that order) as the table gets wide enough. --fx holds the

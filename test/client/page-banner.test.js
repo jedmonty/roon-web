@@ -119,7 +119,6 @@ test("banner sizes are 100%, 65% and 32.5%; the blind's row lets the pills flow 
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
   assert.match(css, /\.hero \{\s*--hs: 1;/);
   assert.match(css, /\.hero\.size-1 \{ --hs: \.65; \}/);
-  assert.match(css, /\.hero\.size-2 \{ --hs: \.325; \}/);
   assert.match(css, /\.deep-row \{ display: flex; flex-wrap: wrap;/);
   assert.match(css, /\.deep-row \.chips \{ display: contents; \}/);
   assert.match(css, /min-height: calc\(340px \* var\(--hs\)\)/);
@@ -129,6 +128,13 @@ test("banner sizes are 100%, 65% and 32.5%; the blind's row lets the pills flow 
   assert.match(css, /--hero-gap: calc\(40px \* var\(--hs\)\)/);
   assert.match(css, /padding: var\(--hero-gap\) 48px var\(--hero-gap\) var\(--hero-gap\);/);
   assert.match(css, /\.hero-art \{[^}]*align-self: center;/);
+  // The smallest size keeps the middle size's title font, with the title and its subtitle on one line:
+  // an artist's name then the album count; an album's artist then its name.
+  assert.match(css, /\.hero\.size-2 \{ --hs: \.325; --ht: \.65; \}/);
+  assert.match(css, /\.hero-title \{ font: 600 clamp\(max\(20px, 32px \* var\(--ht\)\), 4\.5vw \* var\(--ht\), 60px \* var\(--ht\)\)/);
+  assert.match(css, /\.hero\.size-2 \.hero-titlerow, \.hero\.size-2 \.hero-text \.hero-sub \{ grid-row: 1;/);
+  assert.match(css, /\.hero\.size-2:not\(\.artist\) \.hero-text \.hero-sub \{ grid-column: 1; \}/);
+  assert.match(css, /\.hero\.size-2:not\(\.artist\) \.hero-titlerow \{ grid-column: 2; \}/);
 });
 
 test("the cover is sized to fill the banner's height at each size", async (t) => {

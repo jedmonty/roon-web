@@ -130,16 +130,18 @@ function closeNowPlaying(o = {}) {
   if (onEntry && o.leaving) S.replaceNext = true;
   else if (onEntry && !o.fromHistory) history.back();
 }
-// The cover's size in Now Playing, remembered per browser: full, 35% smaller,
-// half that, or not there at all, with the player bar showing its own small
-// cover instead (a click on that brings it back, full size). The button in the
-// cover's corner steps through them.
-const NP_COVER_SIZES = 4, NP_COVER_IN_BAR = 3;
+// The cover in Now Playing, remembered per browser: full size, 35% smaller,
+// or moved to the player bar with the track's details (the main area then
+// shows neither; the bar shows its cover, title and artist as it does when
+// Now Playing is closed, and a click on its cover brings them back, full
+// size). The button in the cover's corner steps through them.
+const NP_COVER_SIZES = 3, NP_COVER_IN_BAR = 2;
 function npCoverSize() {
   const n = Number(lsGet("roonweb.npcover"));
+  if (n === 3) return NP_COVER_IN_BAR; // (it was the fourth of four)
   return Number.isInteger(n) && n >= 0 && n < NP_COVER_SIZES ? n : 0;
 }
-const NP_COVER_LABELS = ["Make the cover smaller", "Make the cover smaller still", "Move the cover to the player bar"];
+const NP_COVER_LABELS = ["Make the cover smaller", "Move the cover and track details to the player bar"];
 function npCoverBtnHTML() {
   const label = NP_COVER_LABELS[npCoverSize()] || NP_COVER_LABELS[0];
   return `<button class="np-cover-size" data-action="np-cover-size" aria-label="${label}" title="${label}">${icon("resize")}</button>`;
@@ -152,7 +154,7 @@ function applyNpCoverSize() {
   const btn = el.querySelector(".np-cover-size");
   if (btn) btn.outerHTML = npCoverBtnHTML();
   const open = $("#npMini .np-open");
-  if (open) open.setAttribute("aria-label", n === NP_COVER_IN_BAR && !el.hidden ? "Show the cover in now playing" : "Open now playing");
+  if (open) open.setAttribute("aria-label", n === NP_COVER_IN_BAR && !el.hidden ? "Show the cover and track details in now playing" : "Open now playing");
 }
 function setNpCoverSize(n) {
   lsSet("roonweb.npcover", String(((n % NP_COVER_SIZES) + NP_COVER_SIZES) % NP_COVER_SIZES));

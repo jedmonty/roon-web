@@ -881,11 +881,11 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .np-top .np-quiet.on { opacity: 1; background: rgba(255,255,255,.16); }
 .np-stage { position: relative; z-index: 1; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; padding: 0 48px 54px; min-height: 0; } /* room below for the photo buttons and credit */
 .np-left { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
-/* The cover: full size, 35% smaller, half that (--cs), or moved to the player bar (cover-3) */
+/* The cover: full size, 35% smaller (--cs), or moved to the player bar with the track's details (cover-2:
+   the main area keeps its layout, Up next stays where it is) */
 .nowplaying { --cs: 1; }
 .nowplaying.cover-1 { --cs: .65; }
-.nowplaying.cover-2 { --cs: .325; }
-.nowplaying.cover-3 .np-cover-wrap { display: none; }
+.nowplaying.cover-2 .np-left { visibility: hidden; }
 .np-cover-wrap { position: relative; align-self: flex-start; margin-bottom: 30px; }
 .np-cover { display: block; width: calc(min(36vh, 360px, 70vw) * var(--cs)); aspect-ratio: 1; object-fit: cover; box-shadow: 0 30px 80px rgba(0,0,0,.5); background: rgba(255,255,255,.08); }
 /* The small button in the cover's corner that steps through the sizes */
@@ -893,9 +893,8 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
   color: rgba(255,255,255,.55); background: rgba(0,0,0,.25); cursor: pointer; filter: drop-shadow(0 1px 2px rgba(0,0,0,.8)); }
 .np-cover-size:hover, .np-cover-size:focus-visible { color: #fff; background: rgba(0,0,0,.5); }
 .np-cover-size svg { width: 14px; height: 14px; }
-/* Cover moved to the bar: the bar shows its cover again (its track text stays hidden; it's on screen) */
+/* Cover and details moved to the bar: the bar shows them as it does with Now Playing closed */
 body.np-showing.np-cover-in-bar .np-mini { visibility: visible; pointer-events: auto; }
-body.np-showing.np-cover-in-bar .np-mini > div { visibility: hidden; }
 .np-title { font: 600 clamp(28px, 4vw, 52px)/1.1 var(--serif); color: #b8b2ff; margin: 0 0 10px; }
 .np-line { font-size: 17px; opacity: .85; margin: 2px 0; }
 .np-line b { font-weight: 400; opacity: 1; color: #fff; }

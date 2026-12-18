@@ -9,7 +9,7 @@
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $root "roon-web-deploy.tar.gz"
-$items = @("server.js", "auth.js", "history.js", "deeproon.js", "lib", "features", "package.json", "package-lock.json",
+$items = @("server.js", "auth.js", "history.js", "deeproon.js", "lib", "features", "package.json", "package-lock.json", ".npmrc",
            "public", "node-roon-api-master", "deploy")
 
 foreach ($i in $items) {

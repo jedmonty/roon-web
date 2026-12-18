@@ -16,7 +16,7 @@ HOME_DIR=/var/lib/roon-web
 UNIT=/etc/systemd/system/roon-web.service
 ENV_FILE=/etc/roon-web.env
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CODE=(server.js auth.js history.js deeproon.js lib features package.json package-lock.json public node-roon-api-master deploy)
+CODE=(server.js auth.js history.js deeproon.js lib features package.json package-lock.json .npmrc public node-roon-api-master deploy)
 
 say()  { printf '\033[1;35m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }

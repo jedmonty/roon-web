@@ -4,6 +4,7 @@
 
 - [Installing](#installing)
   - [Node.js on Ubuntu](#nodejs-on-ubuntu)
+  - [npm error EALLOWREMOTE](#npm-error-eallowremote)
   - [Windows: npm not recognized](#windows-npm-is-not-recognized)
   - [Windows: running scripts is disabled](#windows-running-scripts-is-disabled)
 - [The service won't start](#the-service-wont-start)
@@ -52,6 +53,14 @@ sudo NODE_BIN=/usr/local/bin/node bash roon-web/deploy/install-ubuntu.sh
 ```
 
 The installer refuses a Node that the service user can't run, or one older than 18, and warns about versions older than 22.
+
+### npm error EALLOWREMOTE
+
+`npm install` stops with `npm error code EALLOWREMOTE` and *Refusing to fetch "node-roon-api-transport@https://github.com/…"*. Roon's own API packages come from GitHub archive links rather than the npm registry, and npm 12 and later (bundled with the newest Node.js) refuse such links unless a project allows them. Roon Web's `.npmrc` file does (`allow-remote=root`, for its own dependencies only), so this means `.npmrc` is missing: it's a hidden file, and some ways of copying a folder leave it behind. Copy it again from the code (or the ZIP), or allow it for this one install:
+
+```
+npm install --allow-remote=root
+```
 
 ### Windows: npm is not recognized
 

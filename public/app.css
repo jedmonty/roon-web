@@ -588,13 +588,12 @@ button.sr-name { text-align: left; }
 .refresh-btn.spinning svg { animation: spin 1s linear infinite; }.hero-titlerow .fav-toggle { color: rgba(255,255,255,.75); }
 .hero-titlerow .fav-toggle.on { color: var(--accent); }
 .hero-text .hero-kicker + .hero-titlerow + .hero-sub, .hero-titlerow + .hero-sub { margin-top: 8px; }
-/* The smallest banner puts the title and its subtitle on one line, the Play button below:
-   an artist's name then their album count; an album's artist then the album's name. */
-.hero.size-2 .hero-text { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 14px; row-gap: 8px; }
-.hero.size-2 .hero-titlerow, .hero.size-2 .hero-text .hero-sub { grid-row: 1; margin: 0; }
-.hero.size-2 .hero-text > :not(.hero-titlerow):not(.hero-sub):not(.hero-kicker) { grid-column: 1 / -1; justify-self: start; }
-.hero.size-2:not(.artist) .hero-text .hero-sub { grid-column: 1; }
-.hero.size-2:not(.artist) .hero-titlerow { grid-column: 2; }
+/* The smallest banner: the title on its own line, then the Play button with the subtitle (an album's
+   artist, an artist's album count) to its right, centred on the button. */
+.hero.size-2 .hero-text { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 14px; row-gap: 8px; }
+.hero.size-2 .hero-titlerow { grid-row: 1; grid-column: 1 / -1; margin: 0; }
+.hero.size-2 .hero-text > .split { grid-row: 2; grid-column: 1; }
+.hero.size-2 .hero-text .hero-sub { grid-row: 2; grid-column: 2; margin: 0; }
 .ftable { margin-top: 10px; container: ftable / inline-size; }
 /* Track name, Artist, Album and Length always; Year, Plays, Last played and
    Format join (in that order) as the table gets wide enough. --fx holds the

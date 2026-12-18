@@ -4,7 +4,7 @@
 // stand in for the services, so nothing here goes on the network.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { findArtistPhotos, wikimedia, deezer, theAudioDb, plainText } = require("../../lib/artist-photos");
+const { findArtistPhotos, photoBytes, wikimedia, deezer, theAudioDb, plainText } = require("../../lib/artist-photos");
 
 // A stand-in for fetchJson: the first route whose pattern matches the URL answers.
 const fake = (routes) => {
@@ -45,7 +45,7 @@ test("Wikimedia: the artist's Wikidata item (one with a MusicBrainz ID), its mai
         1: { title: "File:Genesis 1974.png", imageinfo: [{ mime: "image/jpeg", width: 2000, height: 1300, thumburl: "https://upload.example/dup.jpg" }] },
         2: { title: "File:Genesis logo.jpg", imageinfo: [{ mime: "image/jpeg", width: 2000, height: 800, thumburl: "https://upload.example/logo.jpg" }] },
         3: { title: "File:Genesis live portrait.jpg", imageinfo: [{ mime: "image/jpeg", width: 1000, height: 1500, thumburl: "https://upload.example/tall.jpg", extmetadata: meta("", "Public domain") }] },
-        4: { title: "File:Genesis live 2007.jpg", imageinfo: [{ mime: "image/jpeg", width: 3000, height: 2000, thumburl: "https://upload.example/wide.jpg", extmetadata: meta("Sam Lee", "CC BY 2.0") }] },
+        4: { title: "File:Genesis live 2007.jpg", imageinfo: [{ mime: "image/jpeg", width: 3000, height: 2000, thumburl: "https://upload.example/wide.jpg", descriptionurl: "https://commons.wikimedia.org/wiki/File:Genesis_live_2007.jpg", extmetadata: meta("Sam Lee", "CC BY 2.0") }] },
         5: { title: "File:Genesis tiny.jpg", imageinfo: [{ mime: "image/jpeg", width: 400, height: 300, thumburl: "https://upload.example/tiny.jpg" }] },
         6: { title: "File:Genesis song.ogg", imageinfo: [{ mime: "application/ogg", width: 0, height: 0 }] },
       } } };
@@ -53,7 +53,7 @@ test("Wikimedia: the artist's Wikidata item (one with a MusicBrainz ID), its mai
   ]);
   assert.deepEqual(await wikimedia("Genesis", get), [
     { url: "https://upload.example/main.png", credit: "Photo: Jo & Co · CC BY-SA 4.0 · Wikimedia Commons" }, // the main image first
-    { url: "https://upload.example/wide.jpg", credit: "Photo: Sam Lee · CC BY 2.0 · Wikimedia Commons" },  // then landscape photos
+    { url: "https://upload.example/wide.jpg", credit: "Photo: Sam Lee · CC BY 2.0 · Wikimedia Commons", page: "https://commons.wikimedia.org/wiki/File:Genesis_live_2007.jpg" },  // then landscape photos, with their file page
     { url: "https://upload.example/tall.jpg", credit: "Public domain · Wikimedia Commons" },  // then portrait; no logo, repeat, small file or audio
   ]);
 });
@@ -77,9 +77,9 @@ test("Wikimedia: no item of that exact name, or none that's a musician, finds no
 test("Deezer: the exact artist's big photo, not a namesake's, and not the blank placeholder", async () => {
   const get = fake([[/deezer/, { data: [
     { name: "Kate Bush Tribute", picture_xl: "https://cdn.example/tribute.jpg" },
-    { name: "kate bush", picture_xl: "https://cdn-images.dzcdn.net/images/artist/abc/1000x1000.jpg" },
+    { name: "kate bush", picture_xl: "https://cdn-images.dzcdn.net/images/artist/abc/1000x1000.jpg", link: "https://www.deezer.com/artist/1234" },
   ] }]]);
-  assert.deepEqual(await deezer("Kate Bush", get), [{ url: "https://cdn-images.dzcdn.net/images/artist/abc/1000x1000.jpg", credit: "Deezer" }]);
+  assert.deepEqual(await deezer("Kate Bush", get), [{ url: "https://cdn-images.dzcdn.net/images/artist/abc/1000x1000.jpg", credit: "Deezer", page: "https://www.deezer.com/artist/1234" }]);
   const blank = fake([[/deezer/, { data: [{ name: "Nobody", picture_xl: "https://cdn-images.dzcdn.net/images/artist//1000x1000.jpg" }] }]]);
   assert.deepEqual(await deezer("Nobody", blank), []);
   const err = fake([[/deezer/, { error: { type: "Exception", message: "Quota limit exceeded" } }]]);
@@ -89,18 +89,47 @@ test("Deezer: the exact artist's big photo, not a namesake's, and not the blank 
 test("TheAudioDB: backdrops, wide and square photos of the matching artist", async () => {
   const get = fake([[/theaudiodb/, { artists: [
     { strArtist: "Other", strArtistFanart: "https://r2.example/other.jpg" },
-    { strArtist: "Kate Bush", strArtistFanart: "https://r2.example/1.jpg", strArtistFanart2: null, strArtistThumb: "https://r2.example/sq.jpg" },
+    { idArtist: "111", strArtist: "Kate Bush", strArtistFanart: "https://r2.example/1.jpg", strArtistFanart2: null, strArtistThumb: "https://r2.example/sq.jpg" },
   ] }]]);
-  assert.deepEqual(await theAudioDb("Kate Bush", get), [{ url: "https://r2.example/1.jpg", credit: "TheAudioDB" }, { url: "https://r2.example/sq.jpg", credit: "TheAudioDB" }]);
+  const page = "https://www.theaudiodb.com/artist/111";
+  assert.deepEqual(await theAudioDb("Kate Bush", get), [{ url: "https://r2.example/1.jpg", credit: "TheAudioDB", page }, { url: "https://r2.example/sq.jpg", credit: "TheAudioDB", page }]);
 });
 
 test("all sources together: in order, no repeats (the first source's credit stays), and a source that fails is named but doesn't stop the others", async () => {
   const r = await findArtistPhotos("X", {
     a: async () => [{ url: "https://1", credit: "A" }, { url: "https://2", credit: "A" }],
     b: async () => { throw new Error("HTTP 429"); },
-    c: async () => [{ url: "https://2", credit: "C" }, { url: "https://3", credit: "C" }],
-  });
+    c: async () => [{ url: "https://2", credit: "C" }, { url: "https://3", credit: "C", page: "https://c/3" }],
+  }, async () => null);
   assert.deepEqual(r.images, ["https://1", "https://2", "https://3"]);
   assert.deepEqual(r.credits, { "https://1": "A", "https://2": "A", "https://3": "C" });
+  assert.deepEqual(r.pages, { "https://3": "https://c/3" });
   assert.deepEqual(r.failed, ["b: HTTP 429"]);
+});
+
+test("photos under 100 KB are left out; ones whose size the host doesn't give are kept; sizes come back", async () => {
+  const bytes = { "https://big": 250000, "https://small": 60000, "https://edge": 102400 };
+  const r = await findArtistPhotos("X", {
+    a: async () => ["big", "small", "unknown", "edge"].map((n) => ({ url: `https://${n}`, credit: "A", page: `https://a/${n}` })),
+  }, async (url) => { if (url === "https://unknown") throw new Error("timeout"); return bytes[url]; });
+  assert.deepEqual(r.images, ["https://big", "https://unknown", "https://edge"]);
+  assert.deepEqual(r.sizes, { "https://big": 250000, "https://edge": 102400 });
+  assert.equal(r.pages["https://small"], undefined);
+});
+
+test("photoBytes reads Content-Length from a HEAD request, and gives null when it can't", async () => {
+  const head = (status, length) => {
+    const asked = [];
+    const request = async (url, opts) => { asked.push(opts.method); return { ok: status === 200, headers: new Map(length == null ? [] : [["content-length", String(length)]]) }; };
+    request.asked = asked;
+    return request;
+  };
+  const ok = head(200, 196854);
+  assert.equal(await photoBytes("https://cdn.example/a.jpg", ok), 196854);
+  assert.deepEqual(ok.asked, ["HEAD"]);
+  assert.equal(await photoBytes("https://cdn.example/a.jpg", head(200, null)), null);
+  assert.equal(await photoBytes("https://cdn.example/a.jpg", head(404, 500)), null);
+  const local = head(200, 500);
+  assert.equal(await photoBytes("http://192.168.1.1/x", local), null);
+  assert.equal(local.asked.length, 0);
 });

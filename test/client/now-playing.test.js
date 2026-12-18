@@ -82,11 +82,19 @@ test("with several photos the button shows how many, and each shows for length �
   assert.equal(c.run("slide.interval"), 40000); // 240 s ÷ (3 × 2)
 });
 
-test("photo timing never drops below 3 s; streams without a length use 10 s", async (t) => {
-  const c = await bootClient({ zones: [makeZone({ now_playing: { length: 20 } })], routes: photos(5) });
+test("with more than 3 photos the set plays through once per song: each shows for length ÷ photos", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: photos(6) });
   t.after(c.close);
   await openNP(c);
-  await c.until(() => c.run("slide.interval") === 3000); // 20 s ÷ 10 = 2 s → 3 s
+  await c.until(() => c.text(".np-count") === "6");
+  assert.equal(c.run("slide.interval"), 40000); // 240 s ÷ 6
+});
+
+test("photo timing never drops below 3 s; streams without a length use 10 s", async (t) => {
+  const c = await bootClient({ zones: [makeZone({ now_playing: { length: 10 } })], routes: photos(5) });
+  t.after(c.close);
+  await openNP(c);
+  await c.until(() => c.run("slide.interval") === 3000); // 10 s ÷ 5 = 2 s → 3 s
   c.push({ type: "zones", zones: [makeZone({ now_playing: { length: 0, three_line: { line1: "Radio", line2: "Aerosmith", line3: "" } } })] });
   await c.until(() => c.run("slide.interval") === 10000);
 });

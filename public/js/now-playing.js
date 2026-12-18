@@ -253,12 +253,14 @@ function updateSlideshow() {
     slide.list = list;
     if (fresh && list.length) showSlide(0);
   }
-  // Each photo shows for song length / (photos × 2), so the whole set loops at
-  // least twice per song; never under 3 s (the fade takes 1.4 s). Streams
+  // The set plays through twice per song when there are only a few photos (up
+  // to 3: song length / (photos × 2) each), once when there are more (song
+  // length / photos each); never under 3 s (the fade takes 1.4 s). Streams
   // without a length use 10 s. Recalculated when photos arrive or the song changes.
   const n = slide.list.length;
   updateSlideCount();
-  const ms = np.length ? Math.max(3000, Math.round((np.length * 1000) / (n * 2))) : 10000;
+  const rounds = n > 3 ? 1 : 2;
+  const ms = np.length ? Math.max(3000, Math.round((np.length * 1000) / (n * rounds))) : 10000;
   const run = NowPlaying.slideshowOn && n > 1;
   if (slide.timer && (!run || slide.interval !== ms)) { clearInterval(slide.timer); slide.timer = null; }
   if (run && !slide.timer) {

@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Slideshow pace**: when an artist has more than three photos, the Now Playing slideshow plays through them once per song instead of twice, so each photo stays up twice as long. With three or fewer it still plays through twice.
 - **More artist photos in Now Playing**: besides Roon's own image and TheAudioDB, the slideshow now also uses Wikimedia Commons (up to six freely licensed photos, found through the artist's Wikidata entry) and Deezer (one large photo, for artists the others don't know). Neither needs an account, and only the artist's name is sent. Photos found before are looked up again once so the new sources are added. `ARTIST_IMAGES=off` turns all of them off. The photo on screen is credited at the bottom right: its source, and for Wikimedia Commons the photographer and licence.
 - **Now Playing shows whole photos**: the artist photos are no longer cropped to fill the screen. A landscape photo shows its full width with black bars above and below, and a portrait one its full height with black bars at the sides.
 - **A track's menu opens at once**: clicking a track (or its … button) no longer waits for Roon before the menu appears. It shows Play Now, Play From Here, Add Next, Queue and Start Radio straight away, and a pick plays by name. The first menu of each kind asks Roon in the background and redraws if Roon's own list differs; after that the list is remembered. Nothing is left browsed in Roon when a menu is closed without a pick.

@@ -13,6 +13,8 @@ const { requireCore, wrap } = require("../lib/http");
 const { primaryArtist } = require("../lib/text");
 const { jsonStore } = require("../lib/json-store");
 const { findArtistPhotos } = require("../lib/artist-photos");
+const { photoPrint, keepDistinct } = require("../lib/photo-compare");
+const { Memo } = require("../lib/memo");
 
 const router = express.Router();
 
@@ -23,7 +25,7 @@ const router = express.Router();
 // disk. ARTIST_IMAGES=off turns all of it off.
 const ARTIST_IMG_TTL = 30 * 86400000;       // found photos: refresh monthly
 const ARTIST_IMG_NONE_TTL = 86400000;       // nothing found, or a source couldn't be asked: try again tomorrow
-const ARTIST_IMG_VERSION = 4;               // older entries (no source links or sizes, small photos kept) are looked up again
+const ARTIST_IMG_VERSION = 5;               // older entries (no fingerprints, so repeats kept) are looked up again
 const artistStore = jsonStore(path.join(DATA_DIR, "artist-images.json"));
 const artistImages = artistStore.data;
 let artistQueue = Promise.resolve();
@@ -34,19 +36,20 @@ function fetchArtistImages(name) {
   const hit = artistImages[key];
   const fresh = hit && hit.v === ARTIST_IMG_VERSION
     && Date.now() - hit.at < (hit.images.length && !hit.partial ? ARTIST_IMG_TTL : ARTIST_IMG_NONE_TTL);
-  const saved = () => ({ images: hit ? hit.images : [], credits: (hit && hit.credits) || {}, pages: (hit && hit.pages) || {}, sizes: (hit && hit.sizes) || {} });
+  const saved = () => ({ images: hit ? hit.images : [], credits: (hit && hit.credits) || {}, pages: (hit && hit.pages) || {}, sizes: (hit && hit.sizes) || {}, prints: (hit && hit.prints) || {} });
   if (fresh) return Promise.resolve(saved());
-  if (/^(off|false|0|no)$/i.test(process.env.ARTIST_IMAGES || "")) return Promise.resolve({ images: [], credits: {}, pages: {}, sizes: {} });
+  if (/^(off|false|0|no)$/i.test(process.env.ARTIST_IMAGES || "")) return Promise.resolve({ images: [], credits: {}, pages: {}, sizes: {}, prints: {} });
   if (artistImgPending.has(key)) return artistImgPending.get(key);
   const lookup = () => findArtistPhotos(name);
-  const p = artistQueue.then(lookup, lookup).then(({ images, credits, pages, sizes, failed }) => {
+  const p = artistQueue.then(lookup, lookup).then(({ images, credits, pages, sizes, prints, failed, merged }) => {
     if (failed.length) console.warn(`[artist images] ${name}: ${failed.join("; ")}`);
+    if (merged) console.log(`[artist images] ${name}: ${merged} repeated photo${merged === 1 ? "" : "s"} left out`);
     const old = saved();
     if (failed.length && !images.length) return old; // never remember a failure
     // A source that couldn't be asked keeps what it found last time, and is asked again tomorrow.
     const all = failed.length
-      ? { images: [...new Set([...images, ...old.images])], credits: { ...old.credits, ...credits }, pages: { ...old.pages, ...pages }, sizes: { ...old.sizes, ...sizes } }
-      : { images, credits, pages, sizes };
+      ? { images: [...new Set([...images, ...old.images])], credits: { ...old.credits, ...credits }, pages: { ...old.pages, ...pages }, sizes: { ...old.sizes, ...sizes }, prints: { ...old.prints, ...prints } }
+      : { images, credits, pages, sizes, prints };
     artistImages[key] = { v: ARTIST_IMG_VERSION, at: Date.now(), ...all, ...(failed.length ? { partial: true } : {}) };
     artistStore.save();
     return all;
@@ -60,6 +63,30 @@ function fetchArtistImages(name) {
   return p;
 }
 
+// Roon's own artist images go first in the slideshow, and the web often has
+// the same picture. Each one's fingerprint (taken at up to 2000 px) is kept for
+// a day; then of a Roon image and a web photo showing the same picture only the
+// bigger stays: `hideKeys` names the Roon images to leave out. The fingerprints
+// stay here; the tabs get the rest.
+const roonPrints = new Memo({ max: 500 });
+function roonPrint(key) {
+  if (!state.image || !/^[a-z0-9]+$/i.test(key)) return Promise.resolve(null);
+  return roonPrints.get(key, 86400000, () => new Promise((resolve, reject) => { // a failure isn't kept
+    const t = setTimeout(() => reject(new Error("timeout")), 15000);
+    state.image.get_image(key, { scale: "fit", width: 2000, height: 2000, format: "image/jpeg" }, (err, type, body) => {
+      clearTimeout(t);
+      if (err) reject(new Error(String(err))); else resolve(photoPrint(body));
+    });
+  })).catch(() => null);
+}
+async function forTabs(found, keys = []) {
+  const { prints = {}, ...rest } = found;
+  const roon = (await Promise.all(keys.map(roonPrint))).map((p, i) => ({ ...(p || {}), id: `roon:${keys[i]}` }));
+  const kept = new Set(keepDistinct([...roon, ...found.images.map((u) => ({ ...(prints[u] || {}), id: u }))]).map((p) => p.id));
+  return { ...rest, images: found.images.filter((u) => kept.has(u)), hideKeys: keys.filter((k) => !kept.has(`roon:${k}`)) };
+}
+const roonKeys = (list) => [...new Set((list || []).filter((k) => /^[a-z0-9]+$/i.test(k)))].slice(0, 10);
+
 // When a zone starts a new track, look its artist up in the background.
 const artistSeen = new Map(); // zone_id -> track key already handled
 function prefetchArtistImages(z) {
@@ -69,13 +96,15 @@ function prefetchArtistImages(z) {
   artistSeen.set(z.zone_id, key);
   const name = primaryArtist((np.three_line || np.two_line || {}).line2);
   if (!name) return;
-  fetchArtistImages(name).then((found) => broadcast({ type: "artistimages", artist: name, ...found }));
+  fetchArtistImages(name).then((found) => forTabs(found, roonKeys(np.artist_image_keys)))
+    .then((found) => broadcast({ type: "artistimages", artist: name, ...found }));
 }
 
 router.get("/api/artist-images", wrap(async (req, res) => {
   const name = primaryArtist(req.query.name);
-  if (!name) return res.json({ artist: null, images: [], credits: {}, pages: {}, sizes: {} });
-  res.json({ artist: name, ...(await fetchArtistImages(name)) });
+  if (!name) return res.json({ artist: null, images: [], credits: {}, pages: {}, sizes: {}, hideKeys: [] });
+  const keys = roonKeys(String(req.query.keys || "").split(",")); // the track's Roon artist images
+  res.json({ artist: name, ...(await forTabs(await fetchArtistImages(name), keys)) });
 }));
 
 /* ---------- technical details of what's playing ---------- */
@@ -245,4 +274,4 @@ const known = () => ({
   signal_paths_known: Object.keys(signalPaths).length,
 });
 
-module.exports = { router, watchZone, devicesByZoneId, welcomeMessages, known };
+module.exports = { router, watchZone, devicesByZoneId, welcomeMessages, known, forTabs };

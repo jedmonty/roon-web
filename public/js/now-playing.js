@@ -214,13 +214,14 @@ const slide = { key: null, list: [], i: 0, front: 0, timer: null, resume: null, 
 const primaryArtistName = (s) => primaryArtist(clean(s)); // the same name the connector looks photos up by
 function slideList(z) {
   const np = z.now_playing;
-  const roon = (np.artist_image_keys || []).map((k) => img(k, 1600));
+  const roon = (np.artist_image_keys || []).filter((k) => !hiddenRoonKeys.has(k)).map((k) => img(k, 1600));
   roon.forEach((u) => roonImgs.add(u));
   const name = primaryArtistName((np.three_line || np.two_line || {}).line2);
   return [...new Set([...roon, ...(NowPlaying.artistImgs[name.toLowerCase()] || [])])].filter((u) => !deadImgs.has(u));
 }
 const deadImgs = new Set(); // photo links that failed to load: never offered again this visit
 const roonImgs = new Set();  // links to Roon's own artist images
+const hiddenRoonKeys = new Set(); // Roon artist images the connector found a bigger copy of on the web
 const photoInfo = {}; // url -> { w, h, bytes }: each photo's size
 const MIN_PHOTO_BYTES = 100 * 1024; // smaller photos are skipped (the connector leaves out the ones it finds)
 // Credits, source pages and file sizes the connector sent with an artist's photos.
@@ -228,6 +229,7 @@ function notePhotoSources(r) {
   Object.assign(NowPlaying.artistCredits, r.credits || {});
   Object.assign(NowPlaying.artistPages, r.pages || {});
   for (const [url, bytes] of Object.entries(r.sizes || {})) (photoInfo[url] || (photoInfo[url] = {})).bytes = bytes;
+  for (const k of r.hideKeys || []) hiddenRoonKeys.add(k);
 }
 // The credit for the photo on screen, bottom right: where it's from and, for
 // Wikimedia Commons, who took it and its licence; then, fainter, its size in
@@ -322,10 +324,13 @@ function updateSlideshow() {
     showCredit(null);
     if (list.length) showSlide(0);
     ensureArtistImgs(z);
-  } else if (list.length !== slide.list.length) {
+  } else if (list.join("\n") !== slide.list.join("\n")) {
+    // Photos arrived, or one went (a repeat of another): a photo on screen
+    // that left the list gives way to the next one.
     const fresh = !slide.list.length;
+    const gone = slide.shown && !list.includes(slide.shown);
     slide.list = list;
-    if (fresh && list.length) showSlide(0);
+    if ((fresh || gone) && list.length) showSlide(fresh ? 0 : Math.min(slide.i, list.length - 1));
   }
   // The set plays through twice per song when there are only a few photos (up
   // to 3: song length / (photos × 2) each), once when there are more (song
@@ -409,7 +414,8 @@ function ensureArtistImgs(z) {
   const k = name.toLowerCase();
   if (!name || NowPlaying.artistImgs[k]) return;
   NowPlaying.artistImgs[k] = []; // asked; don't ask again while waiting
-  api(`/api/artist-images?name=${encodeURIComponent(name)}`)
+  const keys = (z.now_playing.artist_image_keys || []).join(",");
+  api(`/api/artist-images?name=${encodeURIComponent(name)}${keys ? `&keys=${encodeURIComponent(keys)}` : ""}`)
     .then((r) => { NowPlaying.artistImgs[k] = r.images || []; notePhotoSources(r); updateSlideshow(); showCredit(slide.shown); })
     .catch(() => { delete NowPlaying.artistImgs[k]; });
 }

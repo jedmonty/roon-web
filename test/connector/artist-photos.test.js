@@ -4,7 +4,7 @@
 // stand in for the services, so nothing here goes on the network.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { findArtistPhotos, photoBytes, wikimedia, deezer, theAudioDb, plainText } = require("../../lib/artist-photos");
+const { findArtistPhotos, inspectPhoto, wikimedia, deezer, theAudioDb, plainText } = require("../../lib/artist-photos");
 
 // A stand-in for fetchJson: the first route whose pattern matches the URL answers.
 const fake = (routes) => {
@@ -111,25 +111,34 @@ test("photos under 100 KB are left out; ones whose size the host doesn't give ar
   const bytes = { "https://big": 250000, "https://small": 60000, "https://edge": 102400 };
   const r = await findArtistPhotos("X", {
     a: async () => ["big", "small", "unknown", "edge"].map((n) => ({ url: `https://${n}`, credit: "A", page: `https://a/${n}` })),
-  }, async (url) => { if (url === "https://unknown") throw new Error("timeout"); return bytes[url]; });
+  }, async (url) => { if (url === "https://unknown") throw new Error("timeout"); return { bytes: bytes[url] }; });
   assert.deepEqual(r.images, ["https://big", "https://unknown", "https://edge"]);
   assert.deepEqual(r.sizes, { "https://big": 250000, "https://edge": 102400 });
   assert.equal(r.pages["https://small"], undefined);
 });
 
-test("photoBytes reads Content-Length from a HEAD request, and gives null when it can't", async () => {
-  const head = (status, length) => {
+test("inspectPhoto downloads the photo once for its size and fingerprint, and gives null when it can't", async () => {
+  const sharp = require("sharp");
+  const jpeg = await sharp({ create: { width: 300, height: 200, channels: 3, background: "#c63" } }).jpeg().toBuffer();
+  const get = (status, body, length) => {
     const asked = [];
-    const request = async (url, opts) => { asked.push(opts.method); return { ok: status === 200, headers: new Map(length == null ? [] : [["content-length", String(length)]]) }; };
+    const request = async (url, opts) => {
+      asked.push(opts.method || "GET");
+      return { ok: status === 200, headers: new Map(length == null ? [] : [["content-length", String(length)]]), arrayBuffer: async () => body };
+    };
     request.asked = asked;
     return request;
   };
-  const ok = head(200, 196854);
-  assert.equal(await photoBytes("https://cdn.example/a.jpg", ok), 196854);
-  assert.deepEqual(ok.asked, ["HEAD"]);
-  assert.equal(await photoBytes("https://cdn.example/a.jpg", head(200, null)), null);
-  assert.equal(await photoBytes("https://cdn.example/a.jpg", head(404, 500)), null);
-  const local = head(200, 500);
-  assert.equal(await photoBytes("http://192.168.1.1/x", local), null);
+  const ok = get(200, jpeg);
+  const r = await inspectPhoto("https://cdn.example/a.jpg", ok);
+  assert.equal(r.bytes, jpeg.length);
+  assert.equal(r.width, 300); assert.equal(r.height, 200);
+  assert.equal(Buffer.from(r.hash, "base64").length, 256);
+  assert.deepEqual(ok.asked, ["GET"]);
+  assert.deepEqual(await inspectPhoto("https://cdn.example/a.txt", get(200, Buffer.from("hello"))), { bytes: 5 }, "not an image: just its size");
+  assert.deepEqual(await inspectPhoto("https://cdn.example/huge.jpg", get(200, null, 30 * 1024 * 1024)), { bytes: 30 * 1024 * 1024 }, "too big to read");
+  assert.equal(await inspectPhoto("https://cdn.example/a.jpg", get(404, jpeg)), null);
+  const local = get(200, jpeg);
+  assert.equal(await inspectPhoto("http://192.168.1.1/x", local), null);
   assert.equal(local.asked.length, 0);
 });

@@ -355,6 +355,22 @@ test("Roon's own image is credited but isn't a link; a Roon image under 100 KB i
   assert.equal(credit().textContent, "Roon · 1600×900 · 293 KB", "the small one never showed");
 });
 
+test("a Roon artist image the connector found a bigger web copy of is left out; the track's keys go with the lookup", async (t) => {
+  let asked = "";
+  const c = await bootClient({
+    zones: [makeZone({ now_playing: { artist_image_keys: ["dup", "own"] } })],
+    routes: { "/api/artist-images": (req) => { asked = req.query.keys; return { images: ["https://w/dup-big.jpg"], hideKeys: ["dup"] }; } },
+  });
+  t.after(c.close);
+  await openNP(c);
+  await c.until(() => c.run("slide.list").includes("https://w/dup-big.jpg"));
+  const list = c.run("slide.list");
+  assert.equal(list.length, 2);
+  assert.equal(list.some((u) => /dup\b/.test(u) && !/w\/dup-big/.test(u)), false, "Roon's copy is gone");
+  assert.ok(list.some((u) => /own/.test(u)) && list.includes("https://w/dup-big.jpg"));
+  assert.equal(asked, "dup,own");
+});
+
 test("slideshow photos show whole, on black (CSS)", () => {
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
   assert.match(css, /\.np-bg\.photo \{[^}]*background-size: contain/);

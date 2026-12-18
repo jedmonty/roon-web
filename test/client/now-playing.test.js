@@ -78,22 +78,20 @@ test("with Now Playing closed, a click on the bar's blank space does nothing", a
   await c.until(() => !c.$("#nowPlaying").hidden);
 });
 
-test("with one photo or none, the slideshow button is disabled and has no number", async (t) => {
-  const c = await bootClient({ zones: [makeZone()], routes: photos(1) });
-  t.after(c.close);
-  await openNP(c);
-  await c.until(() => c.$(".np-slides").title === "Slideshow needs more than one photo");
-  assert.equal(c.$(".np-slides").disabled, true);
-  assert.equal(c.$(".np-count").hidden, true);
-});
-
-test("with several photos the button shows how many, and each shows for length ÷ (photos × 2)", async (t) => {
+test("there's no slideshow button at the top right any more (the pause button by the credit replaces it)", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes: photos(3) });
   t.after(c.close);
   await openNP(c);
-  await c.until(() => c.text(".np-count") === "3");
-  assert.equal(c.$(".np-count").hidden, false);
-  assert.equal(c.$(".np-slides").disabled, false);
+  assert.equal(c.$(".np-slides"), null);
+  assert.equal(c.$(".np-count"), null);
+  assert.ok(c.$(".np-top .np-quiet"), "quiet mode stays");
+});
+
+test("with several photos each shows for length ÷ (photos × 2); the pause button says how many", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: photos(3) });
+  t.after(c.close);
+  await openNP(c);
+  await c.until(() => c.$(".np-photo-pause") && c.$(".np-photo-pause").title === "Pause the photos (3)");
   assert.equal(c.run("slide.interval"), 40000); // 240 s ÷ (3 × 2)
 });
 
@@ -101,7 +99,7 @@ test("with more than 3 photos the set plays through once per song: each shows fo
   const c = await bootClient({ zones: [makeZone()], routes: photos(6) });
   t.after(c.close);
   await openNP(c);
-  await c.until(() => c.text(".np-count") === "6");
+  await c.until(() => c.run("slide.list.length") === 6);
   assert.equal(c.run("slide.interval"), 40000); // 240 s ÷ 6
 });
 
@@ -114,16 +112,16 @@ test("photo timing never drops below 3 s; streams without a length use 10 s", as
   await c.until(() => c.run("slide.interval") === 10000);
 });
 
-test("the slideshow switch turns it off and on, remembered", async (t) => {
+test("pausing the photos is remembered", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes: photos(3) });
   t.after(c.close);
   await openNP(c);
   await c.until(() => c.run("slide.timer"));
-  c.click(".np-slides");
+  c.click(".np-photo-pause");
   assert.equal(c.window.localStorage.getItem("roonweb.slideshow"), "off");
   assert.equal(c.run("slide.timer"), null);
-  assert.equal(c.text("#toast"), "Slideshow off");
-  c.click(".np-slides");
+  assert.equal(c.text("#toast"), "Photos paused");
+  c.click(".np-photo-pause");
   assert.equal(c.window.localStorage.getItem("roonweb.slideshow"), "on");
   assert.ok(c.run("slide.timer"));
 });
@@ -157,28 +155,27 @@ test("the pause button between them stops the photos, turns into play, and stays
   await c.until(() => !c.$("#npPhotoNav").hidden);
   const btns = () => c.$$("#npPhotoNav button").map((b) => b.dataset.action);
   assert.deepEqual(btns(), ["slide-prev", "toggle-slideshow", "slide-next"]);
-  assert.equal(c.$(".np-photo-pause").title, "Pause the photos");
+  assert.equal(c.$(".np-photo-pause").title, "Pause the photos (3)");
   c.click(".np-photo-pause");
   assert.equal(c.run("slide.timer"), null);
-  assert.equal(c.$(".np-photo-pause").title, "Resume the photos");
-  assert.equal(c.$(".np-slides").getAttribute("aria-pressed"), "false", "the top-right switch agrees");
+  assert.equal(c.$(".np-photo-pause").title, "Resume the photos (3)");
   // Stepping while paused doesn't restart it.
   c.click('[data-action="slide-next"]');
   assert.equal(c.run("slide.resume"), null);
   c.push({ type: "zones", zones: [makeZone({ now_playing: { three_line: { line1: "Walk This Way", line2: "Aerosmith", line3: "Toys" } } })] });
   await c.until(() => c.text(".np-title") === "Walk This Way");
   assert.equal(c.run("slide.timer"), null, "still paused on the next song");
-  assert.equal(c.$(".np-photo-pause").title, "Resume the photos");
+  assert.equal(c.$(".np-photo-pause").title, "Resume the photos (3)");
   c.click(".np-photo-pause");
   assert.ok(c.run("slide.timer"));
-  assert.equal(c.$(".np-photo-pause").title, "Pause the photos");
+  assert.equal(c.$(".np-photo-pause").title, "Pause the photos (3)");
 });
 
 test("with one photo there are no photo buttons; they're small and dim (CSS)", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes: photos(1) });
   t.after(c.close);
   await openNP(c);
-  await c.until(() => c.$(".np-slides").disabled);
+  await c.until(() => c.run("slide.list.length") === 1);
   assert.equal(c.$("#npPhotoNav").hidden, true);
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
   assert.match(css, /\.np-photo-nav \{ position: absolute; right: 8px; bottom: 26px;/);
@@ -210,7 +207,7 @@ test("quiet mode is off by default: Now Playing doesn't dim after 30 s", async (
   assert.equal(quiet(c), false);
 });
 
-test("the quiet mode button beside the slideshow button turns it on and off, and is remembered", async (t) => {
+test("the quiet mode button at the top right turns it on and off, and is remembered", async (t) => {
   const c = await bootClient({ zones: [makeZone()] });
   t.after(c.close);
   await openNP(c);

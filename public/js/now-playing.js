@@ -248,7 +248,7 @@ function showSlide(i) {
 function dropPhoto(url) {
   deadImgs.add(url);
   slide.list = slide.list.filter((u) => u !== url);
-  updateSlideCount();
+  updatePhotoNav();
   if (slide.list.length <= 1) { clearInterval(slide.timer); slide.timer = null; }
   if (slide.list.length) showSlide(slide.i % slide.list.length);
 }
@@ -297,7 +297,7 @@ function updateSlideshow() {
   // length / photos each); never under 3 s (the fade takes 1.4 s). Streams
   // without a length use 10 s. Recalculated when photos arrive or the song changes.
   const n = slide.list.length;
-  updateSlideCount();
+  updatePhotoNav();
   const rounds = n > 3 ? 1 : 2;
   const ms = np.length ? Math.max(3000, Math.round((np.length * 1000) / (n * rounds))) : 10000;
   const run = NowPlaying.slideshowOn && n > 1;
@@ -334,48 +334,27 @@ function stepSlide(d) {
   }, SLIDE_RESUME_MS);
 }
 // The small back / pause-play / next buttons above the credit: only when
-// there's more than one photo. Pause is the slideshow switch (top right) by
-// another name, so it stays paused through song changes.
+// there's more than one photo. Pause turns the slideshow off, remembered per
+// browser, so it stays paused through song changes.
 function updatePhotoNav() {
   const nav = $("#npPhotoNav");
   if (!nav) return;
-  nav.hidden = slide.list.length <= 1;
+  const n = slide.list.length;
+  nav.hidden = n <= 1;
   const on = NowPlaying.slideshowOn;
-  const label = on ? "Pause the photos" : "Resume the photos";
+  const label = `${on ? "Pause" : "Resume"} the photos (${n})`;
   patch(nav, `<button data-action="slide-prev" aria-label="Previous photo" title="Previous photo">${icon("back")}</button>`
     + `<button data-action="toggle-slideshow" class="np-photo-pause" aria-pressed="${!on}" aria-label="${label}" title="${label}">${icon(on ? "pause" : "play")}</button>`
     + `<button data-action="slide-next" aria-label="Next photo" title="Next photo">${icon("chevron")}</button>`);
 }
 
-// Slideshow on/off, remembered per browser (on by default).
-function slideshowBtnHTML() {
-  const label = NowPlaying.slideshowOn ? "Stop the photo slideshow" : "Start the photo slideshow";
-  return `<button class="icon-btn np-slides${NowPlaying.slideshowOn ? " on" : ""}" data-action="toggle-slideshow" aria-pressed="${NowPlaying.slideshowOn}" aria-label="${label}" title="${label}">${icon("images")}<span class="np-count" hidden></span></button>`;
-}
-// The small number on the button: how many photos the slideshow has.
-function updateSlideCount() {
-  const badge = $("#nowPlaying .np-count");
-  if (!badge) return;
-  const n = slide.list.length;
-  updatePhotoNav();
-  const btn = badge.parentElement;
-  const tooFew = n <= 1; // nothing to cycle through: hide the number and disable the button
-  badge.hidden = tooFew;
-  badge.textContent = n;
-  btn.disabled = tooFew;
-  const label = tooFew ? "Slideshow needs more than one photo"
-    : `${NowPlaying.slideshowOn ? "Stop" : "Start"} the photo slideshow (${n} photos)`;
-  btn.setAttribute("aria-label", label);
-  btn.title = label;
-}
+// Slideshow paused / playing (the pause button), remembered per browser (playing by default).
 function toggleSlideshow() {
   NowPlaying.slideshowOn = !NowPlaying.slideshowOn;
   lsSet("roonweb.slideshow", NowPlaying.slideshowOn ? "on" : "off");
-  const btn = $("#nowPlaying .np-slides");
-  if (btn) btn.outerHTML = slideshowBtnHTML();
   updatePhotoNav();
-  updateSlideshow(); // stops or starts the timer (the current photo stays) and refills the count
-  toast(NowPlaying.slideshowOn ? "Slideshow on" : "Slideshow off");
+  updateSlideshow(); // stops or starts the timer (the current photo stays)
+  toast(NowPlaying.slideshowOn ? "Photos resumed" : "Photos paused");
 }
 // Quiet mode on/off, remembered per browser (off by default).
 function quietBtnHTML() {
@@ -423,7 +402,6 @@ function renderNowPlaying() {
       <div class="np-top">
         <button class="icon-btn" data-action="close-nowplaying" aria-label="Close now playing">${icon("close")}</button>
         <span class="np-top-right">
-          ${slideshowBtnHTML()}
           ${quietBtnHTML()}
           <button class="icon-btn" data-action="queue" aria-label="Queue">${icon("queue")}</button>
         </span>

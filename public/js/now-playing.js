@@ -364,6 +364,9 @@ function renderNowPlaying() {
       </div>`;
   }
   patch($("#npQueue"), queueItemsHTML(items ? items.slice(1) : null, 40));
+  // Nothing after the playing track: hide Up next rather than show an empty box
+  // (it stays while the queue is still loading).
+  el.querySelector(".np-side").hidden = !!items && items.length <= 1;
   updateSlideshow();
 }
 

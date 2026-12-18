@@ -28,6 +28,21 @@ test("Now Playing opens from the bar, shows the track, and the bar hides its cop
   assert.match(css, /body\.np-showing \.np-mini \{ visibility: hidden;/);
 });
 
+test("Up next hides when nothing follows the playing track, and comes back when something is queued", async (t) => {
+  const c = await bootClient({ zones: [makeZone()] });
+  t.after(c.close);
+  await openNP(c);
+  assert.equal(c.$("#nowPlaying .np-side").hidden, false, "shown while the queue loads");
+  const q = (id, title) => ({ queue_item_id: id, length: 200, image_key: null, two_line: { line1: title, line2: "Aerosmith" } });
+  c.push({ type: "queue", zone_id: "z1", items: [q(1, "Dream On")] });
+  assert.equal(c.$("#nowPlaying .np-side").hidden, true);
+  c.push({ type: "queue", zone_id: "z1", items: [q(1, "Dream On"), q(2, "Walk This Way")] });
+  assert.equal(c.$("#nowPlaying .np-side").hidden, false);
+  assert.deepEqual(c.$$("#npQueue .qitem .t").map((x) => x.textContent), ["Walk This Way"]);
+  c.push({ type: "queue", zone_id: "z1", items: [] });
+  assert.equal(c.$("#nowPlaying .np-side").hidden, true);
+});
+
 test("clicking the player bar's blank space closes Now Playing, like the X", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes: { "/api/transport/control": () => ({ ok: true }) } });
   t.after(c.close);

@@ -243,6 +243,34 @@ test("a list that changed in Roon is refreshed, with a message to try again (not
   assert.equal(c.$("#popover").hidden, true);
 });
 
+test("a track's menu opens before Roon has answered, and picking an action plays it by name", async (t) => {
+  const items = [{ title: "1. Dreams", hint: "action_list", item_key: "k1" }, { title: "2. Songbird", hint: "action_list", item_key: "k2" }];
+  let release;
+  const slow = new Promise((r) => { release = r; });
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/browse": async (req) => {
+      if (!req.body.item_key) return { action: "list", list: { title: "Rumours", count: 2, level: 2 }, items };
+      await slow; // Roon's own list is slow to arrive
+      return { action: "list", list: { title: "Dreams", count: 4, level: 3 }, items: ["Play Now", "Add Next", "Queue", "Start Radio"].map((title, n) => ({ title, hint: "action", item_key: "a" + n })) };
+    },
+    "/api/action": () => ({}),
+    "/api/quickplay": () => ({ action: "none" }),
+  } });
+  t.after(c.close);
+  await c.run(`(async () => { const r = await api("/api/browse", { ...bbase("browse") }); S.stack = [S.stack[0], makePage(r, { hierarchy: "browse" })]; render(); navigated(cur(), "/album/Rumours/x"); })()`);
+  c.click(c.$$(".row")[0]);
+  const titles = () => [...c.$$("#popover .menu-item")].map((b) => b.textContent.trim());
+  assert.equal(c.$("#popover").hidden, false, "open at once, with Roon still thinking");
+  assert.deepEqual(titles(), ["Play Now", "Play From Here", "Add Next", "Queue", "Start Radio"]);
+  c.click(c.$$("#popover .menu-item")[2]);
+  release();
+  await c.until(() => c.callsTo("/api/quickplay").length === 1);
+  const q = c.callsTo("/api/quickplay")[0].body;
+  assert.equal(q.item_key, "k1");
+  assert.equal(q.action, "Add Next");
+  assert.equal(q.restore_level, 2);
+});
+
 test("name lookups don't reuse a browse session a page further back still relies on", async (t) => {
   const c = await bootClient({ zones: [makeZone()] });
   t.after(c.close);

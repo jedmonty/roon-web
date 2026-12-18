@@ -362,41 +362,60 @@ window.addEventListener("popstate", (e) => { onHistory(e.state).finally(updateBa
 
 /* ---------- actions ---------- */
 
+// The menu opens at once, from what Roon offered for this kind of list the last
+// time (until it has been asked once: the usual four). A pick runs the action
+// by its name (/api/quickplay opens the item and finds it), so nothing has to
+// be browsed before the menu can show. The first menu of each kind also asks
+// Roon in the background and redraws itself if Roon's own list differs.
+const learnedActions = {};   // hierarchy -> the action titles Roon offered for its tracks
+let learning = null;         // the one background look at Roon's list now in progress
 async function showActions(item, anchor) {
   const page = cur();
   const level = page.list ? page.list.level : 0;
-  setBusy(true);
-  let r;
-  try { r = await api("/api/browse", { ...bbase(page.hierarchy, page), item_key: item.item_key }); }
-  catch (e) { setBusy(false); return toast(e.message); }
-  setBusy(false);
-  if (r.action !== "list") { if (r.message) toast(r.message); return; }
-  const actions = (r.items || []).filter((i) => i.hint === "action");
-  const restore = () => api("/api/action", { ...bbase(page.hierarchy, page), restore_level: level, reload: page.items.length })
-    .then((res) => applyFresh(page, res)).catch(() => {});
-  if (!actions.length) { restore(); return toast("No actions available"); }
-  // Roon has no "Play From Here"; offer our own (connector runs Play Now, then
-  // Add Next on the later tracks) when this is a track with tracks after it.
-  // A playlist sorted by a column plays on in the order shown (shownAfter), not the playlist's own.
-  const at = page.items.indexOf(item);
-  const after = shownAfter(page, item);
-  const fromHere = at >= 0 && !PLAY_GROUP.test(item.title) && actions.some((a) => /^play now$/i.test(a.title))
-    && (after ? after.length > 0 : page.items.slice(at + 1).some((i) => i.hint === "action_list" && !PLAY_GROUP.test(i.title)));
-  const menu = actions.map((a) => ({
-    title: a.title,
-    run: async () => {
-      try {
-        const res = await api("/api/action", { ...bbase(page.hierarchy, page), item_key: a.item_key, restore_level: level, reload: page.items.length });
-        applyFresh(page, res);
-        feedback(res, `${a.title}: ${clean(item.title)}`);
-      } catch (e) { toast(e.message); }
-    },
-  }));
-  if (fromHere) {
-    const p = menu.findIndex((m) => /^play now$/i.test(m.title));
-    menu.splice(p + 1, 0, { title: "Play From Here", icon: "playlist", run: () => playFromHere(page, item, at, level, after) });
-  }
-  actionMenu(anchor, clean(item.title), menu, { onDismiss: restore });
+  const kind = page.hierarchy || "browse";
+  const draw = (titles) => {
+    // Roon has no "Play From Here"; offer our own (connector runs Play Now, then
+    // Add Next on the later tracks) when this is a track with tracks after it.
+    // A playlist sorted by a column plays on in the order shown (shownAfter), not the playlist's own.
+    const at = page.items.indexOf(item);
+    const after = shownAfter(page, item);
+    const fromHere = at >= 0 && !PLAY_GROUP.test(item.title) && titles.some((t) => /^play now$/i.test(t))
+      && (after ? after.length > 0 : page.items.slice(at + 1).some((i) => i.hint === "action_list" && !PLAY_GROUP.test(i.title)));
+    const menu = titles.map((title) => ({
+      title,
+      run: async () => {
+        if (learning) await learning; // the background look leaves Roon's list one level in until it's put back
+        if (!S.zoneId) return toast("Pick a zone first");
+        try {
+          const res = await api("/api/quickplay", { ...bbase(page.hierarchy, page), item_key: item.item_key, restore_level: level, action: title, reload: page.items.length });
+          applyFresh(page, res);
+          feedback(res, `${title}: ${clean(item.title)}`);
+        } catch (e) { toast(e.message); }
+      },
+    }));
+    if (fromHere) {
+      const p = menu.findIndex((m) => /^play now$/i.test(m.title));
+      menu.splice(p + 1, 0, { title: "Play From Here", icon: "playlist", run: async () => { if (learning) await learning; return playFromHere(page, item, at, level, after); } });
+    }
+    actionMenu(anchor, clean(item.title), menu);
+    return S.pop;
+  };
+  const pop = draw(learnedActions[kind] || PLAY_ACTIONS);
+  if (learnedActions[kind] || learning) return;
+  learning = (async () => {
+    try {
+      const r = await api("/api/browse", { ...bbase(page.hierarchy, page), item_key: item.item_key });
+      const titles = r.action === "list" ? (r.items || []).filter((i) => i.hint === "action").map((i) => i.title) : [];
+      await api("/api/action", { ...bbase(page.hierarchy, page), restore_level: level, reload: page.items.length }).then((res) => applyFresh(page, res)).catch(() => {});
+      if (!titles.length) return;
+      learnedActions[kind] = titles;
+      if (S.pop === pop && titles.join("|") !== PLAY_ACTIONS.join("|")) draw(titles); // still open: show Roon's own list
+    } catch (e) {
+      // The list changed in Roon: its page has been refreshed (api), so this menu's keys are old.
+      if (e.stale) { if (S.pop === pop) closePopover(true); toast(e.message); }
+    } // otherwise: try again with the next menu
+    finally { learning = null; }
+  })();
 }
 
 async function runAction(item) {

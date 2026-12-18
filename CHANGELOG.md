@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **A track's menu opens at once**: clicking a track (or its … button) no longer waits for Roon before the menu appears. It shows Play Now, Play From Here, Add Next, Queue and Start Radio straight away, and a pick plays by name. The first menu of each kind asks Roon in the background and redraws if Roon's own list differs; after that the list is remembered. Nothing is left browsed in Roon when a menu is closed without a pick.
 - **Now Playing's quiet mode is optional, and off by default**: a new button beside the photo slideshow button turns the dimming after 30 seconds on or off (remembered per browser). Turning it off while dimmed brings everything back at once.
 - **Now Playing has no level meter**: the LED level meter in the bottom-right corner is gone.
 - **Covers are kept by the app**: the service worker now keeps cover images (up to 2,000, oldest out first) and shows a kept one without asking the connector again. Covers stay on screen when the browser's own cache has let go of them, and when the connector can't be reached. On the hosted site the worker fetches covers from the connector at home itself, with CORS, because a page's own `<img>` can't be cached across origins. Nothing else from the API is kept.

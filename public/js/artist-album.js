@@ -125,6 +125,31 @@ const heroSizeBtnHTML = (kind) => {
   return `<button class="hero-size" data-action="hero-size" data-kind="${kind}" aria-label="${label}" title="${label}">${icon("resize")}</button>`;
 };
 
+// The cover beside the banner's text is as large as the banner's height
+// allows: the banner's height less its padding (260 px at full size, scaled
+// with the banner), or the height of the title, subtitle and buttons if
+// that's more (at the smallest size it is). Measured after drawing, on
+// resizing and once the fonts are in. Not in the phone layout, where the
+// cover sits above the text.
+function fitHeroArt() {
+  const hero = view.querySelector(".hero");
+  if (!hero) return;
+  const art = hero.querySelector(".hero-art"), text = hero.querySelector(".hero-text"), inner = hero.querySelector(".hero-inner");
+  if (!art || !text || !inner) return;
+  hero.style.removeProperty("--art-size");
+  if (getComputedStyle(inner).flexDirection === "column") return;
+  const base = 260 * (parseFloat(getComputedStyle(hero).getPropertyValue("--hs")) || 1); // (340 px banner − 2 × 40 px padding) × size
+  // A bigger cover leaves the title less room, so it may wrap: settle in a few steps.
+  for (let k = 0; k < 3; k++) {
+    const want = Math.round(Math.max(base, text.offsetHeight));
+    if (Math.abs(art.offsetHeight - want) < 1) break;
+    hero.style.setProperty("--art-size", `${want}px`);
+  }
+}
+let heroFitFrame = 0;
+window.addEventListener("resize", () => { cancelAnimationFrame(heroFitFrame); heroFitFrame = requestAnimationFrame(fitHeroArt); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeroArt);
+
 Object.assign(ACTIONS, {
   "toggle-blind": (a) => {
     const body = $("#deepBlind");
@@ -142,6 +167,7 @@ Object.assign(ACTIONS, {
     const hero = a.closest(".hero");
     for (let i = 1; i < HERO_SIZES; i++) hero.classList.toggle(`size-${i}`, i === next);
     a.outerHTML = heroSizeBtnHTML(kind);
+    fitHeroArt();
   },
   // The page's Play now button, and the menu beside it
   "page-play": () => { const p = cur(); if (p && p.playItem) quickPlay(p.playItem, p); },

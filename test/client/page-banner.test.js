@@ -123,5 +123,23 @@ test("banner sizes are 100%, 65% and 32.5%; the blind's row lets the pills flow 
   assert.match(css, /\.deep-row \{ display: flex; flex-wrap: wrap;/);
   assert.match(css, /\.deep-row \.chips \{ display: contents; \}/);
   assert.match(css, /min-height: calc\(340px \* var\(--hs\)\)/);
-  assert.match(css, /\.hero-art \{ width: calc\(220px \* var\(--hs\)\); height: calc\(220px \* var\(--hs\)\);/);
+  assert.match(css, /\.hero-art \{ width: var\(--art-size, calc\(260px \* var\(--hs\)\)\); height: var\(--art-size, calc\(260px \* var\(--hs\)\)\);/);
+  assert.match(css, /\.hero\.size-2 \.hero-kicker \{ display: none; \}/, "no ALBUM / ARTIST label at the smallest size");
+});
+
+test("the cover is sized to fill the banner's height at each size", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes });
+  t.after(c.close);
+  c.run(albumPage);
+  await c.until(() => c.$(".hero .hero-size"));
+  // (The simulated browser lays nothing out, so the text beside it measures 0
+  // and the cover gets the banner's height less its padding.)
+  const size = () => c.$(".hero").style.getPropertyValue("--art-size");
+  c.run("document.querySelector('.hero').style.setProperty('--hs', '1'); fitHeroArt()");
+  assert.equal(size(), "260px");
+  c.run("document.querySelector('.hero').style.setProperty('--hs', '.65'); fitHeroArt()");
+  assert.equal(size(), "169px");
+  // Taller text beside it wins.
+  c.run("Object.defineProperty(document.querySelector('.hero-text'), 'offsetHeight', { value: 120, configurable: true }); document.querySelector('.hero').style.setProperty('--hs', '.325'); fitHeroArt()");
+  assert.equal(size(), "120px");
 });

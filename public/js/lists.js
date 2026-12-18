@@ -84,6 +84,7 @@ function renderList(page) {
     ${artistPage ? `<div id="deepMore"></div>` : ""}
   </div>`;
   setTitle(title);
+  if (hasHero) fitHeroArt();
   page.playItem = playItem;
   renderListBody(page);
   loadPageHeart(page);

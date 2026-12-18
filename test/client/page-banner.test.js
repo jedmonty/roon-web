@@ -125,6 +125,10 @@ test("banner sizes are 100%, 65% and 32.5%; the blind's row lets the pills flow 
   assert.match(css, /min-height: calc\(340px \* var\(--hs\)\)/);
   assert.match(css, /\.hero-art \{ width: var\(--art-size, calc\(260px \* var\(--hs\)\)\); height: var\(--art-size, calc\(260px \* var\(--hs\)\)\);/);
   assert.match(css, /\.hero\.size-2 \.hero-kicker \{ display: none; \}/, "no ALBUM / ARTIST label at the smallest size");
+  // The same gap above, below and left of the cover, at every size; the cover centred.
+  assert.match(css, /--hero-gap: calc\(40px \* var\(--hs\)\)/);
+  assert.match(css, /padding: var\(--hero-gap\) 48px var\(--hero-gap\) var\(--hero-gap\);/);
+  assert.match(css, /\.hero-art \{[^}]*align-self: center;/);
 });
 
 test("the cover is sized to fill the banner's height at each size", async (t) => {

@@ -252,10 +252,12 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 .hero-size svg { width: 14px; height: 14px; }
 .hero-bg { position: absolute; inset: -40px; background-size: cover; background-position: center; filter: blur(28px) saturate(1.2); opacity: .9; transform: scale(1.1); }
 .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.05), rgba(0,0,0,.55)); }
-.hero-inner { position: relative; z-index: 1; display: flex; align-items: flex-end; gap: calc(32px * var(--hs)); padding: calc(40px * var(--hs)) 48px; width: 100%; }
+/* The same gap above, below and to the left of the cover at every banner size (--hero-gap) */
+.hero-inner { --hero-gap: calc(40px * var(--hs)); position: relative; z-index: 1; display: flex; align-items: flex-end; gap: calc(32px * var(--hs));
+  padding: var(--hero-gap) 48px var(--hero-gap) var(--hero-gap); width: 100%; }
 /* The cover (or artist photo) fills the banner's height: the banner's own height less its padding
    (260 px at full size), or the title and buttons beside it if they're taller (--art-size, set by fitHeroArt). */
-.hero-art { width: var(--art-size, calc(260px * var(--hs))); height: var(--art-size, calc(260px * var(--hs))); flex: none; box-shadow: 0 16px 50px rgba(0,0,0,.45); background: rgba(255,255,255,.1); object-fit: cover; }
+.hero-art { width: var(--art-size, calc(260px * var(--hs))); height: var(--art-size, calc(260px * var(--hs))); flex: none; align-self: center; box-shadow: 0 16px 50px rgba(0,0,0,.45); background: rgba(255,255,255,.1); object-fit: cover; }
 .hero.artist .hero-art { border-radius: 50%; }
 .hero-text { min-width: 0; }
 /* At the smallest size the ALBUM / ARTIST label goes, to leave room for the title */

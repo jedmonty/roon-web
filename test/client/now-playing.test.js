@@ -210,16 +210,17 @@ test("the photo on screen is credited bottom right; the blurred cover isn't", as
   const c = await bootClient({ zones: [makeZone()], routes: { "/api/artist-images": () => ({
     images: ["https://img.example/commons.jpg", "https://img.example/adb.jpg"],
     credits: { "https://img.example/commons.jpg": "Photo: Jo Lee · CC BY-SA 4.0 · Wikimedia Commons", "https://img.example/adb.jpg": "TheAudioDB" },
-  }) } });
+  }), "/api/photo-size": () => ({ bytes: 245760 }) } });
   t.after(c.close);
   // The simulated browser loads no images: this stand-in says each one loaded.
-  c.run("window.Image = class { set src(v) { this._src = v; setTimeout(() => this.onload && this.onload(), 0); } get src() { return this._src; } }");
+  c.run("window.Image = class { set src(v) { this._src = v; setTimeout(() => this.onload && this.onload(), 0); } get src() { return this._src; } get naturalWidth() { return 1600; } get naturalHeight() { return 1067; } }");
   await openNP(c);
   const credit = () => c.$("#npCredit");
-  await c.until(() => !credit().hidden);
-  assert.equal(credit().textContent, "Photo: Jo Lee · CC BY-SA 4.0 · Wikimedia Commons");
+  await c.until(() => credit().textContent.includes("KB"));
+  assert.equal(credit().textContent, "Photo: Jo Lee · CC BY-SA 4.0 · Wikimedia Commons · 1600×1067 · 240 KB");
+  assert.equal(c.callsTo("/api/photo-size")[0].query.url, "https://img.example/commons.jpg");
   c.run("showSlide(1)");
-  await c.until(() => credit().textContent === "TheAudioDB");
+  await c.until(() => credit().textContent === "TheAudioDB · 1600×1067 · 240 KB");
   c.run("showCredit(null)");
   assert.equal(credit().hidden, true);
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");

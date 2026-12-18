@@ -12,7 +12,7 @@ const { state, DATA_DIR, broadcast } = require("../lib/context");
 const { requireCore, wrap } = require("../lib/http");
 const { primaryArtist } = require("../lib/text");
 const { jsonStore } = require("../lib/json-store");
-const { findArtistPhotos } = require("../lib/artist-photos");
+const { findArtistPhotos, photoBytes } = require("../lib/artist-photos");
 
 const router = express.Router();
 
@@ -74,6 +74,20 @@ router.get("/api/artist-images", wrap(async (req, res) => {
   const name = primaryArtist(req.query.name);
   if (!name) return res.json({ artist: null, images: [], credits: {} });
   res.json({ artist: name, ...(await fetchArtistImages(name)) });
+}));
+
+// A slideshow photo's file size, for the credit line. Only for photos this
+// connector found (so it can't be used to make requests anywhere else);
+// remembered while it runs.
+const photoSizes = new Map(); // url -> Promise<bytes | null>
+const knownPhoto = (url) => Object.values(artistImages).some((a) => Array.isArray(a.images) && a.images.includes(url));
+router.get("/api/photo-size", wrap(async (req, res) => {
+  const url = String(req.query.url || "");
+  if (!knownPhoto(url)) return res.status(404).json({ error: "Unknown photo" });
+  if (!photoSizes.has(url)) {
+    photoSizes.set(url, photoBytes(url).catch(() => { photoSizes.delete(url); return null; }));
+  }
+  res.json({ bytes: await photoSizes.get(url) });
 }));
 
 /* ---------- technical details of what's playing ---------- */

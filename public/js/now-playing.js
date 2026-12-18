@@ -183,12 +183,20 @@ function slideList(z) {
 }
 const deadImgs = new Set(); // photo links that failed to load: never offered again this visit
 const roonImgs = new Set();  // links to Roon's own artist images
+const photoInfo = {}; // url -> { w, h, bytes }: each photo's size, once loaded
 // The credit for the photo on screen, bottom right: where it's from and, for
-// Wikimedia Commons, who took it and its licence. Nothing for the blurred cover.
+// Wikimedia Commons, who took it and its licence; then its size in pixels and
+// KB. Nothing for the blurred cover.
+function photoSizeText(url) {
+  const p = photoInfo[url];
+  if (!p || !p.w) return "";
+  return `${p.w}×${p.h}${p.bytes ? ` · ${Math.max(1, Math.round(p.bytes / 1024))} KB` : ""}`;
+}
 function showCredit(url) {
   const el = $("#npCredit");
   if (!el) return;
-  const text = !url ? "" : NowPlaying.artistCredits[url] || (roonImgs.has(url) ? "Roon" : "");
+  const credit = !url ? "" : NowPlaying.artistCredits[url] || (roonImgs.has(url) ? "Roon" : "");
+  const text = url ? [credit, photoSizeText(url)].filter(Boolean).join(" · ") : "";
   el.textContent = text;
   el.title = text;
   el.hidden = !text;
@@ -214,6 +222,7 @@ function showSlide(i) {
     layers[slide.front].classList.remove("on");
     slide.front = 1 - slide.front;
     slide.shown = url;
+    notePhotoSize(url, im);
     showCredit(url);
   };
   im.onerror = () => { // a dead link: drop it (for good) and move on
@@ -224,6 +233,21 @@ function showSlide(i) {
     if (slide.list.length) showSlide(slide.i % slide.list.length);
   };
   im.src = url;
+}
+// Pixels come from the loaded image. Bytes come from the browser's resource
+// timing where the host allows it (Roon's own images, Wikimedia), otherwise
+// from the connector, which asks the host (only for photos it found).
+function notePhotoSize(url, im) {
+  const p = photoInfo[url] || (photoInfo[url] = {});
+  if (im.naturalWidth) { p.w = im.naturalWidth; p.h = im.naturalHeight; }
+  if (p.bytes || p.asked) return;
+  const t = (performance.getEntriesByName ? performance.getEntriesByName(url) : []).find((e) => e.encodedBodySize > 0);
+  if (t) { p.bytes = t.encodedBodySize; return; }
+  if (roonImgs.has(url)) return;
+  p.asked = true;
+  api(`/api/photo-size?url=${encodeURIComponent(url)}`)
+    .then((r) => { if (r.bytes) { p.bytes = r.bytes; if (slide.shown === url) showCredit(url); } })
+    .catch(() => {});
 }
 function updateSlideshow() {
   const el = $("#nowPlaying");

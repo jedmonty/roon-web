@@ -818,9 +818,13 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .np-backdrop { position: absolute; inset: 0; overflow: hidden; background: #000; }
 .np-bg.layer { opacity: 0; transition: opacity 1.4s ease; }
 .np-bg.layer.on { opacity: 1; }
-/* Credit for the photo on screen (source; photographer and licence for Wikimedia Commons), bottom right */
-.np-credit { position: absolute; right: 14px; bottom: 8px; z-index: 1; max-width: min(60%, 520px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 11px; color: rgba(255,255,255,.72); text-shadow: 0 1px 2px rgba(0,0,0,.8); pointer-events: none; }
+/* Credit for the photo on screen (source; photographer and licence for Wikimedia Commons), bottom right,
+   above the content so it can be clicked; then, fainter, the photo's size. A link opens where the photo came from. */
+.np-credit { position: absolute; right: 14px; bottom: 8px; z-index: 2; max-width: min(60%, 520px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11px; color: rgba(255,255,255,.72); text-shadow: 0 1px 2px rgba(0,0,0,.8); text-decoration: none; pointer-events: none; }
+.np-credit[href] { pointer-events: auto; cursor: pointer; }
+.np-credit[href]:hover { color: #fff; text-decoration: underline; }
+.np-credit .np-credit-size { opacity: .55; }
 .np-content { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .np-top { position: relative; z-index: 1; display: flex; justify-content: space-between; padding: 14px 18px; }
 .np-top .icon-btn { color: #fff; }

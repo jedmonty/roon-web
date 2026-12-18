@@ -155,7 +155,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `ROON_LOG` | `none` | `all` logs Roon API traffic |
 | `ROONWEB_DATA_DIR` | app folder | Where the connector keeps its data files (the tests use a temporary folder) |
 
-**Outside services:** apart from Google Fonts, the only services outside your network are three free ones for artist photos, none needing an account: **TheAudioDB**, **Wikimedia** (Wikidata and Wikimedia Commons) and **Deezer**. The connector sends them the artist's name of each new track (only the name). Browsers then load the photos from their image servers. Set `ARTIST_IMAGES=off` to stop all of this.
+**Outside services:** apart from Google Fonts, the only services outside your network are three free ones for artist photos, none needing an account: **TheAudioDB**, **Wikimedia** (Wikidata and Wikimedia Commons) and **Deezer**. The connector sends them the artist's name of each new track (only the name), and asks their image servers for each photo's file size (so photos under 100 KB can be left out). Browsers then load the photos from those image servers. Set `ARTIST_IMAGES=off` to stop all of this.
 
 **Ports**
 

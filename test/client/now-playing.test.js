@@ -210,21 +210,46 @@ test("the photo on screen is credited bottom right; the blurred cover isn't", as
   const c = await bootClient({ zones: [makeZone()], routes: { "/api/artist-images": () => ({
     images: ["https://img.example/commons.jpg", "https://img.example/adb.jpg"],
     credits: { "https://img.example/commons.jpg": "Photo: Jo Lee · CC BY-SA 4.0 · Wikimedia Commons", "https://img.example/adb.jpg": "TheAudioDB" },
-  }), "/api/photo-size": () => ({ bytes: 245760 }) } });
+    pages: { "https://img.example/commons.jpg": "https://commons.wikimedia.org/wiki/File:Jo.jpg" },
+    sizes: { "https://img.example/commons.jpg": 245760, "https://img.example/adb.jpg": 409600 },
+  }) } });
   t.after(c.close);
   // The simulated browser loads no images: this stand-in says each one loaded.
   c.run("window.Image = class { set src(v) { this._src = v; setTimeout(() => this.onload && this.onload(), 0); } get src() { return this._src; } get naturalWidth() { return 1600; } get naturalHeight() { return 1067; } }");
   await openNP(c);
   const credit = () => c.$("#npCredit");
-  await c.until(() => credit().textContent.includes("KB"));
+  await c.until(() => !credit().hidden);
   assert.equal(credit().textContent, "Photo: Jo Lee · CC BY-SA 4.0 · Wikimedia Commons · 1600×1067 · 240 KB");
-  assert.equal(c.callsTo("/api/photo-size")[0].query.url, "https://img.example/commons.jpg");
+  assert.equal(c.text("#npCredit .np-credit-size"), "1600×1067 · 240 KB", "the size is in its own, fainter, span");
+  // A click opens the photo's Commons page in a new tab.
+  assert.equal(credit().tagName, "A");
+  assert.equal(credit().getAttribute("href"), "https://commons.wikimedia.org/wiki/File:Jo.jpg");
+  assert.equal(credit().target, "_blank");
+  assert.match(credit().rel, /noopener/);
   c.run("showSlide(1)");
-  await c.until(() => credit().textContent === "TheAudioDB · 1600×1067 · 240 KB");
+  await c.until(() => credit().textContent === "TheAudioDB · 1600×1067 · 400 KB");
+  assert.equal(credit().hasAttribute("href"), false, "no page known: not a link");
   c.run("showCredit(null)");
   assert.equal(credit().hidden, true);
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
-  assert.match(css, /\.np-credit \{ position: absolute; right: 14px; bottom: 8px;/);
+  assert.match(css, /\.np-credit \{ position: absolute; right: 14px; bottom: 8px; z-index: 2;/);
+  assert.match(css, /\.np-credit\[href\] \{ pointer-events: auto;/);
+  assert.match(css, /\.np-credit \.np-credit-size \{ opacity: \.55; \}/);
+});
+
+test("Roon's own image is credited but isn't a link; a Roon image under 100 KB is skipped", async (t) => {
+  const c = await bootClient({ zones: [makeZone({ now_playing: { artist_image_keys: ["big", "small"] } })] });
+  t.after(c.close);
+  c.run("window.Image = class { set src(v) { this._src = v; setTimeout(() => this.onload && this.onload(), 0); } get src() { return this._src; } get naturalWidth() { return 1600; } get naturalHeight() { return 900; } }");
+  c.run(`performance.getEntriesByName = (u) => [{ encodedBodySize: /small/.test(u) ? 50000 : 300000 }]`);
+  await openNP(c);
+  const credit = () => c.$("#npCredit");
+  await c.until(() => !credit().hidden);
+  assert.equal(credit().textContent, "Roon · 1600×900 · 293 KB");
+  assert.equal(credit().hasAttribute("href"), false);
+  c.run("showSlide(1)");
+  await c.until(() => c.run("slide.list.length") === 1);
+  assert.equal(credit().textContent, "Roon · 1600×900 · 293 KB", "the small one never showed");
 });
 
 test("slideshow photos show whole, on black (CSS)", () => {

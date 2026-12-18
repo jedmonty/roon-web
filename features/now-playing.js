@@ -12,7 +12,7 @@ const { state, DATA_DIR, broadcast } = require("../lib/context");
 const { requireCore, wrap } = require("../lib/http");
 const { primaryArtist } = require("../lib/text");
 const { jsonStore } = require("../lib/json-store");
-const { findArtistPhotos, photoBytes } = require("../lib/artist-photos");
+const { findArtistPhotos } = require("../lib/artist-photos");
 
 const router = express.Router();
 
@@ -23,7 +23,7 @@ const router = express.Router();
 // disk. ARTIST_IMAGES=off turns all of it off.
 const ARTIST_IMG_TTL = 30 * 86400000;       // found photos: refresh monthly
 const ARTIST_IMG_NONE_TTL = 86400000;       // nothing found, or a source couldn't be asked: try again tomorrow
-const ARTIST_IMG_VERSION = 3;               // entries from before Commons, Deezer and photo credits are looked up again
+const ARTIST_IMG_VERSION = 4;               // older entries (no source links or sizes, small photos kept) are looked up again
 const artistStore = jsonStore(path.join(DATA_DIR, "artist-images.json"));
 const artistImages = artistStore.data;
 let artistQueue = Promise.resolve();
@@ -34,17 +34,19 @@ function fetchArtistImages(name) {
   const hit = artistImages[key];
   const fresh = hit && hit.v === ARTIST_IMG_VERSION
     && Date.now() - hit.at < (hit.images.length && !hit.partial ? ARTIST_IMG_TTL : ARTIST_IMG_NONE_TTL);
-  const saved = () => ({ images: hit ? hit.images : [], credits: (hit && hit.credits) || {} });
+  const saved = () => ({ images: hit ? hit.images : [], credits: (hit && hit.credits) || {}, pages: (hit && hit.pages) || {}, sizes: (hit && hit.sizes) || {} });
   if (fresh) return Promise.resolve(saved());
-  if (/^(off|false|0|no)$/i.test(process.env.ARTIST_IMAGES || "")) return Promise.resolve({ images: [], credits: {} });
+  if (/^(off|false|0|no)$/i.test(process.env.ARTIST_IMAGES || "")) return Promise.resolve({ images: [], credits: {}, pages: {}, sizes: {} });
   if (artistImgPending.has(key)) return artistImgPending.get(key);
   const lookup = () => findArtistPhotos(name);
-  const p = artistQueue.then(lookup, lookup).then(({ images, credits, failed }) => {
+  const p = artistQueue.then(lookup, lookup).then(({ images, credits, pages, sizes, failed }) => {
     if (failed.length) console.warn(`[artist images] ${name}: ${failed.join("; ")}`);
     const old = saved();
     if (failed.length && !images.length) return old; // never remember a failure
     // A source that couldn't be asked keeps what it found last time, and is asked again tomorrow.
-    const all = failed.length ? { images: [...new Set([...images, ...old.images])], credits: { ...old.credits, ...credits } } : { images, credits };
+    const all = failed.length
+      ? { images: [...new Set([...images, ...old.images])], credits: { ...old.credits, ...credits }, pages: { ...old.pages, ...pages }, sizes: { ...old.sizes, ...sizes } }
+      : { images, credits, pages, sizes };
     artistImages[key] = { v: ARTIST_IMG_VERSION, at: Date.now(), ...all, ...(failed.length ? { partial: true } : {}) };
     artistStore.save();
     return all;
@@ -67,27 +69,13 @@ function prefetchArtistImages(z) {
   artistSeen.set(z.zone_id, key);
   const name = primaryArtist((np.three_line || np.two_line || {}).line2);
   if (!name) return;
-  fetchArtistImages(name).then(({ images, credits }) => broadcast({ type: "artistimages", artist: name, images, credits }));
+  fetchArtistImages(name).then((found) => broadcast({ type: "artistimages", artist: name, ...found }));
 }
 
 router.get("/api/artist-images", wrap(async (req, res) => {
   const name = primaryArtist(req.query.name);
-  if (!name) return res.json({ artist: null, images: [], credits: {} });
+  if (!name) return res.json({ artist: null, images: [], credits: {}, pages: {}, sizes: {} });
   res.json({ artist: name, ...(await fetchArtistImages(name)) });
-}));
-
-// A slideshow photo's file size, for the credit line. Only for photos this
-// connector found (so it can't be used to make requests anywhere else);
-// remembered while it runs.
-const photoSizes = new Map(); // url -> Promise<bytes | null>
-const knownPhoto = (url) => Object.values(artistImages).some((a) => Array.isArray(a.images) && a.images.includes(url));
-router.get("/api/photo-size", wrap(async (req, res) => {
-  const url = String(req.query.url || "");
-  if (!knownPhoto(url)) return res.status(404).json({ error: "Unknown photo" });
-  if (!photoSizes.has(url)) {
-    photoSizes.set(url, photoBytes(url).catch(() => { photoSizes.delete(url); return null; }));
-  }
-  res.json({ bytes: await photoSizes.get(url) });
 }));
 
 /* ---------- technical details of what's playing ---------- */

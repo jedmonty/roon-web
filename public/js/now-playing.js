@@ -12,6 +12,7 @@ const NowPlaying = {
   clearTimer: null,
   artistImgs: {},    // primary artist (lower case) -> photo links (TheAudioDB, Wikimedia Commons, Deezer)
   artistCredits: {}, // photo link -> its credit line ("Photo: … · CC BY-SA 4.0 · Wikimedia Commons")
+  artistPages: {},   // photo link -> where it came from (Commons file page, artist page on TheAudioDB / Deezer)
   slideshowOn: lsGet("roonweb.slideshow") !== "off",
   quietOn: lsGet("roonweb.quiet") === "on", // quiet mode (the dimming after 30 s): off unless chosen
 };
@@ -85,7 +86,7 @@ Object.assign(ON_MESSAGE, {
   // Photos found for an artist (the Now Playing slideshow)
   artistimages(msg) {
     if (msg.artist) NowPlaying.artistImgs[msg.artist.toLowerCase()] = msg.images || [];
-    Object.assign(NowPlaying.artistCredits, msg.credits || {});
+    notePhotoSources(msg);
     if (!$("#nowPlaying").hidden) { updateSlideshow(); showCredit(slide.shown); }
   },
 });
@@ -183,10 +184,18 @@ function slideList(z) {
 }
 const deadImgs = new Set(); // photo links that failed to load: never offered again this visit
 const roonImgs = new Set();  // links to Roon's own artist images
-const photoInfo = {}; // url -> { w, h, bytes }: each photo's size, once loaded
+const photoInfo = {}; // url -> { w, h, bytes }: each photo's size
+const MIN_PHOTO_BYTES = 100 * 1024; // smaller photos are skipped (the connector leaves out the ones it finds)
+// Credits, source pages and file sizes the connector sent with an artist's photos.
+function notePhotoSources(r) {
+  Object.assign(NowPlaying.artistCredits, r.credits || {});
+  Object.assign(NowPlaying.artistPages, r.pages || {});
+  for (const [url, bytes] of Object.entries(r.sizes || {})) (photoInfo[url] || (photoInfo[url] = {})).bytes = bytes;
+}
 // The credit for the photo on screen, bottom right: where it's from and, for
-// Wikimedia Commons, who took it and its licence; then its size in pixels and
-// KB. Nothing for the blurred cover.
+// Wikimedia Commons, who took it and its licence; then, fainter, its size in
+// pixels and KB. A click opens the page it came from in a new tab (not for
+// Roon's own images). Nothing for the blurred cover.
 function photoSizeText(url) {
   const p = photoInfo[url];
   if (!p || !p.w) return "";
@@ -196,10 +205,12 @@ function showCredit(url) {
   const el = $("#npCredit");
   if (!el) return;
   const credit = !url ? "" : NowPlaying.artistCredits[url] || (roonImgs.has(url) ? "Roon" : "");
-  const text = url ? [credit, photoSizeText(url)].filter(Boolean).join(" · ") : "";
-  el.textContent = text;
-  el.title = text;
-  el.hidden = !text;
+  const size = url ? photoSizeText(url) : "";
+  const page = url && !roonImgs.has(url) ? NowPlaying.artistPages[url] : null;
+  el.innerHTML = [credit && `<span>${esc(credit)}</span>`, size && `<span class="np-credit-size">${esc(size)}</span>`].filter(Boolean).join(" · ");
+  if (page) { el.href = page; el.title = `${credit} — open the original`; }
+  else { el.removeAttribute("href"); el.title = [credit, size].filter(Boolean).join(" · "); }
+  el.hidden = !(credit || size);
 }
 function stopSlideshow() {
   clearInterval(slide.timer);
@@ -214,6 +225,8 @@ function showSlide(i) {
   const im = new Image();
   im.onload = () => {
     if (slide.key !== forKey) return; // track changed meanwhile
+    notePhotoSize(url, im);
+    if (photoInfo[url].bytes && photoInfo[url].bytes < MIN_PHOTO_BYTES) return dropPhoto(url); // too small to look good
     const layers = slideLayers();
     if (layers.length < 2) return;
     const back = layers[1 - slide.front];
@@ -222,32 +235,28 @@ function showSlide(i) {
     layers[slide.front].classList.remove("on");
     slide.front = 1 - slide.front;
     slide.shown = url;
-    notePhotoSize(url, im);
     showCredit(url);
   };
-  im.onerror = () => { // a dead link: drop it (for good) and move on
-    deadImgs.add(url);
-    slide.list = slide.list.filter((u) => u !== url);
-    updateSlideCount();
-    if (slide.list.length <= 1) { clearInterval(slide.timer); slide.timer = null; }
-    if (slide.list.length) showSlide(slide.i % slide.list.length);
-  };
+  im.onerror = () => dropPhoto(url);
   im.src = url;
 }
-// Pixels come from the loaded image. Bytes come from the browser's resource
-// timing where the host allows it (Roon's own images, Wikimedia), otherwise
-// from the connector, which asks the host (only for photos it found).
+// A dead link, or a photo too small: drop it (for good) and move on.
+function dropPhoto(url) {
+  deadImgs.add(url);
+  slide.list = slide.list.filter((u) => u !== url);
+  updateSlideCount();
+  if (slide.list.length <= 1) { clearInterval(slide.timer); slide.timer = null; }
+  if (slide.list.length) showSlide(slide.i % slide.list.length);
+}
+// Pixels come from the loaded image. Bytes come from the connector (it asks
+// the host when it finds the photo), or for Roon's own images from the
+// browser's resource timing.
 function notePhotoSize(url, im) {
   const p = photoInfo[url] || (photoInfo[url] = {});
   if (im.naturalWidth) { p.w = im.naturalWidth; p.h = im.naturalHeight; }
-  if (p.bytes || p.asked) return;
+  if (p.bytes) return;
   const t = (performance.getEntriesByName ? performance.getEntriesByName(url) : []).find((e) => e.encodedBodySize > 0);
-  if (t) { p.bytes = t.encodedBodySize; return; }
-  if (roonImgs.has(url)) return;
-  p.asked = true;
-  api(`/api/photo-size?url=${encodeURIComponent(url)}`)
-    .then((r) => { if (r.bytes) { p.bytes = r.bytes; if (slide.shown === url) showCredit(url); } })
-    .catch(() => {});
+  if (t) p.bytes = t.encodedBodySize;
 }
 function updateSlideshow() {
   const el = $("#nowPlaying");
@@ -344,7 +353,7 @@ function ensureArtistImgs(z) {
   if (!name || NowPlaying.artistImgs[k]) return;
   NowPlaying.artistImgs[k] = []; // asked; don't ask again while waiting
   api(`/api/artist-images?name=${encodeURIComponent(name)}`)
-    .then((r) => { NowPlaying.artistImgs[k] = r.images || []; Object.assign(NowPlaying.artistCredits, r.credits || {}); updateSlideshow(); showCredit(slide.shown); })
+    .then((r) => { NowPlaying.artistImgs[k] = r.images || []; notePhotoSources(r); updateSlideshow(); showCredit(slide.shown); })
     .catch(() => { delete NowPlaying.artistImgs[k]; });
 }
 
@@ -361,7 +370,7 @@ function renderNowPlaying() {
   // The backdrop layers are created once and kept, so redrawing the text
   // doesn't restart the slideshow.
   if (!el.querySelector(".np-backdrop")) {
-    el.innerHTML = `<div class="np-backdrop"><div class="np-bg layer on"></div><div class="np-bg layer"></div><div class="np-credit" id="npCredit" hidden></div></div><div class="np-content" id="npContent"></div>`;
+    el.innerHTML = `<div class="np-backdrop"><div class="np-bg layer on"></div><div class="np-bg layer"></div></div><div class="np-content" id="npContent"></div><a class="np-credit" id="npCredit" target="_blank" rel="noopener noreferrer" hidden></a>`;
     slide.front = 0;
     slide.key = null;
   }

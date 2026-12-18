@@ -40,7 +40,10 @@ function renderList(page) {
   let header;
   if (hasHero) {
     const kicker = page.round ? "Artist" : page.hierarchy === "playlists" || page.isPlaylist ? "Playlist" : isAlbum ? "Album" : "";
-    header = `<section class="hero${page.round ? " artist" : ""}">
+    // Album and artist banners can be made smaller (artist-album.js); each kind keeps its own size.
+    const sizeKind = page.isAlbum ? "album" : !isRoot && page.round ? "artist" : null;
+    const size = sizeKind ? heroSize(sizeKind) : 0;
+    header = `<section class="hero${page.round ? " artist" : ""}${size ? ` size-${size}` : ""}">
       <div class="hero-bg" style="background-image:url('${esc(heroSrc(500))}')"></div>
       <div class="hero-inner">
         <img class="hero-art" src="${esc(heroSrc(460))}" alt="">
@@ -51,6 +54,7 @@ function renderList(page) {
           ${playItem ? playButtonsHTML() : ""}
         </div>
       </div>
+      ${sizeKind ? heroSizeBtnHTML(sizeKind) : ""}
     </section>`;
   } else {
     const sub = page.subOverride || (isRoot && page.nav && page.nav.unit

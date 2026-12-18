@@ -34,12 +34,12 @@ async function loadDeepInfo(page, kind, q, attempt = 1) {
   const more = $("#deepMore");
   if (!page.deep.found) { el.innerHTML = ""; if (more) more.innerHTML = ""; return; }
   if (kind === "artist") {
-    el.innerHTML = artistInfoHTML(page.deep);
+    el.innerHTML = artistInfoHTML(page.deep, page.blindOpen);
     // Appearances and Similar artists go below the artist's own albums.
     if (more) more.innerHTML = artistMoreHTML(page.deep);
     else el.insertAdjacentHTML("beforeend", artistMoreHTML(page.deep));
   } else {
-    el.innerHTML = albumInfoHTML(page.deep);
+    el.innerHTML = albumInfoHTML(page.deep, page.blindOpen);
     applyAlbumTracks(page); // the tracks' Length, Plays and Last played
   }
 }
@@ -52,21 +52,32 @@ function longTextHTML(t, label) {
   if (!t || !t.text) return "";
   const paras = clean(t.text).split(/\n{2,}|\r?\n/).filter((p) => p.trim()).map((p) => `<p>${esc(p)}</p>`).join("");
   const by = [t.author, t.source].filter(Boolean).join(" · ");
-  return `<div class="longtext clamped" data-longtext>
+  return `<div class="longtext">
       <div class="lt-body">${paras}</div>
-      <button class="lt-more" data-action="toggle-longtext">${icon("down")}<span>Read more</span></button>
       ${by ? `<div class="lt-by">${esc(label)} by ${esc(by)}</div>` : ""}
     </div>`;
 }
 
-function artistInfoHTML(d) {
+// The biography or review sits behind a blind, closed until the button above
+// it is pressed (it stays as left while the page is redrawn).
+const blindHTML = (label, inner, open) => `<details class="blind"${open ? " open" : ""}>
+    <summary class="blind-btn">${icon("down")}<span>${esc(label)}</span></summary>
+    <div class="blind-body">${inner}</div>
+  </details>`;
+document.addEventListener("toggle", (e) => {
+  if (!e.target.matches || !e.target.matches("#deepInfo details.blind")) return;
+  const p = cur();
+  if (p) p.blindOpen = e.target.open;
+}, true);
+
+function artistInfoHTML(d, open) {
   const facts = [["From", d.from || d.country], ["Active since", d.active_since]].filter(([, v]) => v);
+  const factsHTML = facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "";
+  const hasBio = d.bio && d.bio.text;
   return `<section class="deep-info">
     ${chipsHTML(d.genres)}
-    <div class="deep-cols">
-      <div>${d.bio && d.bio.text ? longTextHTML(d.bio, "Biography") : `<p class="deep-none">Roon has no biography for this artist.</p>`}</div>
-      ${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
-    </div>
+    ${hasBio ? blindHTML("Biography", `<div class="deep-cols"><div>${longTextHTML(d.bio, "Biography")}</div>${factsHTML}</div>`, open)
+      : `<div class="deep-cols"><div><p class="deep-none">Roon has no biography for this artist.</p></div>${factsHTML}</div>`}
   </section>`;
 }
 // The rest of an artist's info, shown below their own albums.
@@ -86,21 +97,40 @@ function artistMoreHTML(d) {
   </section>`;
 }
 
-function albumInfoHTML(d) {
+function albumInfoHTML(d, open) {
   const full = Math.max(0, Math.min(5, Math.round(Number(d.stars)) || 0));
   const stars = d.stars ? `<span class="stars" aria-label="${esc(d.stars)} of 5 stars">${"★".repeat(full)}${"☆".repeat(5 - full)}</span>` : "";
   const meta = [d.year, d.label, d.format].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("");
   return `<section class="deep-info">
     <div class="album-meta">${meta}${stars}</div>
     ${chipsHTML(d.genres)}
-    ${d.review ? `<h2 class="section-title">Review</h2>${longTextHTML(d.review, "Review")}` : ""}
+    ${d.review && d.review.text ? blindHTML("Review", longTextHTML(d.review, "Review"), open) : ""}
   </section>`;
 }
 
+// The banner at the top of an album or artist page comes in three sizes:
+// full, 30% smaller and 30% smaller again. The button in its corner steps
+// through them; albums and artists each remember their own.
+const HERO_SIZES = 3;
+const heroSizeKey = (kind) => `roonweb.hero.${kind}`;
+function heroSize(kind) {
+  const n = Number(lsGet(heroSizeKey(kind)));
+  return Number.isInteger(n) && n >= 0 && n < HERO_SIZES ? n : 0;
+}
+const HERO_SIZE_LABELS = ["Make the banner smaller", "Make the banner smaller still", "Make the banner full size"];
+const heroSizeBtnHTML = (kind) => {
+  const label = HERO_SIZE_LABELS[heroSize(kind)];
+  return `<button class="hero-size" data-action="hero-size" data-kind="${kind}" aria-label="${label}" title="${label}">${icon("resize")}</button>`;
+};
+
 Object.assign(ACTIONS, {
-  "toggle-longtext": (a) => {
-    const open = a.closest("[data-longtext]").classList.toggle("clamped") === false;
-    a.querySelector("span").textContent = open ? "Show less" : "Read more";
+  "hero-size": (a) => {
+    const kind = a.dataset.kind;
+    const next = (heroSize(kind) + 1) % HERO_SIZES;
+    lsSet(heroSizeKey(kind), String(next));
+    const hero = a.closest(".hero");
+    for (let i = 1; i < HERO_SIZES; i++) hero.classList.toggle(`size-${i}`, i === next);
+    a.outerHTML = heroSizeBtnHTML(kind);
   },
   // The page's Play now button, and the menu beside it
   "page-play": () => { const p = cur(); if (p && p.playItem) quickPlay(p.playItem, p); },

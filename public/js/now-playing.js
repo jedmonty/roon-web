@@ -10,7 +10,8 @@ const NowPlaying = {
   queue: { zoneId: null, items: null }, // the queue of the zone this tab shows (sent when asked for)
   clearArmed: null,  // { zoneId }: Clear was tapped once; a second tap clears
   clearTimer: null,
-  artistImgs: {},    // primary artist (lower case) -> photo links (TheAudioDB)
+  artistImgs: {},    // primary artist (lower case) -> photo links (TheAudioDB, Wikimedia Commons, Deezer)
+  artistCredits: {}, // photo link -> its credit line ("Photo: … · CC BY-SA 4.0 · Wikimedia Commons")
   slideshowOn: lsGet("roonweb.slideshow") !== "off",
   quietOn: lsGet("roonweb.quiet") === "on", // quiet mode (the dimming after 30 s): off unless chosen
 };
@@ -84,7 +85,8 @@ Object.assign(ON_MESSAGE, {
   // Photos found for an artist (the Now Playing slideshow)
   artistimages(msg) {
     if (msg.artist) NowPlaying.artistImgs[msg.artist.toLowerCase()] = msg.images || [];
-    if (!$("#nowPlaying").hidden) updateSlideshow();
+    Object.assign(NowPlaying.artistCredits, msg.credits || {});
+    if (!$("#nowPlaying").hidden) { updateSlideshow(); showCredit(slide.shown); }
   },
 });
 
@@ -166,18 +168,31 @@ document.addEventListener("pointermove", (e) => {
 }, { passive: true });
 
 /* ---------- Now Playing backdrop slideshow ---------- */
-// Roon's artist image(s) first, then photos the connector found on TheAudioDB
+// Roon's artist image(s) first, then photos the connector found on TheAudioDB,
+// Wikimedia Commons and Deezer
 // (looked up when the track started). A new photo every 5 seconds, cross-faded
 // between two layers; each one is loaded before it's shown.
-const slide = { key: null, list: [], i: 0, front: 0, timer: null };
+const slide = { key: null, list: [], i: 0, front: 0, timer: null, shown: null };
 const primaryArtistName = (s) => primaryArtist(clean(s)); // the same name the connector looks photos up by
 function slideList(z) {
   const np = z.now_playing;
   const roon = (np.artist_image_keys || []).map((k) => img(k, 1600));
+  roon.forEach((u) => roonImgs.add(u));
   const name = primaryArtistName((np.three_line || np.two_line || {}).line2);
   return [...new Set([...roon, ...(NowPlaying.artistImgs[name.toLowerCase()] || [])])].filter((u) => !deadImgs.has(u));
 }
 const deadImgs = new Set(); // photo links that failed to load: never offered again this visit
+const roonImgs = new Set();  // links to Roon's own artist images
+// The credit for the photo on screen, bottom right: where it's from and, for
+// Wikimedia Commons, who took it and its licence. Nothing for the blurred cover.
+function showCredit(url) {
+  const el = $("#npCredit");
+  if (!el) return;
+  const text = !url ? "" : NowPlaying.artistCredits[url] || (roonImgs.has(url) ? "Roon" : "");
+  el.textContent = text;
+  el.title = text;
+  el.hidden = !text;
+}
 function stopSlideshow() {
   clearInterval(slide.timer);
   slide.timer = null;
@@ -198,6 +213,8 @@ function showSlide(i) {
     back.className = "np-bg layer photo on";
     layers[slide.front].classList.remove("on");
     slide.front = 1 - slide.front;
+    slide.shown = url;
+    showCredit(url);
   };
   im.onerror = () => { // a dead link: drop it (for good) and move on
     deadImgs.add(url);
@@ -227,6 +244,8 @@ function updateSlideshow() {
       layers[slide.front].className = "np-bg layer on";
       layers[slide.front].style.backgroundImage = np.image_key ? `url("${img(np.image_key, 400)}")` : "";
     }
+    slide.shown = null;
+    showCredit(null);
     if (list.length) showSlide(0);
     ensureArtistImgs(z);
   } else if (list.length !== slide.list.length) {
@@ -299,7 +318,7 @@ function ensureArtistImgs(z) {
   if (!name || NowPlaying.artistImgs[k]) return;
   NowPlaying.artistImgs[k] = []; // asked; don't ask again while waiting
   api(`/api/artist-images?name=${encodeURIComponent(name)}`)
-    .then((r) => { NowPlaying.artistImgs[k] = r.images || []; updateSlideshow(); })
+    .then((r) => { NowPlaying.artistImgs[k] = r.images || []; Object.assign(NowPlaying.artistCredits, r.credits || {}); updateSlideshow(); showCredit(slide.shown); })
     .catch(() => { delete NowPlaying.artistImgs[k]; });
 }
 
@@ -316,7 +335,7 @@ function renderNowPlaying() {
   // The backdrop layers are created once and kept, so redrawing the text
   // doesn't restart the slideshow.
   if (!el.querySelector(".np-backdrop")) {
-    el.innerHTML = `<div class="np-backdrop"><div class="np-bg layer on"></div><div class="np-bg layer"></div></div><div class="np-content" id="npContent"></div>`;
+    el.innerHTML = `<div class="np-backdrop"><div class="np-bg layer on"></div><div class="np-bg layer"></div><div class="np-credit" id="npCredit" hidden></div></div><div class="np-content" id="npContent"></div>`;
     slide.front = 0;
     slide.key = null;
   }

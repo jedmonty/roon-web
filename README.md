@@ -151,11 +151,11 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `ALLOWED_ORIGINS` | any | Comma-separated website origins allowed to pair |
 | `ALLOWED_HOSTS` | – | Extra names (comma-separated) you open the connector's own page by, e.g. `roon.lan`; `.example.lan` covers its subdomains. Its IP addresses, `localhost`, the machine's name (and `name.local`) and `PUBLIC_URL`'s host always work. See [Can't open Roon Web at this address](TROUBLESHOOTING.md#cant-open-roon-web-at-this-address) |
 | `DEEP_ROON` | on | `off` disables Deep Roon |
-| `ARTIST_IMAGES` | on | `off` stops looking up artist photos on TheAudioDB |
+| `ARTIST_IMAGES` | on | `off` stops looking up artist photos on TheAudioDB, Wikimedia and Deezer |
 | `ROON_LOG` | `none` | `all` logs Roon API traffic |
 | `ROONWEB_DATA_DIR` | app folder | Where the connector keeps its data files (the tests use a temporary folder) |
 
-**Outside services:** apart from Google Fonts, the only service outside your network is **TheAudioDB**, for artist photos. The connector sends it the artist's name of each new track (only the name). Browsers then load the photos from TheAudioDB's image server. Set `ARTIST_IMAGES=off` to stop this.
+**Outside services:** apart from Google Fonts, the only services outside your network are three free ones for artist photos, none needing an account: **TheAudioDB**, **Wikimedia** (Wikidata and Wikimedia Commons) and **Deezer**. The connector sends them the artist's name of each new track (only the name). Browsers then load the photos from their image servers. Set `ARTIST_IMAGES=off` to stop all of this.
 
 **Ports**
 
@@ -177,7 +177,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `genre-images.json` | Genre photo choices (kept a week) | Rebuilt automatically |
 | `folders-tree.json` | The Folders tree, so a restart doesn't re-read the library | Press Refresh on the Folders page (or delete the file) |
 | `zone-devices.json` | Each zone's connection type and model, for its icon | Relearned as zones play |
-| `artist-images.json` | Artist photo links from TheAudioDB (refreshed monthly) | Looked up again as tracks play |
+| `artist-images.json` | Artist photo links from TheAudioDB, Wikimedia Commons and Deezer (refreshed monthly; daily if a source couldn't be reached) | Looked up again as tracks play |
 | `album-cache.json` | Album details for History's length, year and format columns, and each track's performer on compilations (kept 30 days; entries saved before performers were kept are looked up again) | Looked up again as History rows appear |
 | `thumbs/` | Small WebP copies of Deep Roon covers for lists and grids (a few KB each; JPEG ones from older versions are removed at start-up) | Made again as covers are shown |
 | `~/.config/deep-roon-mcp` (`/var/lib/roon-web/.config/…` for the service; `%APPDATA%\deep-roon-mcp` on Windows) | Deep Roon's pairing | Enable Deep Roon MCP in Roon again |
@@ -190,7 +190,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 |---|---|
 | `server.js` | The connector's entry point: Roon pairing, and wiring the API and live updates together |
 | `features/` | The connector's API, one area per file: `browse` (with the classical-composers filter), `search`, `genres`, `history`, `library`, `folders`, `hearts` (the heart on album, artist and composer pages), `track-extras`, `now-playing` (formats, signal path, devices, waveforms, artist photos), `deep-pages` (bios, reviews), `transport` (with DSP), `images`, `system` (access, pairing, diagnostics) |
-| `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), pairing (`pairing`), JSON data files (`json-store`), the one cache (`memo`) and the named events that clear it (`freshness`), a start-up patch to the installed Deep Roon for artist hearts (`deep-roon-patch`), the WebSocket (`live`), text helpers (`text`), the website's files with their caching (`static-files`) |
+| `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), pairing (`pairing`), JSON data files (`json-store`), artist photo sources (`artist-photos`), the one cache (`memo`) and the named events that clear it (`freshness`), a start-up patch to the installed Deep Roon for artist hearts (`deep-roon-patch`), the WebSocket (`live`), text helpers (`text`), the website's files with their caching (`static-files`) |
 | `deeproon.js` | Starts deep-roon and calls its tools |
 | `auth.js` | Pairing codes and tokens for hosted sites |
 | `history.js` | Fallback play history |

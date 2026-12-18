@@ -1,6 +1,6 @@
 "use strict";
 // Now Playing: opens from the bar (which then hides its own track info), the
-// artist photo slideshow (count badge, on/off, timing), quiet mode, the meter.
+// artist photo slideshow (count badge, on/off, timing, credits), quiet mode.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -181,6 +181,26 @@ test("quiet mode stays on through the next track until there's input", async (t)
   c.push({ type: "zones", zones: [makeZone({ now_playing: { three_line: { line1: "Walk This Way", line2: "Aerosmith", line3: "Toys in the Attic" } } })] });
   await c.until(() => c.text(".np-title") === "Walk This Way");
   assert.equal(quiet(c), true);
+});
+
+test("the photo on screen is credited bottom right; the blurred cover isn't", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/artist-images": () => ({
+    images: ["https://img.example/commons.jpg", "https://img.example/adb.jpg"],
+    credits: { "https://img.example/commons.jpg": "Photo: Jo Lee · CC BY-SA 4.0 · Wikimedia Commons", "https://img.example/adb.jpg": "TheAudioDB" },
+  }) } });
+  t.after(c.close);
+  // The simulated browser loads no images: this stand-in says each one loaded.
+  c.run("window.Image = class { set src(v) { this._src = v; setTimeout(() => this.onload && this.onload(), 0); } get src() { return this._src; } }");
+  await openNP(c);
+  const credit = () => c.$("#npCredit");
+  await c.until(() => !credit().hidden);
+  assert.equal(credit().textContent, "Photo: Jo Lee · CC BY-SA 4.0 · Wikimedia Commons");
+  c.run("showSlide(1)");
+  await c.until(() => credit().textContent === "TheAudioDB");
+  c.run("showCredit(null)");
+  assert.equal(credit().hidden, true);
+  const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
+  assert.match(css, /\.np-credit \{ position: absolute; right: 14px; bottom: 8px;/);
 });
 
 test("slideshow photos show whole, on black (CSS)", () => {

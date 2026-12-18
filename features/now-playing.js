@@ -2,7 +2,7 @@
 // What Now Playing and the player bar show beyond the official API: each
 // zone's file format and quality, Roon's signal path, the kind of device a
 // zone plays on, the seek-bar waveform, and artist photos for the slideshow
-// (TheAudioDB). All of it is pushed to the tabs over the WebSocket.
+// (TheAudioDB, Wikimedia Commons, Deezer). All of it is pushed to the tabs over the WebSocket.
 
 const path = require("path");
 const express = require("express");
@@ -12,49 +12,48 @@ const { state, DATA_DIR, broadcast } = require("../lib/context");
 const { requireCore, wrap } = require("../lib/http");
 const { primaryArtist } = require("../lib/text");
 const { jsonStore } = require("../lib/json-store");
+const { findArtistPhotos } = require("../lib/artist-photos");
 
 const router = express.Router();
 
-/* ---------- artist photos for the Now Playing slideshow (TheAudioDB) ---------- */
+/* ---------- artist photos for the Now Playing slideshow ---------- */
 
-// TheAudioDB's free API (shared key "123", ~30 requests a minute) has up to
-// four backdrops plus a wide and a square photo for most artists. Looked up
-// when a track starts, so they're ready when Now Playing opens; cached on disk.
-// ARTIST_IMAGES=off turns this off.
+// From TheAudioDB, Wikimedia Commons and Deezer (lib/artist-photos.js), looked
+// up when a track starts, so they're ready when Now Playing opens; cached on
+// disk. ARTIST_IMAGES=off turns all of it off.
 const ARTIST_IMG_TTL = 30 * 86400000;       // found photos: refresh monthly
-const ARTIST_IMG_NONE_TTL = 86400000;       // artist not found: ask again tomorrow
-const AUDIODB_FIELDS = ["strArtistFanart", "strArtistFanart2", "strArtistFanart3", "strArtistFanart4", "strArtistWideThumb", "strArtistThumb"];
+const ARTIST_IMG_NONE_TTL = 86400000;       // nothing found, or a source couldn't be asked: try again tomorrow
+const ARTIST_IMG_VERSION = 3;               // entries from before Commons, Deezer and photo credits are looked up again
 const artistStore = jsonStore(path.join(DATA_DIR, "artist-images.json"));
 const artistImages = artistStore.data;
-let audiodbQueue = Promise.resolve();
+let artistQueue = Promise.resolve();
 const artistImgPending = new Map();
 
 function fetchArtistImages(name) {
   const key = name.toLowerCase();
   const hit = artistImages[key];
-  if (hit && Date.now() - hit.at < (hit.images.length ? ARTIST_IMG_TTL : ARTIST_IMG_NONE_TTL)) return Promise.resolve(hit.images);
-  if (/^(off|false|0|no)$/i.test(process.env.ARTIST_IMAGES || "")) return Promise.resolve([]);
+  const fresh = hit && hit.v === ARTIST_IMG_VERSION
+    && Date.now() - hit.at < (hit.images.length && !hit.partial ? ARTIST_IMG_TTL : ARTIST_IMG_NONE_TTL);
+  const saved = () => ({ images: hit ? hit.images : [], credits: (hit && hit.credits) || {} });
+  if (fresh) return Promise.resolve(saved());
+  if (/^(off|false|0|no)$/i.test(process.env.ARTIST_IMAGES || "")) return Promise.resolve({ images: [], credits: {} });
   if (artistImgPending.has(key)) return artistImgPending.get(key);
-  const lookup = async () => {
-    const r = await fetch(`https://www.theaudiodb.com/api/v1/json/123/search.php?s=${encodeURIComponent(name)}`, {
-      headers: { "User-Agent": "RoonWeb/1.0" }, signal: AbortSignal.timeout(15000),
-    });
-    if (!r.ok) throw new Error(`TheAudioDB HTTP ${r.status}`);
-    const j = await r.json();
-    const list = Array.isArray(j.artists) ? j.artists : [];
-    const a = list.find((x) => String(x.strArtist || "").toLowerCase() === key) || list[0];
-    const urls = a ? AUDIODB_FIELDS.map((f) => a[f]).filter((u) => typeof u === "string" && /^https:\/\//.test(u)) : [];
-    return [...new Set(urls)];
-  };
-  const p = audiodbQueue.then(lookup, lookup).then((images) => {
-    artistImages[key] = { at: Date.now(), images };
+  const lookup = () => findArtistPhotos(name);
+  const p = artistQueue.then(lookup, lookup).then(({ images, credits, failed }) => {
+    if (failed.length) console.warn(`[artist images] ${name}: ${failed.join("; ")}`);
+    const old = saved();
+    if (failed.length && !images.length) return old; // never remember a failure
+    // A source that couldn't be asked keeps what it found last time, and is asked again tomorrow.
+    const all = failed.length ? { images: [...new Set([...images, ...old.images])], credits: { ...old.credits, ...credits } } : { images, credits };
+    artistImages[key] = { v: ARTIST_IMG_VERSION, at: Date.now(), ...all, ...(failed.length ? { partial: true } : {}) };
     artistStore.save();
-    return images;
+    return all;
   }).catch((e) => {
     console.warn(`[artist images] ${name}: ${e.message}`);
-    return hit ? hit.images : []; // never remember a failure
+    return saved();
   }).finally(() => artistImgPending.delete(key));
-  audiodbQueue = p.then(() => new Promise((res) => setTimeout(res, 2100))); // stay under 30 a minute
+  // One artist at a time, spaced out: TheAudioDB allows ~30 requests a minute, MusicBrainz one a second.
+  artistQueue = p.then(() => new Promise((res) => setTimeout(res, 2100)));
   artistImgPending.set(key, p);
   return p;
 }
@@ -68,13 +67,13 @@ function prefetchArtistImages(z) {
   artistSeen.set(z.zone_id, key);
   const name = primaryArtist((np.three_line || np.two_line || {}).line2);
   if (!name) return;
-  fetchArtistImages(name).then((images) => broadcast({ type: "artistimages", artist: name, images }));
+  fetchArtistImages(name).then(({ images, credits }) => broadcast({ type: "artistimages", artist: name, images, credits }));
 }
 
 router.get("/api/artist-images", wrap(async (req, res) => {
   const name = primaryArtist(req.query.name);
-  if (!name) return res.json({ artist: null, images: [] });
-  res.json({ artist: name, images: await fetchArtistImages(name) });
+  if (!name) return res.json({ artist: null, images: [], credits: {} });
+  res.json({ artist: name, ...(await fetchArtistImages(name)) });
 }));
 
 /* ---------- technical details of what's playing ---------- */

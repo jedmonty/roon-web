@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Wide screen layouts are your choice**: the large cover or photo beside the list on album and artist pages no longer needs a screen wider than 16:9. It shows in any window at least 1200 pixels wide and 4:3 or wider; a smaller or narrower window has the normal layout. *Allow wide screen layouts* on the Settings page turns it off (on at first).
 - **DSP parts**: the DSP popup lists each part of the zone's DSP engine (headroom, sample rate conversion, crossfeed, EQ …) with its values, and you can switch each one on or off without changing preset. The bands of an EQ aren't shown: Deep Roon doesn't give them. Needs the updated connector.
 - **Your choices on the Settings page**: every choice the app remembers (light or dark, zone, banner sizes, large cover, cover behind the list, reviews and biographies, the Now Playing cover, slideshow and quiet mode, favourites filters, sort orders, recent searches) is listed with its current setting and can be changed there. The buttons around the app still work. Light or dark can now also go back to following the device.
 - **Settings says when a newer Deep Roon is out**: under Deep Roon's version, *Version … is available* with a link to what's new, or *Up to date*. The connector asks npm, only when the Settings page is opened and at most every 6 hours; `UPDATE_CHECK=off` turns it off. Needs the updated connector.

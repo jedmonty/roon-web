@@ -215,6 +215,19 @@ for (const [kind, html, what] of [["album", albumPage, "cover"], ["artist", arti
   });
 }
 
+test("with wide screen layouts turned off in Settings, pages have no large picture and no button for it", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes, storage: { "roonweb.wide": "off", "roonweb.sidecover.album": "left" } });
+  t.after(c.close);
+  for (const html of [albumPage, artistPage]) {
+    c.run(html);
+    assert.ok(c.$(".hero-art"), "the banner keeps its own picture");
+    assert.equal(c.$(".side-cover, .side-cover-btn, .side-cover-on"), null);
+  }
+  c.run('lsSet("roonweb.wide", "on")');
+  c.run(albumPage);
+  assert.ok(c.$(".side-cover-on.side-cover-left"), "back on: where it was");
+});
+
 test("the large picture's frame takes the picture's own shape; a page without a picture has none", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes });
   t.after(c.close);
@@ -228,12 +241,12 @@ test("the large picture's frame takes the picture's own shape; a page without a 
   assert.equal(c.$(".side-cover-btn"), null);
 });
 
-test("the large cover shows only on screens wider than 16:9, half the page each (CSS)", () => {
+test("the large cover shows only in a window with room for it, whatever the screen, half the page each (CSS)", () => {
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
   assert.match(css, /\n\.side-cover, \.side-cover-btn \{ display: none; \}/, "hidden elsewhere");
   assert.match(css, /\.side-cover-left \.side-cover \{ order: -1; \}/);
-  assert.match(css, /\n  \.side-cover-on \.hero-art-wrap \{ display: none; \}/, "the banner leaves out its small copy, on wide screens only");
-  assert.match(css, /@media \(min-device-aspect-ratio: 1601\/900\) and \(min-aspect-ratio: 16\/9\) and \(min-width: 1200px\) \{\s*\.page\.side-cover-on \{ max-width: none; display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
+  assert.match(css, /\n  \.side-cover-on \.hero-art-wrap \{ display: none; \}/, "the banner leaves out its small copy, in the wide layout only");
+  assert.match(css, /@media \(min-aspect-ratio: 4\/3\) and \(min-width: 1200px\) \{\s*\.page\.side-cover-on \{ max-width: none; display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
 });
 
 test("the artist's photo goes behind their albums and every section below; a separate setting from albums'", async (t) => {

@@ -13,7 +13,7 @@ const pageChoices = (kind) => {
   return [
     { id: `hero-${kind}`, name: "Banner size", options: [["0", "Full"], ["1", "Smaller"], ["2", "Smallest"]],
       get: () => String(heroSize(kind)), set: (v) => lsSet(heroSizeKey(kind), v) },
-    { id: `side-${kind}`, name: album ? "Large cover" : "Large photo", note: "On screens wider than 16:9", options: [["left", "Left"], ["right", "Right"], ["off", "Off"]],
+    { id: `side-${kind}`, name: album ? "Large cover" : "Large photo", note: "In the wide screen layout", needs: wideLayouts, options: [["left", "Left"], ["right", "Right"], ["off", "Off"]],
       get: () => sideCoverState(kind), set: (v) => lsSet(sideCoverKey(kind), v) },
     { id: `art-${kind}`, name: album ? "Cover behind the tracks" : "Photo behind the albums", options: ON_OFF,
       get: () => onOff(listArtOn(kind)), set: (v) => lsSet(listArtKey(kind), v) },
@@ -33,11 +33,14 @@ const sortChoices = (kind, name) => {
   ];
 };
 
-// options: shown side by side; list: a drop-down (its options can change)
+// options: shown side by side; list: a drop-down (its options can change);
+// needs: the choice is greyed out while this is false
 const CHOICES = [
   { title: "General", rows: [
     { id: "theme", name: "Light or dark mode", options: [["auto", "Same as device"], ["light", "Light"], ["dark", "Dark"]],
       get: () => document.documentElement.dataset.theme || "auto", set: (v) => setTheme(v) },
+    { id: "wide", name: "Allow wide screen layouts", note: "A large cover or photo beside the list on album and artist pages. A window that’s too narrow for it has the normal layout.", options: ON_OFF,
+      get: () => onOff(wideLayouts()), set: (v) => lsSet("roonweb.wide", v) },
     { id: "zone", name: "Zone", note: "The one this browser controls", list: () => (S.zones.size ? [...S.zones.values()].map((z) => [z.zone_id, z.display_name]) : [["", "No zones"]]),
       get: () => S.zoneId || "", set: (v) => setZone(v) },
   ] },
@@ -85,7 +88,11 @@ function showChoices() {
     patch(el, listOptionsHTML(c));
     if (el.value !== c.get()) el.value = c.get();
   }
-  for (const el of view.querySelectorAll("input[data-choice]")) el.checked = choiceById(el.dataset.choice).get() === el.value;
+  for (const el of view.querySelectorAll("input[data-choice]")) {
+    const c = choiceById(el.dataset.choice);
+    el.checked = c.get() === el.value;
+    el.disabled = !!c.needs && !c.needs();
+  }
   const n = recentSearches().length;
   $("#setRecent").textContent = n ? `${n} remembered` : "None remembered";
   view.querySelector('[data-action="clear-recent"]').disabled = !n;

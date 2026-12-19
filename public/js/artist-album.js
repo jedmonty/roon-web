@@ -210,27 +210,30 @@ function listArtBtnHTML(kind) {
   return `<button class="list-art-btn${on ? " on" : ""}" data-action="toggle-list-art" data-kind="${kind}" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon("images")}</button>`;
 }
 
-// On a screen wider than 16:9, an album's cover (or the artist's photo) also
+// The wide screen layout: in a window with room for it, an album's cover (or the artist's photo) also
 // shows large on one half of the page, with the banner and list on the other
-// (the layout, and the screen test, are in app.css). The button in the
+// (the layout, and how much room it takes, are in app.css). The button in the
 // picture's bottom-right corner steps through right, left and off; when off,
-// the page looks as it does on other screens, and the same button on the
+// the page looks as it does in other windows, and the same button on the
 // banner's picture starts again at the right. Albums and artists each
 // remember their own; on the right at first.
+// Settings can turn the whole layout off: then there's no picture and no button.
+const wideLayouts = () => lsGet("roonweb.wide") !== "off";
 const SIDE_COVER_STATES = ["right", "left", "off"];
 const sideCoverKey = (kind) => `roonweb.sidecover.${kind}`;
 function sideCoverState(kind) {
   const v = lsGet(sideCoverKey(kind));
   return SIDE_COVER_STATES.includes(v) ? v : "right";
 }
-const sideCoverClass = (kind) => ({ right: " side-cover-on", left: " side-cover-on side-cover-left", off: "" })[sideCoverState(kind)];
+const sideCoverClass = (kind) => (wideLayouts() ? { right: " side-cover-on", left: " side-cover-on side-cover-left", off: "" }[sideCoverState(kind)] : "");
 function sideCoverBtnHTML(kind) {
+  if (!wideLayouts()) return "";
   const what = kind === "album" ? "cover" : "photo";
   const label = { right: `Move the large ${what} to the left`, left: `Hide the large ${what}`, off: `Show a large ${what} on the right` }[sideCoverState(kind)];
   return `<button class="side-cover-btn" data-action="side-cover" data-kind="${kind}" aria-label="${label}" title="${label}">${icon("resize")}</button>`;
 }
 // lazy: a browser that isn't showing the large picture doesn't download it
-const sideCoverHTML = (kind, src) => `<aside class="side-cover"><span class="side-cover-box"><img src="${esc(src)}" alt="" loading="lazy">${sideCoverBtnHTML(kind)}</span></aside>`;
+const sideCoverHTML = (kind, src) => (wideLayouts() ? `<aside class="side-cover"><span class="side-cover-box"><img src="${esc(src)}" alt="" loading="lazy">${sideCoverBtnHTML(kind)}</span></aside>` : "");
 // Artist photos (and some covers) aren't square: give the frame the picture's
 // own shape, so all of it shows and the button sits on its corner.
 view.addEventListener("load", (e) => {

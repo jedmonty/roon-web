@@ -153,7 +153,8 @@ svg { display: block; flex: none; }
 .choice-group { max-width: 760px; }
 .choice-group h3 { margin: 28px 0 4px; font-size: 16px; font-weight: 600; }
 .choice { display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap; min-height: 56px; padding: 9px 0; border-bottom: 1px solid var(--line); }
-.choice-name { min-width: 200px; }
+.choice-name { min-width: 200px; max-width: 440px; }
+.seg:has(input:disabled) { opacity: .4; pointer-events: none; }
 .choice-name small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
 .seg { display: inline-flex; padding: 3px; border-radius: 19px; background: var(--card); }
 .seg label { position: relative; cursor: pointer; }
@@ -566,13 +567,13 @@ button.sr-name { text-align: left; }
 .list-wrap[data-art-on]::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: var(--list-art) center top / 100% auto no-repeat; opacity: .16;
   -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
-/* An album or artist on a screen wider than 16:9 (and in a window as wide): the banner and list take the
-   left half, a large cover or photo the right half (or the other way round: side-cover-left). The picture
+/* The wide screen layout of an album or artist (Settings can turn it off), in a window with room for it: at
+   least 1200 px wide and 4:3; any other has the normal layout. The banner and list take the left half, a large cover or photo the right half (or the other way round: side-cover-left). The picture
    fits the visible height and stays put while the list scrolls. The button in its corner steps through
    right, left and off; the same button on the banner's picture brings it back. */
 .hero-art-wrap { position: relative; flex: none; align-self: center; }
 .side-cover, .side-cover-btn { display: none; }
-@media (min-device-aspect-ratio: 1601/900) and (min-aspect-ratio: 16/9) and (min-width: 1200px) {
+@media (min-aspect-ratio: 4/3) and (min-width: 1200px) {
   .page.side-cover-on { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; }
   .page-main { min-width: 0; }
   .side-cover-on .side-cover { display: block; }

@@ -99,7 +99,7 @@ const pick = (c, id, v) => {
 test("Settings shows each choice as it was saved, or its default", async (t) => {
   const c = await openChoices(t, { storage: { "roonweb.hero.artist": "2", "roonweb.sidecover.album": "left", "roonweb.quiet": "on", "roonweb.fav.tracks": "on",
     "roonweb.sort.albums": '{"by":"released","asc":false}', "roonweb.recentSearches": '["abba","bach"]' } });
-  const want = { theme: "auto", zone: "z1", "hero-album": "0", "hero-artist": "2", "side-album": "left", "side-artist": "right", "art-album": "off", "blind-artist": "closed",
+  const want = { theme: "auto", wide: "on", zone: "z1", "hero-album": "0", "hero-artist": "2", "side-album": "left", "side-artist": "right", "art-album": "off", "blind-artist": "closed",
     npcover: "0", slideshow: "on", quiet: "on", "fav-albums": "off", "fav-tracks": "on", "sort-albums": "released", "order-albums": "desc", "sort-artists": "name", "order-tracks": "asc" };
   for (const [id, v] of Object.entries(want)) assert.equal(shown(c, id), v, id);
   assert.equal(c.text("#setRecent"), "2 remembered");
@@ -121,6 +121,18 @@ test("a choice changed there is saved where the rest of the app reads it", async
   // Both ways back to where they were
   pick(c, "slideshow", "on"); pick(c, "quiet", "off");
   assert.equal(c.run("NowPlaying.slideshowOn && !NowPlaying.quietOn"), true);
+});
+
+test("turning off wide screen layouts greys out where the large picture goes, and keeps it", async (t) => {
+  const c = await openChoices(t, { storage: { "roonweb.sidecover.album": "left" } });
+  const off = () => ["side-album", "side-artist"].map((id) => c.$$(`input[data-choice="${id}"]`).every((x) => x.disabled));
+  assert.deepEqual(off(), [false, false]);
+  pick(c, "wide", "off");
+  assert.equal(c.window.localStorage.getItem("roonweb.wide"), "off");
+  assert.deepEqual(off(), [true, true]);
+  assert.equal(shown(c, "side-album"), "left");
+  pick(c, "wide", "on");
+  assert.deepEqual(off(), [false, false]);
 });
 
 test("changes made elsewhere show at once, and the controls aren't redrawn under your hand", async (t) => {

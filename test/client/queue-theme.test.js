@@ -77,6 +77,68 @@ test("tapping a queued track plays from there", async (t) => {
   assert.deepEqual(c.callsTo("/api/transport/play_from_here")[0].body, { zone_id: "z1", queue_item_id: 3 });
 });
 
+/* ---------- removing and moving ---------- */
+
+const openQueue = async (t, routes) => {
+  const c = await bootClient({ zones: [makeZone()], routes });
+  t.after(c.close);
+  c.click('#transportButtons [data-action="queue"]');
+  c.push({ type: "queue", zone_id: "z1", items: [...queue, qItem(4, "Mama Kin", "Aerosmith")] });
+  return { c, titles: () => c.$$("#queueDrawer .qitem .t").map((x) => x.textContent) };
+};
+const key = (c, id, k) => c.$(`[data-grip="${id}"]`).dispatchEvent(new c.window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+
+test("the ✕ takes a track out at once; the playing track has no controls", async (t) => {
+  const { c, titles } = await openQueue(t, { "/api/queue/remove": ok });
+  assert.deepEqual(c.$$(".q-remove").map((x) => x.dataset.id), ["2", "3", "4"]);
+  assert.equal(c.$$("[data-grip]").length, 3);
+  c.click('.q-remove[data-id="3"]');
+  assert.deepEqual(titles(), ["Dream On", "Walk This Way", "Mama Kin"]);
+  assert.equal(c.text(".queue-count"), "2 up next");
+  await c.until(() => c.callsTo("/api/queue/remove").length);
+  assert.deepEqual(c.callsTo("/api/queue/remove")[0].body, { zone_id: "z1", queue_item_id: 3 });
+  assert.equal(c.callsTo("/api/transport/play_from_here").length, 0, "nothing is played");
+});
+
+test("the arrow keys on a track's handle move it, and the handle keeps the focus", async (t) => {
+  const { c, titles } = await openQueue(t, { "/api/queue/move": ok });
+  key(c, 4, "ArrowUp");
+  assert.deepEqual(titles(), ["Dream On", "Walk This Way", "Mama Kin", "Sweet Emotion"]);
+  assert.equal(c.window.document.activeElement.dataset.grip, "4");
+  key(c, 2, "ArrowUp"); // already next: it can't go before the playing track
+  key(c, 2, "ArrowDown");
+  key(c, 2, "ArrowDown");
+  assert.deepEqual(titles(), ["Dream On", "Mama Kin", "Sweet Emotion", "Walk This Way"]);
+  await c.until(() => c.callsTo("/api/queue/move").length === 3);
+  assert.deepEqual(c.callsTo("/api/queue/move").map((x) => x.body), [
+    { zone_id: "z1", queue_item_id: 4, before_id: 3 },
+    { zone_id: "z1", queue_item_id: 2, before_id: 3 },
+    { zone_id: "z1", queue_item_id: 2, after_id: 3 },
+  ]);
+});
+
+test("if Roon refuses, it says why and asks for the real queue again", async (t) => {
+  const { c, titles } = await openQueue(t, { "/api/queue/remove": () => { throw Object.assign(new Error("The queue has changed in Roon. Try again"), { status: 409 }); } });
+  const asked = () => c.ws().sent.filter((m) => m.type === "queue").length;
+  const before = asked();
+  c.click('.q-remove[data-id="2"]');
+  await c.until(() => asked() === before + 1);
+  assert.ok(c.text("#toast"));
+  c.push({ type: "queue", zone_id: "z1", items: queue });
+  assert.deepEqual(titles(), ["Dream On", "Walk This Way", "Sweet Emotion"]);
+});
+
+test("a queue that arrives during an edit waits until it's done", async (t) => {
+  let finish;
+  const { c, titles } = await openQueue(t, { "/api/queue/remove": () => new Promise((r) => { finish = () => r({ ok: true }); }) });
+  c.click('.q-remove[data-id="2"]');
+  c.push({ type: "queue", zone_id: "z1", items: queue.slice(1) });
+  assert.deepEqual(titles(), ["Dream On", "Sweet Emotion", "Mama Kin"]);
+  await c.until(() => finish);
+  finish();
+  await c.until(() => titles()[0] === "Walk This Way");
+});
+
 /* ---------- Composers and Playlists ---------- */
 
 for (const [id, title, round] of [["composers", "Composers", true], ["playlists", "Playlists", false]]) {

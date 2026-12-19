@@ -20,7 +20,7 @@ A browser remote for Roon, for desktop and phone, modelled on Roon's own app. A 
 - **Album, artist, composer and genre pages** with Roon's reviews and biographies, credits, appearances and similar artists, and a heart to add an album, artist or composer to your Roon favourites.
 - **Sortable tables** for Tracks, History and playlists, with play counts, last played, year and format (headings stay pinned as you scroll, and a click on a row opens its menu), plus a favourites filter on Albums, Artists, Composers and Tracks.
 - **Your real Roon play history**, with how much of each track was heard, sortable by any column.
-- **Full playback control**: Play Now, Add Next, Queue, Start Radio and Play From Here; a seek bar drawn from Roon's real waveform; zones with device icons, volume and the queue.
+- **Full playback control**: Play Now, Add Next, Queue, Start Radio and Play From Here; a seek bar drawn from Roon's real waveform; zones with device icons and volume; a queue you can reorder, trim or clear.
 - **Now Playing** full screen, with an artist photo slideshow and a quiet mode.
 - **Signal path and DSP**: Roon's signal path for the playing track, and switching MUSE DSP presets.
 - **Light and dark mode**, keyboard shortcuts, live updates in every open browser, a layout that works on phones, and installable as an app (long lists stay light, and covers are kept by the app).
@@ -145,15 +145,15 @@ Settings for the connector itself (port, HTTPS, Deep Roon on/off, artist photos 
  Connector  (server.js, Node.js, on a machine at home)
    ├── Roon's official extension API ── zones, playback, volume, browsing, artwork
    └── deep-roon-mcp ── history, bios, reviews, formats, waveform,
-                        signal path, queue clearing, DSP presets, favourites,
+                        signal path, queue editing, DSP presets, favourites,
                         file paths (Folders), classical composers
    ▼
  Roon Core
 ```
 
-**Deep Roon** ([deep-roon-mcp](https://github.com/renebouwmeester/deep-roon-mcp)) runs in the background, started by the connector. It reaches parts of Roon the official API doesn't, through Roon's **unofficial internal protocol**. Its read-only mode is **off** (`DEEP_ROON_READ_ONLY=off`) because Deep Roon's "read-only library" mode also removes DSP switching. Roon Web itself only ever calls the Deep Roon tools it needs (a fixed list in `deeproon.js`): reading (including where each track's file is, for the Folders page), clearing a queue, playing favourite albums and tracks, hearting an album, artist or composer, and turning DSP on/off or loading a DSP preset. It never changes your library, playlists or Listen Later, and Deep Roon's playlist editing stays switched off. The one thing it writes is a heart, and only when you click the heart on an album, artist or composer page (`roon_favorite`). Deep Roon has no network port: the connector talks to it over the child process's own input and output, so no other program on that machine (and no web page in a browser on it) can reach its other tools. Roon Labs warns the internal protocol can change with any Roon update and that misuse can strain the Core. If the Core misbehaves, stop Roon Web and restart the Core.
+**Deep Roon** ([deep-roon-mcp](https://github.com/renebouwmeester/deep-roon-mcp)) runs in the background, started by the connector. It reaches parts of Roon the official API doesn't, through Roon's **unofficial internal protocol**. Its read-only mode is **off** (`DEEP_ROON_READ_ONLY=off`) because Deep Roon's "read-only library" mode also removes DSP switching. Roon Web itself only ever calls the Deep Roon tools it needs (a fixed list in `deeproon.js`): reading (including where each track's file is, for the Folders page), clearing a queue or removing and moving its tracks, playing favourite albums and tracks, hearting an album, artist or composer, and turning DSP on/off or loading a DSP preset. It never changes your library, playlists or Listen Later, and Deep Roon's playlist editing stays switched off. The one thing it writes is a heart, and only when you click the heart on an album, artist or composer page (`roon_favorite`). Deep Roon has no network port: the connector talks to it over the child process's own input and output, so no other program on that machine (and no web page in a browser on it) can reach its other tools. Roon Labs warns the internal protocol can change with any Roon update and that misuse can strain the Core. If the Core misbehaves, stop Roon Web and restart the Core.
 
-Without Deep Roon (`DEEP_ROON=off`, or if it can't run), Roon Web still browses and plays. History falls back to plays it records itself, and the extra details (bios, reviews, formats, waveform, signal path, genre photos, Genres for you, queue clearing, DSP presets, favourites filter, Folders, the classical-only Composers list) don't appear.
+Without Deep Roon (`DEEP_ROON=off`, or if it can't run), Roon Web still browses and plays. History falls back to plays it records itself, and the extra details (bios, reviews, formats, waveform, signal path, genre photos, Genres for you, queue editing, DSP presets, favourites filter, Folders, the classical-only Composers list) don't appear.
 
 ---
 

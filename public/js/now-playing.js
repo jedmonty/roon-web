@@ -17,15 +17,18 @@ const NowPlaying = {
   quietOn: lsGet("roonweb.quiet") === "on", // quiet mode (the dimming after 30 s): off unless chosen
 };
 
-function queueItemsHTML(items, limit) {
+// edit: with a handle and a ✕ on each row after the playing one (queue-edit.js)
+function queueItemsHTML(items, limit, edit = false) {
   if (items == null) return `<div class="spinner"></div>`;
   if (!items.length) return `<div class="empty"><p>The queue is empty.</p></div>`;
-  return items.slice(0, limit).map((q, idx) =>
-    `<button class="qitem${idx === 0 ? " current" : ""}" data-qid="${esc(q.queue_item_id)}">
+  return items.slice(0, limit).map((q, idx) => {
+    const row = `<button class="qitem${idx === 0 ? " current" : ""}" data-qid="${esc(q.queue_item_id)}">
       ${q.image_key ? `<img loading="lazy" src="${esc(img(q.image_key, 96))}" alt="">` : `<span class="ph"></span>`}
       <div><div class="t">${esc(clean((q.two_line || q.one_line).line1))}</div><div class="s">${esc(clean((q.two_line || {}).line2 || ""))}</div></div>
       <span class="d">${q.length ? fmtTime(q.length) : ""}</span>
-    </button>`).join("");
+    </button>`;
+    return edit ? queueEditRowHTML(q, idx, row) : row;
+  }).join("");
 }
 function renderQueue() {
   const d = $("#queueDrawer");
@@ -47,7 +50,7 @@ function renderQueue() {
       <button class="qtool${st.shuffle ? " on" : ""}" data-action="setting" data-ctl="shuffle" aria-pressed="${!!st.shuffle}" title="Shuffle">${icon("shuffle")}<span>Shuffle</span></button>
       <button class="qtool${loop ? " on" : ""}" data-action="setting" data-ctl="loop" aria-pressed="${!!loop}" title="${loop === "loop_one" ? "Repeat one" : loop ? "Repeat all" : "Repeat off"}">${icon(loop === "loop_one" ? "loopone" : "loop")}<span>${loop === "loop_one" ? "Repeat one" : "Repeat"}</span></button>
       <button class="qtool clear${armed ? " armed" : ""}" data-action="clear-queue" ${upNext ? "" : "disabled"} title="Remove everything after the playing track">${icon("close")}<span>${armed ? "Tap again to clear" : "Clear"}</span></button>`);
-  patch(d.querySelector(".drawer-body"), queueItemsHTML(items, 300));
+  if (!QueueEdit.drag) patch(d.querySelector(".drawer-body"), queueItemsHTML(items, 300, true));
 }
 
 // Clearing can't be undone, so it takes two taps within a few seconds.
@@ -78,7 +81,7 @@ function toggleQueue() {
 Object.assign(ON_MESSAGE, {
   // The queue of the zone this tab shows (asked for when the drawer or Now Playing opens)
   queue(msg) {
-    if (msg.zone_id !== S.zoneId) return;
+    if (msg.zone_id !== S.zoneId || holdQueue(msg)) return;
     NowPlaying.queue = { zoneId: msg.zone_id, items: msg.items };
     renderQueue();
     renderNowPlaying();

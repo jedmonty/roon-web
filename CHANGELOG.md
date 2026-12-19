@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Remove and reorder tracks in the queue**: in the queue panel, the ✕ on a track takes it out and the handle in front moves it (drag it, or use the arrow keys). The list changes at once, and goes back to Roon's if the change can't be made. Goes through Deep Roon, and checks the track by its title and its neighbours first. Needs the updated connector.
 - **Settings page**: a cog beside the light/dark switch opens it. It shows the versions of Roon Web (with a build number), Deep Roon and your Roon Core. The build number comes from git, or from the deploy package. Needs the updated connector.
 - **Deep Roon 0.5.20** (was 0.5.8).
 - **Local only**: Roon Web is now always served by the connector, on your home network. Hosting the website elsewhere (e.g. Cloudflare Pages) and pairing it with a code is gone, along with the *Connect to your Roon* screen, *Disconnect*, the pairing code in Roon's Extensions screen, `ALLOWED_ORIGINS` and `tools/static-site.js`. A hosted copy stops working with this connector: open `http://<connector>:3000` instead and take the hosted copy (and any tunnel to the connector) down. `auth.json` is no longer used and can be deleted. The connector now refuses every other website outright, cover images included, and the page may only fetch data from the connector that served it.

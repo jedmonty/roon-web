@@ -33,7 +33,8 @@ const OLD_PORT = Number(process.env.DEEP_ROON_PORT) || 3101;
 const ALLOWED = new Set([
   "roon_status", "roon_history", "roon_library", "roon_focus", "roon_artists",
   "roon_search", "roon_tracks", "roon_bio", "roon_review", "roon_now_playing",
-  "roon_signal_path", "roon_waveform", "roon_queue_clear", "roon_dsp", "roon_dsp_set",
+  "roon_signal_path", "roon_waveform",
+  "roon_queue", "roon_queue_clear", "roon_queue_remove", "roon_queue_move", "roon_dsp", "roon_dsp_set",
   "roon_play", "roon_play_tracks", // playing favourite albums/tracks by their deep-roon key
   "roon_album", // album details: year, and track lengths/formats for History rows and album pages
   "roon_track_files", // where each library track's file is, for the Folders page

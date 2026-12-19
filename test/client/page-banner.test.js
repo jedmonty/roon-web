@@ -266,3 +266,24 @@ test("no picture, no backdrop: a page without one has no button (and the CSS fad
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
   assert.match(css, /\.list-wrap\[data-art-on\]::before \{[^}]*background: var\(--list-art\) center top \/ 100% auto no-repeat; opacity: \.16;/);
 });
+
+/* ---------- the artist link ---------- */
+// An album credited to "Destiny's Child" (straight apostrophe) when Roon's artist is
+// "Destiny’s Child" (curly): the link opens the artist, not a search.
+for (const strict of [false, true]) {
+  test(`an album's artist link opens the artist though Roon spells the name with the other apostrophe${strict ? ", even if its search only finds that spelling" : ""}`, async (t) => {
+    const list = (title, items) => ({ action: "list", list: { title, count: items.length, level: 1 }, items });
+    const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/browse": ({ body }) => {
+      if (body.item_key === "cat") return list("Artists", [{ title: "Child", hint: "list", item_key: "no" }, { title: "Destiny’s Child", hint: "list", item_key: "dc" }]);
+      if (body.item_key === "dc") return list("Destiny’s Child", [{ title: "#1's", hint: "list", item_key: "al" }]);
+      if (strict && body.input !== "Destiny’s Child") return list("Search", []);
+      return list("Search", [{ title: "Artists", subtitle: "2 Results", hint: "list", item_key: "cat" }]);
+    } } });
+    t.after(c.close);
+    c.run(albumPage.replace("Fleetwood Mac", "Destiny's Child").replace("Rumours", "#1's"));
+    c.click('.hero-sub [data-action="open-artist"]');
+    await c.until(() => c.text(".hero-title, .page-title") === "Destiny’s Child");
+    assert.ok(c.run("cur().round"), "the artist's own page");
+    assert.equal(c.callsTo("/api/search-overview").length, 0, "no search page");
+  });
+}

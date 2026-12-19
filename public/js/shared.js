@@ -21,6 +21,17 @@
 
     // "Willy DeVille / Mike Deville" → "Willy DeVille"
     primaryArtist: (s) => String(s || "").split(/\s+\/\s+|;\s*|\s+feat\.?\s+|\s+ft\.?\s+/i)[0].trim(),
+
+    // Curly quotes, accents typed in two parts and the various hyphens, as plain ones.
+    plainMarks: (s) => String(s || "").normalize("NFC")
+      .replace(/[\u2018\u2019\u02bc\u00b4`]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2010-\u2013]/g, "-"),
+
+    // The same name or title, whatever its capitals and punctuation style: an album
+    // can be credited to "Destiny's Child" while Roon's artist is "Destiny’s Child".
+    sameText(a, b) {
+      const plain = (s) => shared.plainMarks(s).trim().toLowerCase();
+      return plain(a) === plain(b);
+    },
   };
   if (typeof module === "object" && module.exports) module.exports = shared;
   else Object.assign(root, shared);

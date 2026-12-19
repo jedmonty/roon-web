@@ -38,6 +38,17 @@ test("an album's details include each track's length, plays and last played", as
   assert.deepEqual(srv.deep.calls.find((c) => c.tool === "roon_album").args, { key: "a1" });
 });
 
+test("an artist whose albums spell the name with the other apostrophe (' or ’) is still found, and their own albums aren't appearances", async (t) => {
+  const { roon_search } = tools;
+  t.after(() => { tools.roon_search = roon_search; delete tools.roon_bio; delete tools.roon_library; });
+  tools.roon_search = () => ({ rows: [{ kind: "artist", key: "d1", name: "Destiny’s Child" }] });
+  tools.roon_bio = () => ({ artist: { name: "Destiny’s Child" }, texts: [], similar: [] });
+  tools.roon_library = () => ({ matched: { artist: "Destiny’s Child" }, rows: [{ title: "#1's", artist: "Destiny's Child" }, { title: "Wonder Woman", artist: "Various Artists" }] });
+  const r = (await api(env.base, `/api/deep/artist?name=${encodeURIComponent("Destiny's Child")}`)).body;
+  assert.equal(r.found, true);
+  assert.deepEqual(r.appearances.map((a) => a.title), ["Wonder Woman"]);
+});
+
 test("plays are counted when asked, not kept with the album", async () => {
   srv.addPlays([{ track_key: "t1", title: "Second Hand News", artist: "Fleetwood Mac", at: "2026-11-03 08:00" }]);
   const r = (await api(env.base, "/api/deep/album?title=Rumours&artist=Fleetwood%20Mac")).body;

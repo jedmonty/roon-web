@@ -53,6 +53,7 @@ From a review of the site hosted elsewhere (Cloudflare Pages) with the connector
 - **Auto radio button**: beside the volume control in the player bar. It turns Roon's "keep playing similar music when the queue ends" on or off for the zone, shows its state, and the queue says *Auto playing* instead of *Nothing up next* while it's on.
 
 ### Fixed
+- **Artist links with an apostrophe open the artist**: an album credited to *Destiny's Child* (straight apostrophe) opened search results, because Roon's artist is *Destiny’s Child* (curly). Names and titles now match whichever quotes, apostrophes or hyphens they use, on the site and in the connector, so such an artist's own albums also no longer count as *Appearances*, and their photos and album details are found.
 - **The Ubuntu installer copies all the code**: it left out the `lib/` and `features/` folders, so the service failed to start with *Cannot find module './lib/memo'*. Build a new package and run the installer again.
 - **Album column headers**: *Plays* and *Last played* lined up with their columns and sat above the table's first row instead of floating above it (the header row had missing column widths at wider sizes).
 - **Shuffle, Repeat and Auto radio react at once**: the button changes as you click, so two quick taps no longer send the same value twice and leave the button out of step with Roon.

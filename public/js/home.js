@@ -224,13 +224,18 @@ async function openByName(kind, title, artist) {
   const round = kind === "artists" || kind === "composers"; // a person's page (photo, biography)
   setBusy(true);
   try {
-    const root = await call({ pop_all: true, input: clean(title) });
-    const cat = (root.items || []).find((i) => i.hint === "list" && i.title.toLowerCase() === kind);
-    if (!cat) throw new Error("not found");
-    const list = await call({ item_key: cat.item_key, count: 200 });
-    const items = (list.items || []).filter((i) => i.hint === "list");
-    const hit = items.find((i) => sameTitle(i.title, title) && (!artist || sameTitle(i.subtitle, artist)))
-      || items.find((i) => sameTitle(i.title, title));
+    const find = async (input) => {
+      const root = await call({ pop_all: true, input });
+      const cat = (root.items || []).find((i) => i.hint === "list" && i.title.toLowerCase() === kind);
+      if (!cat) return null;
+      const list = await call({ item_key: cat.item_key, count: 200 });
+      const items = (list.items || []).filter((i) => i.hint === "list");
+      return items.find((i) => sameTitle(i.title, title) && (!artist || sameTitle(i.subtitle, artist)))
+        || items.find((i) => sameTitle(i.title, title));
+    };
+    // A name with an apostrophe that isn't found is tried with the other kind (' or ’).
+    const name = clean(title), other = /['’]/.test(name) ? name.replace(/['’]/g, (c) => (c === "'" ? "’" : "'")) : null;
+    const hit = (await find(name)) || (other && (await find(other)));
     if (!hit) throw new Error("not found");
     let r = await call({ item_key: hit.item_key });
     // Albums with several versions sit behind a page listing them; take the first.

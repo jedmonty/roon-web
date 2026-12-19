@@ -313,7 +313,7 @@ async function openRoute(route) {
    - versions: if it opens a page listing an album's versions, step into the
      first (as Roon's search does for albums).
    Returns true when the whole walk was made. */
-const sameTitle = (a, b) => clean(a).trim().toLowerCase() === clean(b).trim().toLowerCase();
+const sameTitle = (a, b) => sameText(clean(a), clean(b));
 // A page that only lists the versions of one album (all of them called `title`).
 const isVersionsPage = (items, title) => items.length > 0 && items.every((i) => i.hint === "list" && sameTitle(i.title, title));
 function findStep(page, s) {

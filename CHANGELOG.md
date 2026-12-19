@@ -58,6 +58,9 @@ From a review of the site hosted elsewhere (Cloudflare Pages) with the connector
 - **Auto radio button**: beside the volume control in the player bar. It turns Roon's "keep playing similar music when the queue ends" on or off for the zone, shows its state, and the queue says *Auto playing* instead of *Nothing up next* while it's on.
 
 ### Fixed
+- **Hearts on albums with a common title**: for a title many albums share, like *Greatest Hits*, the heart could be missing because only the first 100 matches were read. Now it's 500.
+- **Artist and album details found more often**: when Deep Roon's search has no exact match for an artist or album, it's asked again for artists or albums only. This brings back some missing biographies and reviews, and stops an album showing the review of another one with the same title.
+- **No false warning after a Roon update**: the sidebar and `/api/diagnostics` said Deep Roon wasn't working while it waited a few minutes to test itself again.
 - **Hearts on artists and composers with Deep Roon 0.5.20**: Roon Web's patch to Deep Roon didn't recognise the new version (the log said *hearts unrecognised*), so hearting an artist or composer failed. It now fits both versions, and a test checks the patch against the installed one.
 - **Access check**: an API address written in capitals (`/API/…`) skipped the check that keeps out other websites and requests from the internet. It's now covered like any other.
 - **Artist links with an apostrophe open the artist**: an album credited to *Destiny's Child* (straight apostrophe) opened search results, because Roon's artist is *Destiny’s Child* (curly). Names and titles now match whichever quotes, apostrophes or hyphens they use, on the site and in the connector, so such an artist's own albums also no longer count as *Appearances*, and their photos and album details are found.

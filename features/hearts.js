@@ -20,10 +20,13 @@ const KINDS = ["album", "artist", "composer"];
 async function lookup(kind, title, artist) {
   if (kind === "album") {
     const match = (x) => same(x.title, title) && (!artist || same(x.artist, artist));
-    const r = await deep.call("roon_library", { text: title, limit: 100 });
+    // compact: only key, title and artist, but 500 albums at a time instead of
+    // 100. Plenty of albums share a title like "Greatest Hits".
+    const q = { text: title, compact: true, limit: 500 };
+    const r = await deep.call("roon_library", q);
     const hit = (r.rows || []).find(match);
     if (!hit) return null;
-    const f = await deep.call("roon_library", { text: title, favorites: true, limit: 100 });
+    const f = await deep.call("roon_library", { ...q, favorites: true });
     return { key: hit.key, favorite: (f.rows || []).some((x) => x.key === hit.key) };
   }
   // An artist page may be for someone Roon lists only as a composer: try both.

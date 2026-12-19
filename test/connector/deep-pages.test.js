@@ -49,6 +49,33 @@ test("an artist whose albums spell the name with the other apostrophe (' or ’)
   assert.deepEqual(r.appearances.map((a) => a.title), ["Wonder Woman"]);
 });
 
+// Each test uses its own names: answers are cached for an hour.
+test("an artist or album the mixed search misses is found by asking for that kind only", async (t) => {
+  stubDeep(srv.deep, {
+    ...tools,
+    roon_search: (a) => ({ rows: a.kind === "artist" ? [{ kind: "artist", key: "r1", name: "So What" }]
+      : a.kind === "album" ? [{ kind: "album", key: "a1", title: "Live", artist: "The Right One" }]
+        : [{ kind: "artist", key: "x1", name: "So What Else" }, { kind: "album", key: "x2", title: "Live", artist: "Someone Else" }] }),
+    roon_bio: () => ({ artist: { name: "So What" } }),
+    roon_library: () => ({ rows: [] }),
+  });
+  t.after(() => stubDeep(srv.deep, tools));
+  assert.equal((await api(env.base, "/api/deep/artist?name=So%20What")).body.name, "So What");
+  const al = (await api(env.base, "/api/deep/album?title=Live&artist=The%20Right%20One")).body;
+  assert.equal(al.artist, "The Right One", "not the album of the same name by someone else");
+});
+
+test("an exact match needs no second search; without one, or if it fails, the same title still does", async (t) => {
+  t.after(() => stubDeep(srv.deep, tools));
+  const row = { kind: "album", key: "a1", title: "Tapestry", artist: "Carole King" };
+  stubDeep(srv.deep, { ...tools, roon_search: (a) => { if (a.kind) throw new Error("too slow"); return { rows: [row] }; } });
+  const searches = () => srv.deep.calls.filter((c) => c.tool === "roon_search").length;
+  assert.equal((await api(env.base, "/api/deep/album?title=Tapestry&artist=Carole%20King")).body.found, true);
+  assert.equal(searches(), 1);
+  assert.equal((await api(env.base, "/api/deep/album?title=Tapestry&artist=C.%20King")).body.artist, "Carole King");
+  assert.equal(searches(), 3);
+});
+
 test("plays are counted when asked, not kept with the album", async () => {
   srv.addPlays([{ track_key: "t1", title: "Second Hand News", artist: "Fleetwood Mac", at: "2026-11-03 08:00" }]);
   const r = (await api(env.base, "/api/deep/album?title=Rumours&artist=Fleetwood%20Mac")).body;

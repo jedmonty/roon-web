@@ -35,6 +35,9 @@ router.get("/api/status", (req, res) => res.json(statusPayload()));
 
 // What's working and what isn't, especially deep-roon (which fails quietly:
 // features just fall back). Open /api/diagnostics on the connector to check.
+// After a Roon update Deep Roon waits a few minutes before testing itself again
+// (Roon is rebuilding its index); until then it says so here. Not a problem.
+const UNTESTED = /just updated|not tested yet/i;
 async function deepHealth() {
   const out = {
     enabled: deep.enabled, running: deep.ready, transport: "stdio (no network port)",
@@ -52,7 +55,7 @@ async function deepHealth() {
     const st = await deep.call("roon_status", {});
     out.roon_status = st;
     if (st.enabled_in_roon !== true) out.problem = "Deep Roon MCP isn't enabled in Roon: open Roon → Settings → Extensions and click Enable next to Deep Roon MCP.";
-    else if (st.internal_protocol && st.internal_protocol !== "works") out.problem = `Roon's internal protocol isn't working: ${st.internal_protocol}`;
+    else if (st.internal_protocol && st.internal_protocol !== "works" && !UNTESTED.test(st.internal_protocol)) out.problem = `Roon's internal protocol isn't working: ${st.internal_protocol}`;
     else if (Array.isArray(st.self_test) && st.self_test.some((t) => !t.ok && !/not an error/i.test(t.detail || ""))) {
       out.problem = "Some Deep Roon self-tests failed: " + st.self_test.filter((t) => !t.ok).map((t) => `${t.name} (${t.detail})`).join(", ");
     }

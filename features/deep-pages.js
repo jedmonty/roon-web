@@ -11,11 +11,22 @@ const { trackExtras } = require("./track-extras");
 
 const router = express.Router();
 
+// The search result a page is about. Deep Roon's search mixes artists, albums
+// and tracks and gives 30 in all, so the right one can be missing: when none is
+// an exact match, it's asked once more for that kind only. `nearly` is a looser
+// match to settle for when neither search has an exact one.
+async function findHit(kind, query, exact, nearly = () => false) {
+  const search = async (args) => ((await deep.call("roon_search", { query, ...args })).rows || []).filter((r) => r.kind === kind);
+  const first = await search({});
+  const hit = first.find(exact);
+  if (hit) return hit;
+  const more = await search({ kind, limit: 100 }).catch(() => []);
+  return more.find(exact) || first.find(nearly) || more.find(nearly) || null;
+}
+
 // An artist's page: biography, similar artists and appearances (kept an hour).
 const artistInfo = (name) => deep.cached(`artist:${name.toLowerCase()}`, 3600000, async () => {
-  const s = await deep.call("roon_search", { query: name });
-  const artists = (s.rows || []).filter((r) => r.kind === "artist");
-  const hit = artists.find((r) => same(r.name, name)) || null;
+  const hit = await findHit("artist", name, (r) => same(r.name, name));
   if (!hit) return { found: false };
   // No biography (or Roon couldn't give one) still leaves the rest to show.
   let b = {};
@@ -56,10 +67,9 @@ router.get("/api/deep/album", wrap(async (req, res) => {
   const artist = String(req.query.artist || "").trim();
   if (!title || !deep.ready) return res.json({ found: false });
   const data = await deep.cached(`album:${title.toLowerCase()}|${artist.toLowerCase()}`, 3600000, async () => {
-    const s = await deep.call("roon_search", { query: artist ? `${title} ${artist}` : title });
-    const albums = (s.rows || []).filter((r) => r.kind === "album");
-    const hit = albums.find((r) => same(r.title, title) && (!artist || same(r.artist, artist)))
-      || albums.find((r) => same(r.title, title));
+    const hit = await findHit("album", artist ? `${title} ${artist}` : title,
+      (r) => same(r.title, title) && (!artist || same(r.artist, artist)),
+      (r) => same(r.title, title));
     if (!hit) return { found: false };
     let review = null;
     try {

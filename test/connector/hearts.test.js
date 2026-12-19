@@ -51,6 +51,20 @@ test("an album, artist or composer says whether it's hearted, and hearts or un-h
   assert.equal((await call("/api/favourite?kind=artist&name=Ludwig%20van%20Beethoven")).body.favorite, true);
 });
 
+test("an album is found among more than 100 with the same title", async () => {
+  const all = Array.from({ length: 150 }, (_, i) => ({ key: String(1000 + i), title: "Greatest Hits", artist: `Artist ${i}` }));
+  // Like Deep Roon: at most 100 rows, or 500 with compact.
+  const roon_library = (a) => {
+    const rows = all.filter((x) => !a.favorites || hearted.has(x.key));
+    return { total: rows.length, rows: rows.slice(0, Math.min(a.limit, a.compact ? 500 : 100)) };
+  };
+  stubDeep(env.deep, { ...tools(), roon_library });
+  const url = "/api/favourite?kind=album&title=Greatest%20Hits&artist=Artist%20140";
+  assert.deepEqual((await call(url)).body, { found: true, favorite: false });
+  for (const x of all) hearted.add(x.key); // and its heart, among as many hearted ones
+  assert.deepEqual((await call(url)).body, { found: true, favorite: true });
+});
+
 test("something Roon doesn't know has no heart (found: false); bad requests are refused", async () => {
   assert.deepEqual((await call("/api/favourite?kind=artist&name=Nobody")).body, { found: false });
   assert.equal((await call("/api/favourite", { kind: "artist", name: "Nobody", on: true })).status, 404);

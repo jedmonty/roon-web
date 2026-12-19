@@ -494,3 +494,16 @@ test("the app can be installed: a manifest whose icons exist, and a service work
   assert.equal(sw.headers.get("cache-control"), "no-cache", "a new worker is noticed at once");
   assert.match(sw.headers.get("content-type"), /javascript/);
 });
+
+test("diagnostics: Deep Roon waiting to test itself after a Roon update isn't a problem; a broken protocol is", async (t) => {
+  // The tests run with Deep Roon off (a getter on its class): an own property stands in for "on".
+  Object.defineProperty(srv.deep, "enabled", { value: true, configurable: true });
+  t.after(() => { delete srv.deep.enabled; });
+  const problem = async (internal_protocol) => {
+    stubDeep(srv.deep, { roon_status: () => ({ enabled_in_roon: true, internal_protocol }) });
+    return (await api(env.base, "/api/diagnostics")).body.deep_roon.problem;
+  };
+  assert.equal(await problem("the Core just updated — the self-test runs again in about 3 min, once Roon has settled"), undefined);
+  assert.equal(await problem("works"), undefined);
+  assert.match(await problem("partly broken — see self_test"), /isn't working/);
+});

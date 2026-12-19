@@ -174,15 +174,15 @@ const heroSizeBtnHTML = (kind) => {
 // allows: the banner's height less its padding (260 px at full size, scaled
 // with the banner), or the height of the title, subtitle and buttons if
 // that's more (at the smallest size it is). Measured after drawing, on
-// resizing and once the fonts are in. Not in the phone layout, where the
-// cover sits above the text.
+// resizing and once the fonts are in. Not in the phone layout, where app.css
+// gives the cover a set size, so that the text beside it has room.
 function fitHeroArt() {
   const hero = view.querySelector(".hero");
   if (!hero) return;
   const art = hero.querySelector(".hero-art"), text = hero.querySelector(".hero-text"), inner = hero.querySelector(".hero-inner");
   if (!art || !text || !inner) return;
   hero.style.removeProperty("--art-size");
-  if (getComputedStyle(inner).flexDirection === "column") return;
+  if (getComputedStyle(hero).getPropertyValue("--art-fixed").trim() === "1") return;
   const base = 260 * (parseFloat(getComputedStyle(hero).getPropertyValue("--hs")) || 1); // (340 px banner − 2 × 40 px padding) × size
   // A bigger cover leaves the title less room, so it may wrap: settle in a few steps.
   for (let k = 0; k < 3; k++) {

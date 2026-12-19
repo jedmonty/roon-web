@@ -1050,8 +1050,19 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
   .panel.light { padding: 16px 16px 22px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 20px 16px; }
   .hero { min-height: 0; margin: 0 -16px 24px; }
-  .hero-inner { flex-direction: column; align-items: flex-start; gap: calc(18px * var(--hs)); padding: calc(28px * var(--hs)) 20px; }
-  .hero-art { width: calc(160px * var(--hs)); height: calc(160px * var(--hs)); }
+  /* The picture stays on the left, at a size that leaves the text most of the row; the text wraps beside it. */
+  .hero { --art-fixed: 1; } /* fitHeroArt leaves the picture's size alone */
+  .hero-inner { --hero-gap: max(14px, 24px * var(--hs)); align-items: center; gap: 16px; padding: var(--hero-gap) 20px var(--hero-gap) 16px; }
+  .hero-art { width: max(76px, clamp(104px, 36vw, 260px) * var(--hs)); height: max(76px, clamp(104px, 36vw, 260px) * var(--hs)); }
+  .hero-text { flex: 1; }
+  .hero-title { font-size: calc(clamp(24px, 7.2vw, 44px) * max(.8, var(--ht))); }
+  .hero-sub { margin-bottom: 12px; }
+  .hero .split button { padding: 0 14px; white-space: nowrap; }
+  .hero .split button + button { padding: 0 10px; }
+  /* Smallest: no room for the subtitle beside the Play button, so it goes under the title, with a slimmer button */
+  .hero.size-2 .hero-text { display: block; }
+  .hero.size-2 .hero-text .hero-sub { margin: 3px 0 8px; }
+  .hero.size-2 .split button { height: 34px; }
   .later { flex-direction: column; align-items: flex-start; gap: 14px; padding: 24px; }
   .player {
     grid-template-columns: 1fr auto; grid-template-rows: 64px 1fr; gap: 0 8px; padding: 0 12px 6px;

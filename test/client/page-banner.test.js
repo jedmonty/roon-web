@@ -155,6 +155,22 @@ test("the cover is sized to fill the banner's height at each size", async (t) =>
   assert.equal(size(), "120px");
 });
 
+test("on a phone the cover is beside the text, at a set size (CSS and fitHeroArt)", async (t) => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
+  const phone = css.slice(css.indexOf("--art-fixed: 1") - 400);
+  assert.match(phone, /\.hero-inner \{[^}]*align-items: center;/);
+  assert.doesNotMatch(css, /\.hero-inner \{[^}]*flex-direction: column/, "never above it");
+  assert.match(phone, /\.hero\.size-2 \.hero-text \{ display: block; \}/, "smallest: the artist under the title");
+  const c = await bootClient({ zones: [makeZone()], routes });
+  t.after(c.close);
+  c.run(albumPage);
+  const size = () => c.$(".hero").style.getPropertyValue("--art-size");
+  c.run("fitHeroArt()");
+  assert.notEqual(size(), "");
+  c.run("document.querySelector('.hero').style.setProperty('--art-fixed', '1'); fitHeroArt()");
+  assert.equal(size(), "", "the picture doesn't grow with the text and squeeze it");
+});
+
 test("the cover behind an album's tracks: off at first; the corner button turns it on and off, remembered", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes });
   t.after(c.close);

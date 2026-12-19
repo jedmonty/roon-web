@@ -7,6 +7,7 @@ const { refusal } = require("../lib/access");
 const { state, PUBLIC_URL, VERSION, BUILD, statusPayload } = require("../lib/context");
 const { requireCore, wrap } = require("../lib/http");
 const { Memo } = require("../lib/memo");
+const { deepRoonUpdate } = require("../lib/updates");
 const nowPlaying = require("./now-playing");
 
 const router = express.Router();
@@ -30,6 +31,9 @@ router.get("/api/versions", (req, res) => res.json({
   deep_roon: { version: DEEP_VERSION, enabled: deep.enabled, running: deep.ready },
   roon_core: { paired: !!state.core, name: state.core ? state.core.display_name : null, version: (state.core && state.core.display_version) || null },
 }));
+
+// Separate from the versions: it goes online, which can take a while.
+router.get("/api/updates", wrap(async (req, res) => res.json({ deep_roon: await deepRoonUpdate(DEEP_VERSION) })));
 
 router.get("/api/status", (req, res) => res.json(statusPayload()));
 

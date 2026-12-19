@@ -222,10 +222,11 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `ALLOWED_HOSTS` | – | Extra names (comma-separated) you open the connector's own page by, e.g. `roon.lan`; `.example.lan` covers its subdomains. Its IP addresses, `localhost`, the machine's name (and `name.local`) and `PUBLIC_URL`'s host always work. See [Can't open Roon Web at this address](TROUBLESHOOTING.md#cant-open-roon-web-at-this-address) |
 | `DEEP_ROON` | on | `off` disables Deep Roon |
 | `ARTIST_IMAGES` | on | `off` stops looking up artist photos on TheAudioDB, Wikimedia and Deezer |
+| `UPDATE_CHECK` | on | `off` stops the Settings page checking npm for a newer Deep Roon |
 | `ROON_LOG` | `none` | `all` logs Roon API traffic |
 | `ROONWEB_DATA_DIR` | app folder | Where the connector keeps its data files (the tests use a temporary folder) |
 
-**Outside services:** apart from Google Fonts, the only services outside your network are three free ones for artist photos, none needing an account: **TheAudioDB**, **Wikimedia** (Wikidata and Wikimedia Commons) and **Deezer**. The connector sends them the artist's name of each new track (only the name), and downloads each photo once from their image servers to measure it (so photos under 100 KB, and copies of the same picture, can be left out). Browsers then load the photos from those image servers. Set `ARTIST_IMAGES=off` to stop all of this.
+**Outside services:** apart from Google Fonts, the only services outside your network are npm (below) and three free ones for artist photos, none needing an account: **TheAudioDB**, **Wikimedia** (Wikidata and Wikimedia Commons) and **Deezer**. The connector sends them the artist's name of each new track (only the name), and downloads each photo once from their image servers to measure it (so photos under 100 KB, and copies of the same picture, can be left out). Browsers then load the photos from those image servers. Set `ARTIST_IMAGES=off` to stop all of this. Opening the Settings page also asks **npm** for the latest version number of Deep Roon, at most every 6 hours; `UPDATE_CHECK=off` turns that off.
 
 **Ports**
 

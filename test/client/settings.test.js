@@ -57,3 +57,23 @@ test("if the versions can't be read, the page says so", async (t) => {
   c.click("#settingsBtn");
   await c.until(() => /Couldn’t read the versions: Nope/.test(c.text("#view")));
 });
+
+test("under Deep Roon: a newer version with a link to what's new, up to date, or that it couldn't check", async (t) => {
+  let deep_roon = { state: "newer", version: "0.5.21", url: "https://github.com/x/releases/tag/v0.5.21" };
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/versions": () => versions(), "/api/updates": () => ({ deep_roon }) } });
+  t.after(c.close);
+  const shows = async (text) => {
+    c.click("#settingsBtn");
+    await c.until(() => c.$(".set-row") && rows(c)[1][1] === text);
+  };
+  await shows("Version 0.5.20Version 0.5.21 is available · What’s new");
+  assert.equal(c.$(".set-update a").getAttribute("href"), "https://github.com/x/releases/tag/v0.5.21");
+  deep_roon = { state: "newer", version: "0.5.21", url: "javascript:alert(1)" };
+  await shows("Version 0.5.20Version 0.5.21 is available");
+  deep_roon = { state: "latest" };
+  await shows("Version 0.5.20Up to date");
+  deep_roon = { state: "unknown" };
+  await shows("Version 0.5.20Couldn’t check for a newer version");
+  deep_roon = { state: "off" };
+  await shows("Version 0.5.20");
+});

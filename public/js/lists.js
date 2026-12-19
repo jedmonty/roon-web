@@ -46,7 +46,7 @@ function renderList(page) {
     header = `<section class="hero${page.round ? " artist" : ""}${size ? ` size-${size}` : ""}">
       <div class="hero-bg" style="background-image:url('${esc(heroSrc(500))}')"></div>
       <div class="hero-inner">
-        <img class="hero-art" src="${esc(heroSrc(460))}" alt="">
+        ${page.isAlbum ? `<span class="hero-art-wrap"><img class="hero-art" src="${esc(heroSrc(460))}" alt="">${sideCoverBtnHTML()}</span>` : `<img class="hero-art" src="${esc(heroSrc(460))}" alt="">`}
         <div class="hero-text">
           ${kicker ? `<div class="hero-kicker">${kicker}</div>` : ""}
           <div class="hero-titlerow"><h1 class="hero-title">${esc(title)}</h1><span id="pageHeart"></span></div>
@@ -77,7 +77,10 @@ function renderList(page) {
   const hasAlbums = page.items.some((i) => i !== playItem && i.hint !== "header");
   // The album's cover (or the artist's photo) can show faded behind the list (artist-album.js).
   const artKind = hasHero ? (page.isAlbum ? "album" : artistPage ? "artist" : null) : null;
-  view.innerHTML = `<div class="page${wide ? " wide" : ""}">
+  // On a wide screen an album's cover can also show large beside everything else (artist-album.js).
+  const sideCover = artKind === "album";
+  view.innerHTML = `<div class="page${wide ? " wide" : ""}${sideCover && sideCoverOn() ? " side-cover-on" : ""}">
+    ${sideCover ? `<div class="page-main">` : ""}
     ${header}
     <div id="deepInfo"></div>
     <div class="list-wrap"${artKind ? listArtAttrs(artKind, heroSrc(1200)) : ""}>
@@ -87,6 +90,7 @@ function renderList(page) {
       ${artistPage ? `<div id="deepMore"></div>` : ""}
       ${artKind && (hasAlbums || page.isAlbum) ? listArtBtnHTML(artKind) : ""}
     </div>
+    ${sideCover ? `</div>${sideCoverHTML(heroSrc(1500))}` : ""}
   </div>`;
   setTitle(title);
   if (hasHero) fitHeroArt();

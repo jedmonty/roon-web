@@ -179,6 +179,39 @@ test("the cover behind an album's tracks: off at first; the corner button turns 
   assert.equal(c.window.localStorage.getItem("roonweb.listart.album"), "off");
 });
 
+test("a large cover beside an album's tracks: on at first; the button in its corner turns it off, the banner cover's turns it on again, remembered", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes });
+  t.after(c.close);
+  c.run(albumPage);
+  await c.until(() => c.$(".side-cover"));
+  const on = () => c.$(".page").classList.contains("side-cover-on");
+  assert.ok(on());
+  assert.ok(c.$(".page-main").contains(c.$(".hero")) && c.$(".page-main").contains(c.$("#listBody")), "banner and tracks in the left half");
+  assert.match(c.$(".side-cover img").getAttribute("src"), /\/api\/image\/r\?w=1500/);
+  assert.equal(c.$(".side-cover .side-cover-btn").title, "Hide the large cover");
+  c.click(".side-cover .side-cover-btn");
+  assert.equal(on(), false);
+  assert.equal(c.window.localStorage.getItem("roonweb.sidecover"), "off");
+  assert.equal(c.$(".hero .side-cover-btn").title, "Show a large cover beside the tracks");
+  assert.equal(c.document.activeElement, c.$(".hero .side-cover-btn"), "focus moves to the button that brings it back");
+  c.run("render()");
+  assert.equal(on(), false, "remembered");
+  c.click(".hero .side-cover-btn");
+  assert.ok(on());
+  assert.equal(c.window.localStorage.getItem("roonweb.sidecover"), "on");
+  // Albums only
+  c.run(artistPage);
+  assert.equal(c.$(".side-cover"), null);
+  assert.equal(c.$(".side-cover-btn"), null);
+  assert.equal(on(), false);
+});
+
+test("the large cover shows only on screens wider than 16:9, half the page each (CSS)", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
+  assert.match(css, /\n\.side-cover, \.side-cover-btn \{ display: none; \}/, "hidden elsewhere");
+  assert.match(css, /@media \(min-device-aspect-ratio: 1601\/900\) and \(min-aspect-ratio: 16\/9\) and \(min-width: 1200px\) \{\s*\.page\.side-cover-on \{ max-width: none; display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
+});
+
 test("the artist's photo goes behind their albums and every section below; a separate setting from albums'", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes });
   t.after(c.close);

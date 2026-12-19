@@ -165,7 +165,33 @@ function listArtBtnHTML(kind) {
   return `<button class="list-art-btn${on ? " on" : ""}" data-action="toggle-list-art" data-kind="${kind}" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon("images")}</button>`;
 }
 
+// On a screen wider than 16:9, an album's cover also shows large on the right
+// half of the page, with the banner and tracks on the left half (the layout,
+// and the screen test, are in app.css). The button in the bottom-right corner
+// of the cover turns this off; the page then looks as it does on other
+// screens, and the same button on the banner's cover turns it on again.
+// Remembered; on at first.
+const SIDE_COVER_KEY = "roonweb.sidecover";
+const sideCoverOn = () => lsGet(SIDE_COVER_KEY) !== "off";
+function sideCoverBtnHTML() {
+  const label = sideCoverOn() ? "Hide the large cover" : "Show a large cover beside the tracks";
+  return `<button class="side-cover-btn" data-action="toggle-side-cover" aria-label="${label}" title="${label}">${icon("resize")}</button>`;
+}
+// lazy: a browser that isn't showing the large cover doesn't download it
+const sideCoverHTML = (src) => `<aside class="side-cover"><span class="side-cover-box"><img src="${esc(src)}" alt="" loading="lazy">${sideCoverBtnHTML()}</span></aside>`;
+
 Object.assign(ACTIONS, {
+  "toggle-side-cover": (a) => {
+    const on = !sideCoverOn();
+    lsSet(SIDE_COVER_KEY, on ? "on" : "off");
+    const page = a.closest(".page");
+    page.classList.toggle("side-cover-on", on);
+    for (const b of page.querySelectorAll(".side-cover-btn")) b.outerHTML = sideCoverBtnHTML();
+    fitHeroArt(); // the banner's width changed
+    // The button pressed is hidden now: keep the keyboard on the one that undoes it.
+    const next = page.querySelector(on ? ".side-cover .side-cover-btn" : ".hero .side-cover-btn");
+    if (next) next.focus({ preventScroll: true });
+  },
   "toggle-list-art": (a) => {
     const kind = a.dataset.kind;
     const on = !listArtOn(kind);

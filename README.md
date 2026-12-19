@@ -156,6 +156,8 @@ Settings for the connector itself (port, HTTPS, Deep Roon on/off, artist photos 
 
 Without Deep Roon (`DEEP_ROON=off`, or if it can't run), Roon Web still browses and plays. History falls back to plays it records itself, and the extra details (bios, reviews, formats, the heart on album and artist pages, the waveform, genre photos, Genres for you, recent activity) don't appear. Albums, Artists and Tracks show Roon's own list, which can't be sorted, and Composers lists every credited songwriter. Queue editing, *Clear*, the signal path, DSP presets, the favourites filter and Folders are still there but say they need Deep Roon.
 
+**Already using Deep Roon**, with Claude Desktop for example? Roon Web still starts its own private copy, and leaves yours alone. The two are separate installs with their own versions and settings, but Roon sees them as the same extension and keeps one connection for it, so they take turns: whichever is asked something takes the connection over. If both are busy at the same moment, a request can be slow or fail; browsing and normal playback don't use Deep Roon. To run only yours, set `DEEP_ROON=off` for Roon Web and do without the extras above. Roon Web can't use a copy you already run, even one shared over HTTP (`DEEP_ROON_HTTP`): that mode has no password, and artist and composer hearts need changes Roon Web makes to its own copy.
+
 ---
 
 ## Running it as a service on Ubuntu (recommended)

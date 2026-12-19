@@ -1,6 +1,6 @@
 "use strict";
 // Roon Web: The Settings page (the cog beside the logo): which versions are running,
-// and whether a newer Deep Roon is out.
+// whether a newer Deep Roon is out, and your choices (choices.js).
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 function openSettings() {
@@ -52,9 +52,13 @@ function versionsHTML(v, updates) {
 
 function renderSettings(page) {
   setTitle("Settings");
-  view.innerHTML = `<div class="page narrow"><h1 class="page-title">Settings</h1>
-    <h2 class="section-title">Versions</h2>
-    ${page.data ? versionsHTML(page.data, page.updates) : page.error ? `<p class="page-sub">Couldn’t read the versions: ${esc(page.error)}</p>` : '<div class="spinner"></div>'}</div>`;
+  // The frame is drawn once: the versions arrive later, perhaps while a choice is being made.
+  if (!$("#setVersions")) {
+    view.innerHTML = `<div class="page narrow"><h1 class="page-title">Settings</h1>
+      <h2 class="section-title">Versions</h2><div id="setVersions"></div>${choicesHTML()}</div>`;
+  }
+  showChoices();
+  patch($("#setVersions"), `${page.data ? versionsHTML(page.data, page.updates) : page.error ? `<p class="page-sub">Couldn’t read the versions: ${esc(page.error)}</p>` : '<div class="spinner"></div>'}`);
 }
 
 ACTIONS["open-settings"] = () => openSettings();

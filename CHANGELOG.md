@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Your choices on the Settings page**: every choice the app remembers (light or dark, zone, banner sizes, large cover, cover behind the list, reviews and biographies, the Now Playing cover, slideshow and quiet mode, favourites filters, sort orders, recent searches) is listed with its current setting and can be changed there. The buttons around the app still work. Light or dark can now also go back to following the device.
 - **Settings says when a newer Deep Roon is out**: under Deep Roon's version, *Version … is available* with a link to what's new, or *Up to date*. The connector asks npm, only when the Settings page is opened and at most every 6 hours; `UPDATE_CHECK=off` turns it off. Needs the updated connector.
 - **Box sets show the disc on Now Playing**: when a track is on a box set or other multi-disc album, Now Playing and the player bar show that disc's own cover (if Roon has one) instead of the box's, and Now Playing adds a line like *Disc 2 of 5 · Sessions and Demos*. Comes from Deep Roon a moment after the album starts. Needs the updated connector.
 - **Remove and reorder tracks in the queue**: in the queue panel, the ✕ on a track takes it out and the handle in front moves it (drag it, or use the arrow keys). The list changes at once, and goes back to Roon's if the change can't be made. Goes through Deep Roon, and checks the track by its title and its neighbours first. Needs the updated connector.

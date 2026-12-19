@@ -128,7 +128,10 @@ function sessionKey() {
   } catch { return "web-" + Math.random().toString(36).slice(2, 10); }
 }
 function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
-function lsSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+function lsSet(k, v) {
+  try { localStorage.setItem(k, v); } catch {}
+  if (typeof showChoices === "function") showChoices(); // the Settings page, if it's showing (choices.js)
+}
 
 // The app's shared state: the connection, the zones, which one this tab
 // controls, and navigation (the page stack). Each feature keeps its own state

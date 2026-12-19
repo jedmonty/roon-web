@@ -77,3 +77,64 @@ test("under Deep Roon: a newer version with a link to what's new, up to date, or
   deep_roon = { state: "off" };
   await shows("Version 0.5.20");
 });
+
+/* ---------- your choices ---------- */
+
+const openChoices = async (t, o = {}) => {
+  const c = await bootClient({ zones: [makeZone(), makeZone({ zone_id: "z2", display_name: "Kitchen" })], ...o, routes: { "/api/versions": () => versions(), ...(o.routes || {}) } });
+  t.after(c.close);
+  c.click("#settingsBtn");
+  await c.until(() => c.$(".set-row"));
+  return c;
+};
+const change = (c, el) => el.dispatchEvent(new c.window.Event("change", { bubbles: true }));
+const shown = (c, id) => { const s = c.$(`select[data-choice="${id}"]`); return s ? s.value : c.$(`input[data-choice="${id}"]:checked`).value; };
+const pick = (c, id, v) => {
+  const s = c.$(`select[data-choice="${id}"]`), el = s || c.$(`input[data-choice="${id}"][value="${v}"]`);
+  if (s) s.value = v; else el.checked = true;
+  change(c, el);
+  assert.equal(shown(c, id), v, id);
+};
+
+test("Settings shows each choice as it was saved, or its default", async (t) => {
+  const c = await openChoices(t, { storage: { "roonweb.hero.artist": "2", "roonweb.sidecover.album": "left", "roonweb.quiet": "on", "roonweb.fav.tracks": "on",
+    "roonweb.sort.albums": '{"by":"released","asc":false}', "roonweb.recentSearches": '["abba","bach"]' } });
+  const want = { theme: "auto", zone: "z1", "hero-album": "0", "hero-artist": "2", "side-album": "left", "side-artist": "right", "art-album": "off", "blind-artist": "closed",
+    npcover: "0", slideshow: "on", quiet: "on", "fav-albums": "off", "fav-tracks": "on", "sort-albums": "released", "order-albums": "desc", "sort-artists": "name", "order-tracks": "asc" };
+  for (const [id, v] of Object.entries(want)) assert.equal(shown(c, id), v, id);
+  assert.equal(c.text("#setRecent"), "2 remembered");
+  c.click('[data-action="clear-recent"]');
+  assert.equal(c.text("#setRecent"), "None remembered");
+  assert.equal(c.window.localStorage.getItem("roonweb.recentSearches"), "[]");
+});
+
+test("a choice changed there is saved where the rest of the app reads it", async (t) => {
+  const c = await openChoices(t);
+  for (const [id, v] of [["hero-album", "1"], ["side-artist", "off"], ["art-artist", "on"], ["blind-album", "open"], ["npcover", "2"], ["slideshow", "off"], ["quiet", "on"],
+    ["fav-composers", "on"], ["sort-tracks", "most_played"], ["order-tracks", "desc"], ["zone", "z2"], ["theme", "dark"]]) pick(c, id, v);
+  assert.deepEqual(c.run(`[heroSize("album"), heroSize("artist"), sideCoverState("artist"), sideCoverState("album"), listArtOn("artist"), blindOpen("album"), npCoverSize(),
+    NowPlaying.slideshowOn, NowPlaying.quietOn, Library.favOn.composers, JSON.stringify(libSort("tracks")), S.zoneId].join()`),
+  '1,0,off,right,true,true,2,false,true,true,{"by":"most_played","asc":false},z2');
+  assert.equal(c.document.documentElement.dataset.theme, "dark");
+  pick(c, "theme", "auto");
+  assert.equal(c.document.documentElement.dataset.theme, undefined, "follows the device again");
+  // Both ways back to where they were
+  pick(c, "slideshow", "on"); pick(c, "quiet", "off");
+  assert.equal(c.run("NowPlaying.slideshowOn && !NowPlaying.quietOn"), true);
+});
+
+test("changes made elsewhere show at once, and the controls aren't redrawn under your hand", async (t) => {
+  const c = await openChoices(t);
+  const zoneList = c.$('select[data-choice="zone"]'), radio = c.$('input[data-choice="hero-album"][value="0"]');
+  c.click("#themeBtn");
+  assert.equal(shown(c, "theme"), "dark");
+  c.run('setZone("z2")');
+  assert.equal(shown(c, "zone"), "z2");
+  c.push({ type: "zones", zones: [makeZone(), makeZone({ zone_id: "z2", display_name: "Kitchen" }), makeZone({ zone_id: "z3", display_name: "<b>Den</b>" })] });
+  assert.deepEqual([...zoneList.options].map((x) => x.textContent), ["Office", "Kitchen", "<b>Den</b>"]);
+  assert.equal(shown(c, "zone"), "z2");
+  c.click("#settingsBtn"); // the versions are read again
+  await c.until(() => c.callsTo("/api/versions").length === 2);
+  assert.equal(c.$('select[data-choice="zone"]'), zoneList);
+  assert.equal(c.$('input[data-choice="hero-album"][value="0"]'), radio);
+});

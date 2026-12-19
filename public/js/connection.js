@@ -100,6 +100,7 @@ Object.assign(ON_MESSAGE, {
     renderPlayer();
     renderQueue(); // shuffle/repeat state shown in the queue panel
     if (cur() && cur().kind === "home") renderHomeZones();
+    showChoices(); // the zones listed on Settings
     if (S.pop && S.pop.kind === "zones") renderZonesPopover();
     if (S.pop && S.pop.kind === "volume" && !Player.dragging) renderVolumePopover();
   },

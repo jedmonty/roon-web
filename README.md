@@ -115,11 +115,11 @@ Good to know:
 
 ## Settings you can change in the app
 
-Every one of these is remembered **per browser** (each phone or computer keeps its own) and needs no restart.
+Every one of these is remembered **per browser** (each phone or computer keeps its own) and needs no restart. The **Settings** page (the cog beside the logo) lists them all as they are now, and you can change them there too.
 
 | Setting | Where | Choices |
 |---|---|---|
-| **Light or dark mode** | Sun/moon switch beside the logo | Follows the device until you choose |
+| **Light or dark mode** | Sun/moon switch beside the logo | Light, dark, or the same as the device (at first; the Settings page can set it back) |
 | **Zone** | Zone picker in the player bar | The zone this browser controls |
 | **Banner size** on album and artist pages | Small button in the banner's bottom-right corner | Full, 35% smaller, half that; albums and artists each keep their own |
 | **Review / Biography** on album and artist pages | *Review* or *Biography* button at the start of the genre row | Shown or folded away (folded at first); albums and artists each keep their own |

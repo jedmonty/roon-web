@@ -160,10 +160,12 @@ function renderThemeBtn() {
   btn.setAttribute("aria-label", label);
   btn.title = label;
 }
-function toggleTheme() {
-  const next = effectiveTheme() === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = next;
-  lsSet("roonweb.theme", next);
+const toggleTheme = () => setTheme(effectiveTheme() === "dark" ? "light" : "dark");
+// "light", "dark", or "auto" to follow the device again
+function setTheme(next) {
+  if (next === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = next;
+  lsSet("roonweb.theme", next); // (theme.js takes anything but light and dark as "follow the device")
   readColors(); // the seek bar is drawn on a canvas with the theme's colours
   tick();
   renderThemeBtn();

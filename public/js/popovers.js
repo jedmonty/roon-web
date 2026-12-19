@@ -42,11 +42,25 @@ function popAnchor() {
   return S.pop.anchor && S.pop.anchor.isConnected ? S.pop.anchor : null;
 }
 
+// Beside a list (S.pop.beside) rather than over it: level with the row it's for, on the
+// left if there's room, else the right, else (phones) just below the row, or above it.
+function positionBeside(box, r, pw, ph) {
+  const left = box.left - pw - 8 >= 12 ? box.left - pw - 8 : box.right + 8 + pw <= innerWidth - 12 ? box.right + 8 : null;
+  if (left != null) return { left, top: Math.max(12, Math.min(r.top, innerHeight - ph - 12)) };
+  const below = r.bottom + 4;
+  return { left: Math.max(12, innerWidth - pw - 12), top: below + ph <= innerHeight - 12 ? below : Math.max(12, r.top - ph - 4) };
+}
 function positionPopover(anchor) {
   if (S.pop && (!anchor || anchor === S.pop.anchor)) anchor = popAnchor() || anchor;
   if (anchor && !anchor.isConnected) return; // nothing sensible to measure; keep the current spot
   const r = anchor ? anchor.getBoundingClientRect() : { left: innerWidth / 2, right: innerWidth / 2, top: innerHeight / 2, bottom: innerHeight / 2 };
   const pw = popEl.offsetWidth, ph = popEl.offsetHeight;
+  if (S.pop && S.pop.beside && anchor) {
+    const p = positionBeside(S.pop.beside.getBoundingClientRect(), r, pw, ph);
+    popEl.style.left = `${p.left}px`;
+    popEl.style.top = `${p.top}px`;
+    return;
+  }
   if (S.pop && S.pop.at && anchor) {
     // Row click: top level with the row's top, starting just left of the click.
     // Near the bottom of the screen, line its bottom up with the row's bottom instead.
@@ -85,7 +99,8 @@ const PLAY_ACTIONS = ["Play Now", "Add Next", "Queue", "Start Radio"];
 // A menu of actions under a title. Each entry is { title, icon?, run }; the
 // icon defaults to the one for its title. Picking one closes the menu and
 // runs it; closing it any other way (Esc, a click elsewhere) runs onDismiss.
-function actionMenu(anchor, title, entries, { onDismiss } = {}) {
+// beside: an element to open next to, not over (see positionBeside).
+function actionMenu(anchor, title, entries, { onDismiss, beside } = {}) {
   openPopover(anchor, "actions",
     `<div class="pop-title">${esc(title)}</div>` +
     entries.map((m, i) => `<button class="menu-item" data-idx="${i}">${icon(m.icon || actionIcon(m.title))}<span>${esc(m.title)}</span></button>`).join(""),
@@ -96,6 +111,7 @@ function actionMenu(anchor, title, entries, { onDismiss } = {}) {
         if (m) m.run();
       },
       onDismiss,
+      beside,
     });
 }
 

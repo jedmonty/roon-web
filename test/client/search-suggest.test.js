@@ -130,6 +130,73 @@ test("an album opens its page; a track opens its play menu", async (t) => {
     { query: "flee", section: "Tracks", index: 0, title: "Dreams", action: "Add Next" });
 });
 
+test("a track's menu leaves the list open, with the track marked; more can be picked; Esc or a click elsewhere closes it", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  type(c, "flee");
+  await c.until(() => names(c).includes("Dreams"));
+  const opt = (name) => c.$$("#suggest .sg-opt").find((o) => o.querySelector(".sg-name").textContent === name);
+  const listOpen = () => !c.$("#suggest").hidden, menuOpen = () => !c.$("#popover").hidden;
+  const down = (el) => el.dispatchEvent(new c.window.Event("pointerdown", { bubbles: true }));
+  const esc = () => c.document.activeElement.dispatchEvent(new c.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  const pick = (name) => { down(opt(name)); c.click(opt(name)); };
+
+  pick("Dreams");
+  assert.ok(menuOpen());
+  await sleep(200); // longer than the box takes to close its list once it loses focus
+  assert.ok(listOpen(), "still there beside the menu");
+  assert.equal(c.$("#suggest .sg-opt.active .sg-name").textContent, "Dreams");
+  c.click(c.$$("#popover .menu-item")[2]);
+  await c.until(() => c.callsTo("/api/search-action").length === 1);
+  assert.equal(menuOpen(), false);
+  assert.ok(listOpen(), "and after picking Queue");
+
+  // Another track: the top result, which has no place in the sections
+  pick("Go Your Own Way");
+  assert.ok(menuOpen());
+  c.click(c.$$("#popover .menu-item")[2]);
+  await c.until(() => c.callsTo("/api/search-action").length === 2);
+  const { top, title, section, action } = c.callsTo("/api/search-action")[1].body;
+  assert.deepEqual({ top, title, section, action }, { top: true, title: "Go Your Own Way", section: undefined, action: "Queue" });
+  assert.equal(c.callsTo("/api/search-overview").length, 0, "no results page");
+
+  // Esc: first the menu, then the list
+  pick("Dreams");
+  esc();
+  assert.equal(menuOpen(), false);
+  assert.ok(listOpen());
+  assert.equal(c.document.activeElement, c.$("#searchInput"), "back in the box, for the arrow keys");
+  esc();
+  assert.equal(listOpen(), false);
+
+  // A click elsewhere closes both
+  type(c, "flee");
+  pick("Dreams");
+  down(c.$("#view"));
+  assert.equal(menuOpen(), false);
+  assert.equal(listOpen(), false);
+
+  // An artist or album still leaves the list
+  type(c, "flee");
+  pick("Dreams");
+  pick("Rumours");
+  assert.equal(menuOpen(), false);
+  assert.equal(listOpen(), false);
+});
+
+test("the menu sits beside the list, not over it; on a narrow screen just below the row", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  const at = (w, box, row) => {
+    for (const [k, value] of [["innerWidth", w], ["innerHeight", 800]]) Object.defineProperty(c.window, k, { value, configurable: true });
+    return JSON.parse(c.run(`JSON.stringify(positionBeside(${JSON.stringify(box)}, ${JSON.stringify(row)}, 240, 220))`));
+  };
+  assert.deepEqual(at(1280, { left: 840, right: 1260 }, { top: 300, bottom: 350 }), { left: 592, top: 300 });
+  assert.deepEqual(at(1280, { left: 20, right: 440 }, { top: 700, bottom: 750 }), { left: 448, top: 568 }, "right side; kept on screen");
+  assert.deepEqual(at(375, { left: 8, right: 367 }, { top: 300, bottom: 350 }), { left: 123, top: 354 });
+  assert.deepEqual(at(375, { left: 8, right: 367 }, { top: 600, bottom: 650 }), { left: 123, top: 376 }, "no room below: above");
+});
+
 test("recent searches show in the empty box, newest first, and can be cleared", async (t) => {
   const c = await boot({ storage: { "roonweb.recentSearches": JSON.stringify(["kate bush"]) } });
   t.after(c.close);

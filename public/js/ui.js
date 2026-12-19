@@ -121,6 +121,7 @@ $("#searchForm").addEventListener("submit", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (S.pop) return closePopover();
+    if (Suggest.keep) { closeSuggest(); topbar.classList.remove("searching"); return; } // suggest.js
     if (!$("#queueDrawer").hidden) { $("#queueDrawer").hidden = true; return; }
     if (!$("#nowPlaying").hidden) return closeNowPlaying();
     closeSidebar();

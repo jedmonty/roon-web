@@ -6,7 +6,8 @@
    After a short pause in typing (2 letters or more), the list under the
    search box shows Roon's top result and the first few artists, albums and
    tracks, then "All results for …". An artist or album opens its page; a
-   track opens its Play Now / Add Next / Queue menu; Enter with nothing
+   track opens its Play Now / Add Next / Queue menu beside the list, which
+   stays open for another pick; Enter with nothing
    picked searches as before. ↓ / ↑ move through the list, Esc closes it.
    With the box empty, it lists recent searches (kept per browser).
    One request at a time: what's typed meanwhile is asked for when it's
@@ -18,7 +19,9 @@ const RECENT_KEY = "roonweb.recentSearches";
 const RECENT_MAX = 8;
 // off: the connector has no suggestions (an older one): just All results and recent searches.
 // failed: the words whose request failed (nothing to wait for).
-const Suggest = { data: null, rows: [], active: -1, timer: null, busy: false, open: false, off: false, failed: null };
+// keep: a track's menu was opened from the list, so it stays open when the box loses focus
+// (to the menu), until Esc, a click elsewhere or another pick.
+const Suggest = { data: null, rows: [], active: -1, timer: null, busy: false, open: false, off: false, failed: null, keep: false };
 
 const sInput = $("#searchInput");
 const sBox = $("#suggest");
@@ -41,6 +44,7 @@ const sameQuery = (a, b) => String(a || "").trim().toLowerCase() === String(b ||
 function closeSuggest() {
   clearTimeout(Suggest.timer);
   Suggest.open = false;
+  Suggest.keep = false;
   Suggest.active = -1;
   sBox.hidden = true;
   sInput.setAttribute("aria-expanded", "false");
@@ -145,29 +149,39 @@ function chooseSuggestion(row) {
   if (kind === "artist") { leave(); return openArtistByName(clean(it.title)); }
   if (kind === "composer") { leave(); return openComposerByName(clean(it.title)); }
   if (kind === "album") { leave(); return openAlbumByName(clean(it.title), clean(it.subtitle)); }
-  if (kind === "track" && row.section) return suggestTrackActions(row);
-  // A top result that's a track (not in the list below it), or anything else: the full results
+  if (kind === "track") return suggestTrackActions(row);
+  // Anything else: the full results
   sInput.value = row.q;
   leave();
   openSearch(row.q);
 }
 
 // A track's Play Now / Add Next / Queue / Start Radio, as on the results page.
+// The menu opens beside the list, which stays, with the track marked, so more
+// than one can be played or queued.
 function suggestTrackActions(row) {
   const t = clean(row.it.title);
-  const anchor = $("#searchForm"); // the list closes, so the menu opens under the search box
+  const which = row.section ? { section: row.section, index: row.index } : { top: true };
+  // Back to the box, for the arrow keys; not on phones, where the keyboard would pop up.
+  const back = () => { if (Suggest.open && !(window.matchMedia && matchMedia("(pointer: coarse)").matches)) sInput.focus({ preventScroll: true }); };
   const play = (action) => async () => {
     if (!S.zoneId) return toast("Pick a zone first");
     setBusy(true);
     try {
-      const res = await api("/api/search-action", { session: S.session, zone_id: S.zoneId, query: row.q, section: row.section, index: row.index, title: row.it.title, action });
+      const res = await api("/api/search-action", { session: S.session, zone_id: S.zoneId, query: row.q, ...which, title: row.it.title, action });
       feedback(res, `${action}: ${t}`);
     } catch (e) { toast(e.message); }
     finally { setBusy(false); }
   };
-  closeSuggest();
-  sInput.blur();
-  actionMenu(anchor, t, PLAY_ACTIONS.map((a) => ({ title: a, run: play(a) })));
+  Suggest.keep = true;
+  Suggest.active = Suggest.rows.indexOf(row);
+  sBox.querySelectorAll(".sg-opt").forEach((o, i) => {
+    o.classList.toggle("active", i === Suggest.active);
+    o.setAttribute("aria-selected", String(i === Suggest.active));
+  });
+  sInput.setAttribute("aria-activedescendant", `sg-${Suggest.active}`);
+  const entries = PLAY_ACTIONS.map((a) => ({ title: a, run: () => { back(); play(a)(); } }));
+  actionMenu($(`#sg-${Suggest.active}`), t, entries, { beside: sBox, onDismiss: back });
 }
 
 sInput.addEventListener("input", scheduleSuggest);
@@ -179,10 +193,16 @@ const topbar = $(".topbar");
 sInput.addEventListener("focus", () => topbar.classList.add("searching"));
 // Closed a moment after the box loses focus, so a tap on a row or Cancel (phones) lands first
 sInput.addEventListener("blur", () => setTimeout(() => {
-  if (document.activeElement === sInput) return;
+  if (document.activeElement === sInput || Suggest.keep) return;
   closeSuggest();
   topbar.classList.remove("searching");
 }, 150));
+// Kept open for a track's menu: a click outside the list, the box and the menu closes it
+document.addEventListener("pointerdown", (e) => {
+  if (!Suggest.keep || $("#searchForm").contains(e.target) || popEl.contains(e.target)) return;
+  closeSuggest();
+  if (document.activeElement !== sInput) topbar.classList.remove("searching");
+});
 const sCancel = $("#searchCancel");
 sCancel.addEventListener("mousedown", (e) => e.preventDefault()); // keep the box focused until the click
 sCancel.addEventListener("click", () => {

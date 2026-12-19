@@ -32,6 +32,12 @@ function page(rows, args, sortKey) {
   const offset = args.offset || 0, limit = args.limit || 50;
   return { total: out.length, offset, rows: out.slice(offset, offset + limit) };
 }
+// Albums, artists and tracks come in fixed blocks of `limit` (at most 100), whatever the offset:
+// Deep Roon gives the block that the offset falls in, from that block's first row.
+function block(rows, args, sortKey) {
+  const limit = Math.min(args.limit || 50, 100);
+  return page(rows, { ...args, limit, offset: Math.floor((args.offset || 0) / limit) * limit }, sortKey);
+}
 const hasText = (a, ...fields) => !a.text || fields.some((f) => String(f || "").toLowerCase().includes(a.text.toLowerCase()));
 const playCount = (k) => plays.filter((p) => p.track_key === k).length;
 
@@ -39,10 +45,10 @@ const playCount = (k) => plays.filter((p) => p.track_key === k).length;
 function libraryTools({ big } = {}) {
   const allTracks = big ? Array.from({ length: big }, (_, i) => ({ key: String(1000 + i), title: `Track ${String(i + 1).padStart(3, "0")}`, artist: "A", album: "B", album_key: "9", length: "3:00", format: "FLAC 44.1kHz 16bit" })) : tracks;
   return {
-    roon_library: (a) => page(albums.filter((x) => (!a.favorites || x.fav) && hasText(a, x.title, x.artist)), a,
+    roon_library: (a) => block(albums.filter((x) => (!a.favorites || x.fav) && hasText(a, x.title, x.artist)), a,
       { title: (x) => x.title, artist: (x) => x.artist, released: (x) => x.year, added: (x) => x.key, most_played: (x) => plays.filter((p) => p.album_key === x.key).length, random: null }[a.sort || "artist"]),
-    roon_artists: (a) => page(artists.filter((x) => (!a.favorites || x.fav) && hasText(a, x.name)), a, { name: (x) => x.name, albums: (x) => x.albums_in_library }[a.sort || "name"]),
-    roon_tracks: (a) => page(allTracks.filter((x) => (!a.favorites || x.fav) && hasText(a, x.title, x.artist)), a,
+    roon_artists: (a) => block(artists.filter((x) => (!a.favorites || x.fav) && hasText(a, x.name)), a, { name: (x) => x.name, albums: (x) => x.albums_in_library }[a.sort || "name"]),
+    roon_tracks: (a) => block(allTracks.filter((x) => (!a.favorites || x.fav) && hasText(a, x.title, x.artist)), a,
       { title: (x) => x.title, artist: (x) => x.track_artist || x.artist, album: (x) => x.album, most_played: (x) => playCount(x.key) }[a.sort || "title"]),
     // like deep-roon: `since` (YYYY-MM-DD) keeps only plays from that day on
     roon_history: (a) => { const p = page(plays.filter((x) => !a.since || x.at.slice(0, 10) >= a.since), a); return { total: p.total, plays: p.rows }; },
@@ -56,4 +62,4 @@ function libraryTools({ big } = {}) {
   };
 }
 
-module.exports = { albums, artists, tracks, plays, libraryTools };
+module.exports = { block, albums, artists, tracks, plays, libraryTools };

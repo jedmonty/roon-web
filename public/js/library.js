@@ -68,17 +68,13 @@ function sortLibrary(page, by) {
   if (!LIB_SORTS[page.favKind] || !LIB_SORTS[page.favKind][by]) return;
   page.sort = page.sort && page.sort.by === by ? { by, asc: !page.sort.asc } : { by, asc: !mostFirst(page.favKind, by) };
   lsSet(`roonweb.sort.${page.favKind}`, JSON.stringify(page.sort));
-  restartList(page, 0);
-}
-// Read the list again from row `start` on, in place of what's shown.
-function restartList(page, start) {
   page.items = null;
   page.total = 0;
-  page.start = start;
+  page.start = 0;
   page.gen = (page.gen || 0) + 1; // answers for the old order are dropped
   renderFavourites(page);
   view.scrollTop = 0;
-  return loadFavourites(page, true);
+  loadFavourites(page, true);
 }
 // What's typed in the filter box: only rows with those words. The rows shown stay until the new ones are in.
 async function filterLibrary(page, text) {
@@ -115,14 +111,28 @@ ACTIONS.letters = (a) => {
     onPick: (b) => { closePopover(true); jumpToLetter(page, b.dataset.letter); },
   });
 };
+// The rows on screen stay until the letter's are in. If another letter is picked meanwhile, that one counts.
 async function jumpToLetter(page, letter) {
-  const gen = page.gen || 0;
+  const gen = page.gen || 0, turn = page.jumps = (page.jumps || 0) + 1;
+  const wanted = () => cur() === page && gen === (page.gen || 0) && turn === page.jumps;
   setBusy(true);
   try {
-    const r = await api(`/api/favourites/jump?${listQuery(page, { letter })}`);
-    if (cur() === page && gen === (page.gen || 0)) await restartList(page, r.offset);
-  } catch (e) { toast(e.message); }
-  finally { setBusy(false); }
+    const { offset } = await api(`/api/favourites/jump?${listQuery(page, { letter })}`);
+    if (!wanted()) return;
+    const r = await api(`/api/favourites?${listQuery(page, { offset })}`);
+    if (!wanted()) return;
+    // (gen: rows still on their way for the old place are dropped)
+    Object.assign(page, { items: r.rows, total: r.total, start: offset, error: null, loading: false, gen: gen + 1 });
+    renderFavourites(page);
+    showListStart();
+  } catch (e) { if (wanted()) toast(e.message); }
+  finally { if (turn === page.jumps) setBusy(false); }
+}
+// Scroll the title and filter box away, so the list's first row is right under the sort bar.
+function showListStart() {
+  const head = view.querySelector(".fsortbar, .fhead");
+  view.scrollTop = 0; // the bar in its own place, not held at the top
+  if (head) view.scrollTop = head.getBoundingClientRect().top - view.getBoundingClientRect().top;
 }
 ACTIONS["fav-earlier"] = () => loadEarlier(cur());
 async function loadEarlier(page) {

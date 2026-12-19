@@ -35,15 +35,29 @@ function listOf(query) {
     { background });
   return { kind, all, sort, asc, fetchPage };
 }
+// The list's rows from exactly `offset` on. Deep Roon gives fixed blocks of 100 and takes an
+// offset inside one for that block's start, so after a jump to a letter this is the rest of
+// its block and the next one; asking on from there goes block by block again.
+async function rowsFrom(fetchPage, offset) {
+  const into = offset % 100;
+  let next = offset - into + 100;
+  const r = await fetchPage(next - 100), total = Number(r.total) || 0;
+  let rows = (r.rows || []).slice(into);
+  if (into && total > next) {
+    rows = rows.concat((await fetchPage(next)).rows || []);
+    next += 100;
+  }
+  // Someone scrolling will want the next block: start on it now so it's ready.
+  if (total > next) fetchPage(next, true).catch(() => {});
+  return { total, rows };
+}
 router.get("/api/favourites", wrap(async (req, res) => {
   const { kind, all, fetchPage } = listOf(req.query);
   const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
   if (req.query.refresh === "1" && offset === 0) libraryChanged(); // the heart was clicked: read the lists afresh
   if (!deep.ready) return res.status(503).json({ error: `${all ? "Sorting this list needs" : "Favourites need"} Deep Roon, which isn’t running`, ...NO_DEEP });
-  const r = await fetchPage(offset);
-  // Someone scrolling will want the next page: start on it now so it's ready.
-  if (Number(r.total) > offset + 100) fetchPage(offset + 100, true).catch(() => {});
-  const rows = (r.rows || []).map((x) => kind === "albums"
+  const r = await rowsFrom(fetchPage, offset);
+  const rows = r.rows.map((x) => kind === "albums"
     ? { key: x.key, title: x.title, artist: x.artist, year: x.year || null, format: x.format || null, image_src: dimg(x.image) }
     : kind === "artists"
       ? { key: x.key, name: x.name, albums: x.albums_in_library || 0, image_src: dimg(x.image) }
@@ -56,7 +70,7 @@ router.get("/api/favourites", wrap(async (req, res) => {
           format: x.format || ex.format, year: ex.year, plays: ex.plays, last_played: ex.last_played, image_src: dimg(x.image),
         };
       })());
-  res.json({ kind, total: Number(r.total) || 0, offset: Number(r.offset) || offset, rows });
+  res.json({ kind, total: r.total, offset, rows });
 }));
 
 // Where a letter starts in the same list, sorted by a name (the A–Z button).

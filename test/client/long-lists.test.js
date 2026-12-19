@@ -5,15 +5,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { bootClient, makeZone } = require("../helpers/client");
 const { startServer, stopServer, stubDeep } = require("../helpers/server");
-const { libraryTools } = require("../helpers/library");
+const { block, libraryTools } = require("../helpers/library");
 
 // 1,300 invented albums, 50 for each letter, and their artists
 const L = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const many = Array.from({ length: 1300 }, (_, i) => ({ key: String(i), title: `${L[Math.floor(i / 50)]}lbum ${String(i).padStart(4, "0")}`, artist: `Artist ${i % 7}`, year: 2000 }));
 const bigTools = () => {
   const t = libraryTools();
-  const cut = (rows, a) => ({ total: rows.length, offset: a.offset, rows: rows.slice(a.offset, a.offset + 100) });
-  t.roon_library = (a) => cut(many.filter((x) => !a.text || x.title.toLowerCase().includes(a.text.toLowerCase())).sort((x, y) => (x.title < y.title ? -1 : 1) * (a.ascending ? 1 : -1)), a);
+  t.roon_library = (a) => block(many.filter((x) => !a.text || x.title.toLowerCase().includes(a.text.toLowerCase())).sort((x, y) => (x.title < y.title ? -1 : 1) * (a.ascending ? 1 : -1)), a);
   return t;
 };
 let env;
@@ -64,9 +63,65 @@ test("Show earlier stops at the start of the list without repeating rows", async
   await c.until(() => titles(c)[0] === "Blbum 0050");
   c.click('[data-action="fav-earlier"]');
   await c.until(() => titles(c)[0] === "Album 0000");
-  assert.equal(titles(c).length, 150);
-  assert.equal(new Set(titles(c)).size, 150);
+  assert.equal(titles(c).length, 200);
+  assert.equal(new Set(titles(c)).size, 200);
   assert.equal(c.$('[data-action="fav-earlier"]'), null);
+});
+
+test("a letter in the middle of one of Deep Roon's blocks of 100 still comes first, and every row after it can be reached", async (t) => {
+  const c = await open(t);
+  jump(c, "L"); // row 550
+  await c.until(() => titles(c)[0] === "Llbum 0550");
+  while (c.$("#fSentinel")) {
+    const had = titles(c).length;
+    await c.run("loadFavourites(cur(), false)");
+    assert.ok(titles(c).length > had);
+  }
+  assert.deepEqual(titles(c), many.slice(550).map((x) => x.title), "each once, in order, to the end");
+});
+
+// Give the page sizes: `head` px of title and filter box, then the sort bar
+function layOut(c, head) {
+  const view = c.$("#view"), H = c.window.HTMLElement.prototype;
+  let top = 0;
+  Object.defineProperty(view, "scrollTop", { configurable: true, get: () => top, set: (v) => { top = Math.max(0, v); } });
+  H.getBoundingClientRect = function () {
+    const at = this === view ? 50 : this.matches(".fsortbar, .fhead") ? 50 + Math.max(0, head - top) : 0; // (the bar stays at the top once it gets there)
+    return { top: at, bottom: at, left: 0, right: 0, width: 0, height: 0 };
+  };
+  return view;
+}
+test("the letter is scrolled to the top of the page, under the sort bar, wherever you were", async (t) => {
+  const c = await open(t);
+  const view = layOut(c, 300);
+  view.scrollTop = 4000;
+  jump(c, "M");
+  await c.until(() => titles(c)[0] === "Mlbum 0600" && view.scrollTop === 300);
+  view.scrollTop = 0; // and from the top, where the title and filter box would fill a phone's screen
+  jump(c, "T");
+  await c.until(() => titles(c)[0] === "Tlbum 0950" && view.scrollTop === 300);
+});
+
+test("if the letter's rows can't be read, the list stays as it was", async (t) => {
+  const c = await open(t, "albums", { routes: { "/api/favourites/jump": () => ({ offset: 1250, total: 1300 }) } });
+  stubDeep(env.deep, { ...bigTools(), roon_library: (a) => { if (a.offset >= 1200) throw new Error("Roon is busy"); return bigTools().roon_library(a); } });
+  jump(c, "Z");
+  await c.until(() => /Roon is busy/.test(c.text("#toast")));
+  assert.equal(titles(c)[0], "Album 0000");
+  assert.deepEqual([c.run("cur().start"), c.run("cur().kind")], [0, "favs"], "not swapped for Roon's plain list");
+});
+
+test("two letters picked in a row: the last one counts, though the first answers later", async (t) => {
+  const c = await open(t, "albums", { routes: { "/api/favourites/jump": async ({ query }) => {
+    if (query.letter === "D") await new Promise((r) => setTimeout(r, 150));
+    return { offset: query.letter === "D" ? 150 : 600, total: 1300 };
+  } } });
+  jump(c, "D");
+  jump(c, "M");
+  await c.until(() => titles(c)[0] === "Mlbum 0600");
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(titles(c)[0], "Mlbum 0600");
+  assert.equal(c.document.body.classList.contains("busy"), false);
 });
 
 test("at the end of the list there's nothing more to load", async (t) => {

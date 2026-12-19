@@ -18,7 +18,6 @@ function renderStatus() {
   const on = S.connected && S.paired;
   const text = !S.connected ? "Reconnecting to connector…" : S.paired ? `Connected to ${S.core}` : "Waiting for Roon Core";
   $("#coreStatus").innerHTML = `<span class="dot${on ? " on" : ""}"></span><span>${esc(text)}</span>` +
-    (C.hosted ? `<button class="linkish" data-action="disconnect" title="${esc(C.base)}">Disconnect</button>` : "") +
     (on && S.deepProblem ? `<button class="deep-warn" data-action="deep-problem" title="${esc(S.deepProblem)}">⚠ Deep Roon isn’t working; history, bios, formats and signal path are limited. <u>Why?</u></button>` : "");
 }
 

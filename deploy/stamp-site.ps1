@@ -1,11 +1,10 @@
 # Stamp public/index.html with a content fingerprint for app.css and each of
-# the site's scripts (app.css?v=ab12cd34, js/core.js?v=…), so browsers and
-# Cloudflare fetch the new files after every upload instead of serving cached
-# old ones.
+# the site's scripts (app.css?v=ab12cd34, js/core.js?v=…), so browsers
+# can keep them for good and still fetch a file again once it has changed.
 #
 #   powershell -ExecutionPolicy Bypass -File deploy\stamp-site.ps1
 #
-# Run it before uploading public/ (deploy\package.ps1 runs it too).
+# deploy\package.ps1 runs it for you.
 
 $ErrorActionPreference = "Stop"
 $public = Join-Path (Split-Path -Parent $PSScriptRoot) "public"

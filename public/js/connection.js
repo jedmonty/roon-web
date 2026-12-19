@@ -7,13 +7,9 @@
    ====================================================================== */
 
 async function api(path, body) {
-  const headers = {};
-  if (C.token) headers.Authorization = `Bearer ${C.token}`;
-  const opts = { headers };
-  if (body !== undefined) { opts.method = "POST"; headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
-  const r = await fetch(C.base + path, opts);
+  const r = await fetch(path, body === undefined ? undefined
+    : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && j.pair) { showConnect("This site’s pairing with the connector has ended. Enter a new code to reconnect."); }
   if (r.status === 409 && j.stale) {
     // The list changed in Roon since this page loaded: refresh it, ask to try again.
     setTimeout(refreshStalePage, 0);
@@ -59,34 +55,22 @@ const lookupSession = () => {
 };
 
 let ws;
-let wsTimer = null;
 function connect() {
-  clearTimeout(wsTimer);
-  const url = C.base
-    ? C.base.replace(/^http/, "ws") + "/ws"
-    : `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
-  // One live connection at a time: close an older one first (start() after
-  // pairing again calls this while one may still be open).
-  if (ws) { const old = ws; ws = null; try { old.close(); } catch { /* already closed */ } }
-  const sock = new WebSocket(url);
+  const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws = sock;
   sock.onopen = () => {
-    if (C.token) sock.send(JSON.stringify({ type: "auth", token: C.token }));
     const wasDown = S.connected === false && S.everConnected;
     S.connected = S.everConnected = true;
     if (wasDown) refreshCurrent();
   };
   sock.onmessage = (e) => {
-    if (ws !== sock) return; // an older connection still delivering: ignore it
     try { handleMessage(JSON.parse(e.data)); } catch (err) { console.error(err); }
   };
-  sock.onclose = (e) => {
-    if (ws !== sock) return;
+  sock.onclose = () => {
     S.connected = false;
     renderStatus();
-    if (e.code === 4001) { showConnect("The connector no longer recognises this site. Enter a new pairing code."); return; }
     if (!S.paired) render();
-    wsTimer = setTimeout(connect, 2000);
+    setTimeout(connect, 2000);
   };
 }
 function wsSend(msg) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); }

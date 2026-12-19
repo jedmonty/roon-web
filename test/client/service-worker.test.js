@@ -25,9 +25,9 @@ function boot() {
     };
   };
   const ctx = {
-    self: { location: new URL("https://site.example/roon/sw.js"), addEventListener: (t, f) => { handlers[t] = f; }, skipWaiting() {}, clients: { claim: async () => {} } },
+    self: { location: new URL("https://site.example/sw.js"), addEventListener: (t, f) => { handlers[t] = f; }, skipWaiting() {}, clients: { claim: async () => {} } },
     caches: { open: async (n) => cacheOf(n), keys: async () => [...stores.keys()], match: async () => undefined, delete: async (n) => stores.delete(n) },
-    fetch: async (req, init) => { fetches.push({ url: typeof req === "string" ? req : req.url, init }); return ctx.reply(req); },
+    fetch: async (req) => { fetches.push(req.url); return ctx.reply(req); },
     reply: () => new Response("img", { status: 200 }),
     Response, URL,
   };
@@ -40,7 +40,7 @@ function boot() {
   return { ctx, ask, stores, fetches, handlers };
 }
 
-test("a cover from the site's own connector is kept and then answered without asking again", async () => {
+test("a cover is kept and then answered without asking again", async () => {
   const w = boot();
   const url = "https://site.example/api/dimage/abc123?w=256";
   const first = w.ask(url);
@@ -51,36 +51,11 @@ test("a cover from the site's own connector is kept and then answered without as
   assert.equal(w.fetches.length, 1, "the second look came from the cache");
 });
 
-test("a cover from the connector at home (another origin) is asked for with CORS, so it can be kept", async () => {
-  const w = boot();
-  const url = "http://192.168.1.5:3000/api/image/k1?w=340";
-  const e = w.ask(url);
-  await e.answer;
-  assert.deepEqual(JSON.parse(JSON.stringify(w.fetches[0].init)), { mode: "cors", credentials: "omit" });
-  assert.equal(w.stores.get("roonweb-img-v1").size, 1);
-  w.ask(url);
-  assert.equal(w.fetches.length, 1, "kept for next time");
-});
-
-test("answers that can't be kept (a failure, an opaque response) aren't", async () => {
+test("a failed answer isn't kept", async () => {
   const w = boot();
   w.ctx.reply = () => new Response("", { status: 404 });
   await w.ask("https://site.example/api/image/missing").answer;
   assert.equal((w.stores.get("roonweb-img-v1") || new Map()).size, 0);
-  const opaque = { ok: true, type: "opaque", clone() { return this; } };
-  w.ctx.reply = () => opaque;
-  const r = await w.ask("http://192.168.1.5:3000/api/image/k2").answer;
-  assert.equal(r, opaque, "the page still gets it");
-  assert.equal((w.stores.get("roonweb-img-v1") || new Map()).size, 0);
-});
-
-test("an older connector that refuses CORS still shows its covers (just not kept)", async () => {
-  const w = boot();
-  let n = 0;
-  w.ctx.fetch = async (req, init) => { n++; if (init && init.mode === "cors") throw new TypeError("blocked"); return new Response("img"); };
-  const r = await w.ask("http://192.168.1.5:3000/api/image/k3").answer;
-  assert.equal(await r.text(), "img");
-  assert.equal(n, 2);
 });
 
 test("only cover images loaded by the page are handled: other requests are left alone", () => {
@@ -88,6 +63,7 @@ test("only cover images loaded by the page are handled: other requests are left 
   assert.equal(w.ask("https://site.example/api/dimage/abc", { destination: "" }).answer, undefined, "a fetch(), not an <img>");
   assert.equal(w.ask("https://site.example/api/ping", { destination: "" }).answer, undefined);
   assert.equal(w.ask("https://site.example/api/dimage/abc/extra").answer, undefined);
+  assert.equal(w.ask("https://other.example/api/image/k1").answer, undefined, "another site's");
   assert.equal(w.ask("https://other.example/photo.jpg").answer, undefined);
   assert.equal(w.ask("https://site.example/api/image/k", { method: "POST" }).answer, undefined);
 });

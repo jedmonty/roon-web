@@ -10,14 +10,10 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Roon embeds links in text as [[id|label]]; keep the label.
 const clean = (s) => String(s ?? "").replace(/\[\[\d+\|([^\]]*)\]\]/g, "$1");
-// Where the connector is. "" = this page was served by the connector itself;
-// otherwise the site is hosted elsewhere and talks to a paired connector.
-const C = { base: "", token: null, hosted: false };
-const abs = (u) => (u && u.startsWith("/") ? C.base + u : u || "");
-const img = (key, w) => (key ? `${C.base}/api/image/${encodeURIComponent(key)}?w=${w}` : "");
+const img = (key, w) => (key ? `/api/image/${encodeURIComponent(key)}?w=${w}` : "");
 // Deep Roon covers come full size (often 1000 px, half a megabyte); ask the
 // connector for one about twice the size it's shown at (sharp on hi-res screens).
-const thumb = (src, w) => (src && src.startsWith("/api/dimage/") ? `${abs(src)}?w=${w}` : abs(src));
+const thumb = (src, w) => (src && src.startsWith("/api/dimage/") ? `${src}?w=${w}` : src || "");
 const fmtTime = (sec) => {
   if (sec == null || isNaN(sec)) return "0:00";
   sec = Math.max(0, Math.floor(sec));

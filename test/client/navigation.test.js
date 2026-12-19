@@ -282,19 +282,6 @@ test("name lookups don't reuse a browse session a page further back still relies
   assert.equal(c.run("lookupSession()"), s + ":j3", "wraps round, skipping j1 and j2 (in use)");
 });
 
-test("only the current live connection is listened to", async (t) => {
-  const c = await bootClient({ zones: [makeZone()] });
-  t.after(c.close);
-  const old = c.ws();
-  c.run("connect()"); // e.g. reconnecting after pairing again
-  await c.until(() => c.sockets.length === 2);
-  assert.equal(old.readyState, 3, "the old one is closed");
-  old.push({ type: "zones", zones: [makeZone({ display_name: "Ghost Zone" })] }); // a late message on it
-  assert.match(c.text("#zoneBtn"), /Office/, "ignored");
-  c.push({ type: "zones", zones: [makeZone({ display_name: "Kitchen" })] });
-  assert.match(c.text("#zoneBtn"), /Kitchen/);
-});
-
 test("an installed app's window gets a Back button when there's somewhere to go back to; a browser tab doesn't", async (t) => {
   const c = await bootClient({ server: base, zones: [makeZone()], routes: gimg });
   t.after(c.close);

@@ -953,23 +953,10 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 /* ---------- toast ---------- */
 .toast { position: fixed; left: 50%; bottom: calc(var(--player-h) + 18px); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 20px; font-size: 14px; z-index: 60; box-shadow: var(--shadow); max-width: calc(100vw - 32px); }
 
-/* ---------- connect screen (hosted mode) ---------- */
-.connect { position: fixed; inset: 0; z-index: 80; background: var(--side); display: grid; place-items: center; padding: 16px; overflow-y: auto; }
-.connect-card { width: min(440px, 100%); background: var(--bg); border-radius: 16px; box-shadow: var(--shadow); padding: 30px 28px; display: flex; flex-direction: column; gap: 14px; }
-.connect-card h1 { font: 600 32px/1.15 var(--serif); margin: 8px 0 0; }
-.connect-lead, .connect-hint { color: var(--muted); font-size: 14px; margin: 0; }
-.connect-card label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; }
-.connect-card input { height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; background: var(--card); font-weight: 400; font-size: 15px; outline: none; }
-.connect-card input:focus { border-color: var(--accent); background: var(--bg); }
-#connectCode { letter-spacing: 3px; text-transform: uppercase; font-variant-numeric: tabular-nums; }
-#connectCode::placeholder { letter-spacing: 3px; }
-.connect-error { margin: 0; color: var(--playhead); font-size: 14px; white-space: pre-line; }
-.connect-btn { height: 46px; border-radius: 23px; background: var(--accent); color: var(--accent-ink); font-weight: 700; margin-top: 6px; }
-.connect-btn[disabled] { opacity: .6; }
+/* ---------- connection status (sidebar) ---------- */
 .core-status { flex-wrap: wrap; }
 .deep-warn { flex-basis: 100%; text-align: left; font-size: 11.5px; line-height: 1.35; color: #b07800; margin-top: 6px; }
 .deep-warn u { color: var(--accent); }
-.core-status .linkish { color: var(--accent); margin-left: auto; font-size: 12px; }
 
 .only-mobile { display: none; }
 .scrim { display: none; }

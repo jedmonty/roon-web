@@ -13,11 +13,8 @@
 - [Roon pairing](#roon-pairing)
 - [Deep Roon features missing](#deep-roon-features-missing)
 - [Genre photos are blank](#genre-photos-are-blank)
-- [Hosted website](#hosted-website)
-  - [Cloudflare keeps serving an old version](#cloudflare-keeps-serving-an-old-version)
-  - [Browser says Not secure](#browser-says-not-secure)
-  - [The site can't reach the connector](#the-site-cant-reach-the-connector)
-  - [Can't open Roon Web at this address](#cant-open-roon-web-at-this-address)
+- [Can't open Roon Web at this address](#cant-open-roon-web-at-this-address)
+- [The browser shows an old version](#the-browser-shows-an-old-version)
 - [Things that look like bugs but aren't](#things-that-look-like-bugs-but-arent)
 - [Stopping a local copy](#stopping-a-local-copy)
 
@@ -108,7 +105,7 @@ sudo ss -ltnp 'sport = :3000'
 ```
 
 - **If it's another copy of Roon Web**, stop that copy. Only one should run.
-- **To use a different port:** edit `/etc/roon-web.env`, set `PORT=3123` (any free port), open it with `sudo ufw allow 3123/tcp` (the installer only opened the first one), then `sudo systemctl restart roon-web`. Use the new port in the browser and when pairing a hosted site.
+- **To use a different port:** edit `/etc/roon-web.env`, set `PORT=3123` (any free port), open it with `sudo ufw allow 3123/tcp` (the installer only opened the first one), then `sudo systemctl restart roon-web`. Use the new port in the browser.
 
 ### Removing an old Roon web app that holds the port
 
@@ -138,7 +135,6 @@ Then remove its now-inactive entry in Roon → Settings → Extensions.
   - Restart the connector and wait a few seconds.
 - **Two entries each for Roon Web / Deep Roon MCP:** each machine that has run the connector registers its own. Enable the ones for the machine that's running now, and remove the inactive ones.
 - **Moving to a new machine:** enable **both** Roon Web and Deep Roon MCP for it. Forgetting Deep Roon MCP is the usual reason its features are missing on a new install.
-- **Pairing code for a hosted site:** shown under Roon Web in Settings → Extensions and in the connector's log. Each code works once and changes every 15 minutes.
 
 ---
 
@@ -184,43 +180,20 @@ The first visit to Genres then takes about 10 seconds while photos are chosen.
 
 ---
 
-## Hosted website
+## Can't open Roon Web at this address
 
-### Cloudflare keeps serving an old version
-
-1. Make sure `public/` was **stamped** before upload: `index.html` must reference `app.css?v=…` and each script as `js/….js?v=…`. The whole `public/` folder must be uploaded, including `public/js/`. Run `deploy\stamp-site.ps1` (or `deploy\package.ps1`) and upload again.
-2. In Pages → Deployments, check the newest deployment is **Production**, not a preview branch.
-3. Hard refresh: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>. On a phone, close and reopen the tab.
-4. If your domain has a Cache Rule or a long Browser Cache TTL: Caching → Configuration → **Purge Everything** once.
-
-### Browser says Not secure
-
-Click **Not secure** in the address bar to see the reason, and check the browser console (F12) for **Mixed Content** lines.
-
-| Cause | Fix |
-|---|---|
-| Site opened over `http://` | Cloudflare → SSL/TLS → Edge Certificates → **Always Use HTTPS**; check the custom domain's certificate is *Active* and the DNS record is proxied (orange cloud) |
-| Mixed content: the https site loads something over http | The connector needs an `https://` address (Cloudflare Tunnel, Tailscale, or `TLS_CERT`/`TLS_KEY`); then **Disconnect** in the sidebar and connect again with the https address |
-
-**Security:** give the connector its **own hostname**, e.g. site `roon.example.com`, connector `roon-connector.example.com`. Never put either public name in `ALLOWED_HOSTS`: requests by a name in that list are treated as the connector's own pages and **skip pairing**, so anyone who finds the site could control your Roon. Also set `ALLOWED_ORIGINS=https://roon.example.com` on the connector. (Requests that come in through the tunnel are refused as the connector's own pages in any case, even by a known name such as `PUBLIC_URL`'s; keeping the public names out of `ALLOWED_HOSTS` means that doesn't rest on the tunnel alone.)
-
-### The site can't reach the connector
-
-- **https site, `http://` connector address** (other than `localhost`): the browser blocks it. Give the connector an https address (see above).
-- **Chrome asks to reach devices on your local network:** allow it.
-- **"This site's pairing has ended":** the token was revoked (Disconnect, or `auth.json` deleted). Pair again with a new code.
-- **Pairing refused with "isn't in ALLOWED_ORIGINS":** add the site's exact origin (scheme + host, no path) to `ALLOWED_ORIGINS` and restart.
-
-### Can't open Roon Web at this address
-
-The connector's own page says **"Can't open Roon Web at this address"**, or the API answers `403` with `unknown_host`. You opened the connector by a name it doesn't know, e.g. `http://roon.lan:3000` or a router-assigned name. It skips pairing only for its own pages, and only when they use one of its own names: its IP addresses, `localhost`, the machine's name (and `name.local`), `PUBLIC_URL`'s host, or a name in `ALLOWED_HOSTS`. Any other name could be a web page using *DNS rebinding* to pass for it.
+You opened the connector by a name it doesn't know, e.g. `http://roon.lan:3000` or a name your router gave it (the API answers `403` with `unknown_host`). It answers only to its own names: its IP addresses, `localhost`, the machine's name (and `name.local`), `PUBLIC_URL`'s host, or a name in `ALLOWED_HOSTS`. Any other name could be a web page using *DNS rebinding* to pass for it.
 
 - Open it by its IP address, e.g. `http://192.168.1.20:3000`, or
 - add the name to `ALLOWED_HOSTS` (comma-separated; `.home.lan` covers every name ending in it), in `/etc/roon-web.env` for the service, then `sudo systemctl restart roon-web`.
 
-Only add names on your own network. Not a public name, such as a Cloudflare Tunnel's: see the **Security** note above.
+If the message says Roon Web **only works on your home network** (the API answers `403` with `outside`), the request came in from the internet through a tunnel or proxy. Roon Web has no password, so it refuses those: see [Who can open it](README.md#who-can-open-it).
 
-If the message says the connector's own page **only works on your home network** (the API answers `403` with `outside`), the request came in from the internet through a tunnel or proxy. The connector's own page skips pairing, so it is for your network only: use the hosted site, which pairs.
+---
+
+## The browser shows an old version
+
+Reload the page; if that doesn't help, hard refresh with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>, or on a phone close and reopen the tab. If you update with `git pull` rather than the deploy package, run `deploy\stamp-site.ps1` on Windows afterwards: it updates the fingerprints in `index.html` that tell browsers a file has changed.
 
 ---
 

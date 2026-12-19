@@ -1,13 +1,12 @@
 "use strict";
 // The live connection: queues go only to the tabs watching that zone and are
-// released when nobody is; Disconnect (revoking a pairing) closes that site's
-// open connections.
+// released when nobody is; only the connector's own page may connect.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const WebSocket = require("ws");
 const { startServer, stopServer, api, srv } = require("../helpers/server");
 
-const SITE = "https://roonweb.example.net";
+const SITE = "https://other-site.example.net";
 const zone = (id) => ({ zone_id: id, display_name: id, state: "playing", outputs: [] });
 const q = (n) => Array.from({ length: n }, (_, i) => ({ queue_item_id: i + 1, one_line: { line1: `Song ${i + 1}` } }));
 let env;
@@ -101,35 +100,30 @@ test("a queue that's watched again before the release keeps its subscription", a
   } finally { srv.QUEUE.releaseMs = srvQueue; }
 });
 
-test("DNS rebinding: a live connection by a name the connector doesn't know must authenticate", async () => {
+test("only the connector's own page may connect: not another site, a name it doesn't know (DNS rebinding), or the internet", async () => {
   const port = new URL(env.base).port;
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { Host: `evil.example:${port}`, Origin: `http://evil.example:${port}` } });
-  open.add({ ws });
-  const got = [];
-  ws.on("message", (d) => got.push(JSON.parse(d)));
-  await new Promise((r) => ws.on("open", r));
-  ws.send(JSON.stringify({ type: "queue", zone_id: "z1" }));
-  const code = await new Promise((r) => ws.on("close", r));
-  assert.equal(code, 4001, "closed: not paired");
-  assert.deepEqual(got, [], "no zones or status were sent");
+  for (const headers of [
+    { Origin: SITE },
+    { Host: `evil.example:${port}`, Origin: `http://evil.example:${port}` },
+    { "X-Forwarded-For": "203.0.113.7" },
+  ]) {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers });
+    const status = await new Promise((r) => { ws.on("unexpected-response", (req, res) => { r(res.statusCode); req.destroy(); }); ws.on("open", () => r("opened")); ws.on("error", () => {}); });
+    ws.terminate();
+    assert.equal(status, 403, JSON.stringify(headers));
+  }
+  const own = await tab({ Origin: env.base });
+  assert.equal(own.ws.readyState, WebSocket.OPEN);
 });
 
-test("nothing a connection sends can stop the connector, paired or not", async () => {
+test("nothing a connection sends can stop the connector", async () => {
   const errors = [];
   const onError = (e) => errors.push(e);
   process.on("uncaughtException", onError);
   try {
-    // A site that hasn't paired: whatever isn't a right token just ends that connection.
-    for (const bad of ["null", "7", '"text"', "[]", '{"type":"auth","token":1}', '{"type":"auth","token":{"a":1}}', "not json"]) {
-      const ws = new WebSocket(env.base.replace("http", "ws") + "/ws", { headers: { Origin: SITE } });
-      open.add({ ws });
-      await new Promise((r) => ws.on("open", r));
-      ws.send(bad);
-      if (/^\{/.test(bad)) assert.equal(await new Promise((r) => ws.on("close", r)), 4001, `${bad}: refused`);
-    }
     // The connector's own page: odd messages are ignored and the connection carries on.
     const own = await tab();
-    for (const bad of ["null", "7", "[]", '{"type":"queue","zone_id":{"x":1}}', '{"type":"queue","zone_id":["z1"]}']) own.ws.send(bad);
+    for (const bad of ["null", "7", '"text"', "[]", "not json", '{"type":"queue","zone_id":{"x":1}}', '{"type":"queue","zone_id":["z1"]}']) own.ws.send(bad);
     own.ask("z1");
     await until(() => own.queues.length === 1);
     assert.match(own.queues[0], /^z1:\d+$/, "its real request is still answered");
@@ -147,16 +141,4 @@ test("nothing a connection sends can stop the connector, paired or not", async (
     assert.deepEqual(errors, [], "nothing was thrown");
     assert.equal((await api(env.base, "/api/status")).status, 200, "still answering");
   } finally { process.off("uncaughtException", onError); }
-});
-
-test("Disconnect (revoking a site's pairing) closes that site's open connections", async () => {
-  const paired = await api(env.base, "/api/pair", { code: srv.auth.code }, { Origin: SITE });
-  const token = paired.body.token;
-  const site = await tab({ Origin: SITE });
-  site.ws.send(JSON.stringify({ type: "auth", token }));
-  const own = await tab(); // the connector's own page: not affected
-  await until(() => [...srv.wss.clients].some((c) => c.token === token));
-  await fetch(env.base + "/api/pair", { method: "DELETE", headers: { Origin: SITE, Authorization: `Bearer ${token}` } });
-  assert.equal(await site.ws.closed, 4001, "closed as 'no longer paired'");
-  assert.equal(own.ws.readyState, WebSocket.OPEN);
 });

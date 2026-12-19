@@ -1,6 +1,6 @@
 # Roon Web connector as a systemd service.
 # Installed by deploy/install-ubuntu.sh, which fills in the paths and user.
-# Settings (PORT, ALLOWED_ORIGINS, TLS_CERT …) go in /etc/roon-web.env.
+# Settings (PORT, ALLOWED_HOSTS, TLS_CERT …) go in /etc/roon-web.env.
 
 [Unit]
 Description=Roon Web connector (web remote for Roon)
@@ -11,8 +11,8 @@ Wants=network-online.target
 Type=simple
 User=@USER@
 Group=@USER@
-# config.json (Roon pairing), auth.json, history.json and genre-images.json
-# are written here, next to server.js.
+# config.json (Roon pairing), history.json and genre-images.json are written
+# here, next to server.js.
 WorkingDirectory=@APP_DIR@
 # deep-roon keeps its own pairing under $HOME/.config/deep-roon-mcp.
 Environment=HOME=@HOME_DIR@

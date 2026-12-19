@@ -3,7 +3,8 @@
 // public/ and the API it uses, and pushes live updates over a WebSocket.
 //
 //   lib/        shared pieces: settings and Roon state (context), browse
-//               helpers, errors, pairing, JSON files, the WebSocket (live)
+//               helpers, errors, who may use it (access), JSON files,
+//               the WebSocket (live)
 //   features/   the API, one area per file (browse, search, genres, history,
 //               library, track extras, Now Playing, transport, images …)
 
@@ -21,7 +22,6 @@ const RoonApiImage = require("node-roon-api-image");
 const deep = require("./deeproon");
 
 const { ROOT, PORT, TLS, PUBLIC_URL, VERSION, state, broadcast, statusPayload } = require("./lib/context");
-const { pairing, auth } = require("./lib/pairing");
 const { flushAll } = require("./lib/json-store");
 const live = require("./lib/live");
 const { staticFiles } = require("./lib/static-files");
@@ -71,7 +71,7 @@ const roon = new RoonApi({
     state.image = core.services.RoonApiImage;
     browse.resetStats();
     console.log(`Paired with Roon Core "${core.display_name}"`);
-    updateRoonStatus();
+    svcStatus.set_status(`Connector at ${PUBLIC_URL}`, false);
     broadcast(statusPayload());
 
     state.transport.subscribe_zones((cmd, data) => {
@@ -118,13 +118,6 @@ roon.init_services({
 });
 svcStatus.set_status("Starting…", false);
 
-// The pairing code for hosted websites is shown in Roon → Settings → Extensions.
-function updateRoonStatus() {
-  if (!state.core || !pairing.code) return;
-  svcStatus.set_status(`Connector at ${PUBLIC_URL}\nPairing code for a hosted site: ${pairing.code}`, false);
-}
-pairing.onCode = updateRoonStatus;
-
 // ---------------------------------------------------------------------------
 // HTTP API and WebSocket
 // ---------------------------------------------------------------------------
@@ -169,7 +162,7 @@ if (require.main === module) startServer();
 
 // For the tests: the app and the state they drive with a fake Roon Core.
 module.exports = {
-  app, server, wss, state, deep, history, auth, broadcast,
+  app, server, wss, state, deep, history, broadcast,
   trackExtras: extras.trackExtras, longFormat: extras.longFormat, addPlays: extras.addPlays, setTail: extras.setTail,
   playStats: extras.playStats, albumYears: extras.albumYears, albumCache: extras.albumCache,
   refreshTrackExtras: extras.refreshTrackExtras, dspView: transport.dspView,

@@ -1,92 +1,27 @@
 "use strict";
-// Who may use the API (the connector's own pages, or a hosted site that has
-// paired), pairing itself, and what's working: status and diagnostics.
+// Who may use the API, and what's working: status and diagnostics.
 
 const express = require("express");
 const deep = require("../deeproon");
-const { sameHost, knownHost, crossSite, fromOutside } = require("../auth");
-const { state, hub, PUBLIC_URL, VERSION, statusPayload } = require("../lib/context");
+const { refusal } = require("../lib/access");
+const { state, PUBLIC_URL, VERSION, statusPayload } = require("../lib/context");
 const { requireCore, wrap } = require("../lib/http");
-const { auth, bearer } = require("../lib/pairing");
 const { Memo } = require("../lib/memo");
 const nowPlaying = require("./now-playing");
 
 const router = express.Router();
 
-// Cross-origin access for a website hosted elsewhere. The connector's own
-// pages (same host) work as before; any other origin must pair first and then
-// send its token on every request.
-const OPEN_ROUTES = new Set(["/api/ping", "/api/pair"]);
+// The API answers only the connector's own page (see lib/access.js). Routes
+// match in any case (/API/… too), so this does as well. /api/ping is open: it
+// tells a page that was refused why.
 function guard(req, res, next) {
-  const origin = req.headers.origin;
-  if (origin && !sameHost(req)) {
-    res.set("Vary", "Origin");
-    res.set("Access-Control-Allow-Origin", origin);
-    res.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
-    res.set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-    res.set("Access-Control-Max-Age", "600");
-    // Chrome's Private/Local Network Access check for public sites reaching LAN devices.
-    if (req.headers["access-control-request-private-network"]) res.set("Access-Control-Allow-Private-Network", "true");
-  }
-  if (req.method === "OPTIONS") return res.status(204).end();
-  if (!req.path.startsWith("/api/") || sameHost(req) || OPEN_ROUTES.has(req.path)) return next();
-  // Cover images are harmless to read and are loaded by <img> tags, which can't send a token.
-  if (req.method === "GET" && /^\/api\/(d?image)\//.test(req.path)) return next();
-  if (auth.check(bearer(req), origin)) return next();
-  // The connector's own page, opened by a name it doesn't know (or a page
-  // using DNS rebinding to pass for it), or from outside the home network.
-  if (!crossSite(req)) return res.status(403).json(ownPageProblem(req) || unknownHost(req));
-  res.status(401).json({ error: "This site isn’t paired with the connector", pair: true });
-}
-const unknownHost = (req) => ({
-  error: `The connector doesn’t answer to the name “${String(req.headers.host || "").replace(/:\d+$/, "")}”. ` +
-    "Open it by its IP address, or add this name to ALLOWED_HOSTS on the connector.",
-  unknown_host: true,
-});
-// Why a request that isn't from another site can't be treated as the
-// connector's own page (null: it can). `unknown_host` is what the page looks
-// for to show the reason instead of starting.
-function ownPageProblem(req) {
-  if (crossSite(req)) return null;
-  if (!knownHost(req)) return unknownHost(req);
-  if (fromOutside(req)) {
-    return {
-      error: "The connector’s own page only works on your home network. From anywhere else, use a hosted copy of the site and pair it with a code (see “Hosting the website” in the README).",
-      unknown_host: true, outside: true,
-    };
-  }
-  return null;
+  if (!/^\/api(\/|$)/i.test(req.path) || req.path === "/api/ping") return next();
+  const no = refusal(req);
+  if (no) return res.status(403).json(no);
+  next();
 }
 
-router.get("/api/ping", (req, res) => res.json({
-  app: "roon-web",
-  version: VERSION,
-  core: state.core ? state.core.display_name : null,
-  authorized: sameHost(req) || auth.check(bearer(req), req.headers.origin),
-  ...(ownPageProblem(req) || {}),
-}));
-
-router.post("/api/pair", (req, res) => {
-  const origin = req.headers.origin;
-  if (!crossSite(req)) {
-    const problem = ownPageProblem(req);
-    if (problem) return res.status(403).json(problem);
-    return res.status(400).json({ error: "Pairing is only needed for sites hosted elsewhere" });
-  }
-  if (!auth.originAllowedToTry(origin)) return res.status(403).json({ error: `${origin} isn’t in ALLOWED_ORIGINS` });
-  const r = auth.pair(String((req.body || {}).code || "").trim(), origin, (req.body || {}).name);
-  if (r.error) return res.status(r.status).json({ error: r.error });
-  console.log(`Paired a hosted site: ${origin}`);
-  res.json({ token: r.token, core: state.core ? state.core.display_name : null });
-});
-
-router.delete("/api/pair", (req, res) => {
-  const token = bearer(req);
-  auth.revoke(token);
-  // Live connections opened with that token end too (other tabs of that site).
-  if (token && hub.wss) for (const c of hub.wss.clients) if (c.token === token) c.close(4001, "unpaired");
-  res.json({ ok: true });
-});
+router.get("/api/ping", (req, res) => res.json({ app: "roon-web", version: VERSION, ...(refusal(req) || {}) }));
 
 router.get("/api/status", (req, res) => res.json(statusPayload()));
 

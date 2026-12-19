@@ -1,6 +1,6 @@
 # Roon Web
 
-A browser remote for Roon, for desktop and phone, modelled on Roon's own app. A small Node.js **connector** pairs with your Roon Core as an extension and serves the web app to any device on your network. The website can also be hosted elsewhere, for example on Cloudflare Pages, and pair with the connector at home.
+A browser remote for Roon, for desktop and phone, modelled on Roon's own app. A small Node.js **connector** pairs with your Roon Core as an extension and serves the web app to any device on your network. Everything runs at home: there is nothing to host and no account to make.
 
 ![Home: library counts, recent activity and zones, with the player bar along the bottom](docs/images/home.jpg)
 
@@ -10,7 +10,7 @@ A browser remote for Roon, for desktop and phone, modelled on Roon's own app. A 
 - **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)**: install tips, and what to check when something isn't working
 - **[CHANGELOG.md](CHANGELOG.md)**: what changed, and when
 
-**On this page:** [What it does](#what-it-does) · [What you need](#what-you-need) · [Installing](#installing-step-by-step) · [Settings you can change in the app](#settings-you-can-change-in-the-app) · [How it fits together](#how-it-fits-together) · [Ubuntu service](#running-it-as-a-service-on-ubuntu-recommended) · [Hosting the website](#hosting-the-website-eg-cloudflare-pages) · [Configuration](#configuration) · [Project layout](#project-layout) · [Tests](#tests)
+**On this page:** [What it does](#what-it-does) · [What you need](#what-you-need) · [Installing](#installing-step-by-step) · [Settings you can change in the app](#settings-you-can-change-in-the-app) · [How it fits together](#how-it-fits-together) · [Ubuntu service](#running-it-as-a-service-on-ubuntu-recommended) · [Who can open it](#who-can-open-it) · [Configuration](#configuration) · [Project layout](#project-layout) · [Tests](#tests)
 
 ---
 
@@ -47,8 +47,6 @@ Installed for you by `npm install` (step 3 below), nothing to download separatel
 | **[Deep Roon](https://github.com/renebouwmeester/deep-roon-mcp)** (`deep-roon-mcp` 0.5.8) | Reaches what the official API can't: real play history, bios and reviews, file formats, the waveform, signal path, DSP presets, favourites and folders. The connector starts and stops it; it shows in Roon as a second extension, **Deep Roon MCP** |
 | **[sharp](https://sharp.pixelplumbing.com)** | Shrinks covers for fast lists, and compares the Now Playing photos |
 | **express**, **ws**, **compression** | The connector's web server and live updates |
-
-Optional, only for using the website away from home: an `https://` address for the connector (Cloudflare Tunnel or Tailscale) and somewhere to host the page (e.g. Cloudflare Pages). See [Hosting the website](#hosting-the-website-eg-cloudflare-pages).
 
 No accounts are needed. The artist photos come from free services (TheAudioDB, Wikimedia Commons, Deezer) that don't ask for one.
 
@@ -92,14 +90,11 @@ npm start
 It prints the address to open, for example:
 
 ```
-Pairing code for a hosted Roon Web site: ABCD-EFGH (also shown in Roon → Settings → Extensions)
 Roon Web listening on http://192.168.1.20:3000
 If this is the first run, enable "Roon Web" in Roon → Settings → Extensions.
 [deep-roon] internal protocol on
 [deep-roon] 0.5.8 ready (stdio)
 ```
-
-(The pairing code is only for a [hosted website](#hosting-the-website-eg-cloudflare-pages); ignore it otherwise.)
 
 Leave this terminal open: closing it, or pressing <kbd>Ctrl</kbd>+<kbd>C</kbd>, stops Roon Web.
 
@@ -136,7 +131,6 @@ Every one of these is remembered **per browser** (each phone or computer keeps i
 | **Favourites only** | Heart beside the title on Albums, Artists, Composers and Tracks | Everything, or only what you've hearted in Roon; each page keeps its own |
 | **Sort order** | *Sort by* bar on Albums and Artists; column headings on Tracks | Albums by album, artist or year; artists by name or album count; tracks by any sortable column; each page keeps its own |
 | **Recent searches** | Click into the empty search box | The last 8; *Clear* empties the list |
-| **Connector** (hosted website only) | *Connect to your Roon*; *Disconnect* in the sidebar | Which connector the site is paired with |
 
 Settings for the connector itself (port, HTTPS, Deep Roon on/off, artist photos on/off …) are environment variables: see [Configuration](#configuration). Everything the app does is described in [FEATURES.md](FEATURES.md).
 
@@ -146,7 +140,7 @@ Settings for the connector itself (port, HTTPS, Deep Roon on/off, artist photos 
 
 ```
  Browser (desktop / phone)
-   │  web app: public/  (served by the connector, or hosted e.g. on Cloudflare Pages)
+   │  web app: public/  (served by the connector)
    ▼
  Connector  (server.js, Node.js, on a machine at home)
    ├── Roon's official extension API ── zones, playback, volume, browsing, artwork
@@ -172,7 +166,7 @@ Best on an always-on machine on the same network as the Core, such as the Core's
    ```
    powershell -ExecutionPolicy Bypass -File deploy\package.ps1
    ```
-   This creates `roon-web-deploy.tar.gz` with only what the server needs: no `node_modules`, and none of the PC's pairing or history files.
+   This creates `roon-web-deploy.tar.gz` with only what the server needs: no `node_modules`, and none of the PC's pairing or history files. It also stamps the page's script and style links with a content fingerprint (`deploy\stamp-site.ps1`), so browsers keep those files until they change.
 3. **Copy it over and install**:
    ```
    scp roon-web-deploy.tar.gz you@your-server:~/
@@ -198,42 +192,21 @@ Best on an always-on machine on the same network as the Core, such as the Core's
 | Logs | `journalctl -u roon-web -f` |
 | Status | `systemctl status roon-web --no-pager` |
 | Restart / stop | `sudo systemctl restart roon-web` / `sudo systemctl stop roon-web` |
-| Update | build a new package, unpack it, run the install script again (pairing, tokens and history are kept) |
+| Update | build a new package, unpack it, run the install script again (pairing and history are kept) |
 | Use a specific Node | `sudo NODE_BIN=/usr/bin/node bash roon-web/deploy/install-ubuntu.sh` |
 | Remove | `sudo bash roon-web/deploy/install-ubuntu.sh --uninstall` (keeps `/opt/roon-web` and its data) |
 
 ---
 
-## Hosting the website (e.g. Cloudflare Pages)
+## Who can open it
 
-The website is just the **`public/`** folder (`index.html`, `app.css` and the scripts in `public/js/`). There's no build step and no server code, and your music data goes straight from your connector to your browser. The page carries its own Content-Security-Policy: wherever it's hosted, it runs only its own script files, and what a connector sends is shown as text.
+**Anyone on your home network, with no password.** Roon Web is meant for your own network, like Roon's own remotes, so don't put it on the internet: no port forwarding, no public tunnel. To use it away from home, connect to your home network with a VPN.
 
-1. **Stamp it, then upload `public/`**. Upload nothing else: never `config.json`, `auth.json` or `history.json`.
-   ```
-   powershell -ExecutionPolicy Bypass -File deploy\stamp-site.ps1
-   ```
-   The stamp adds a content fingerprint to the `app.css` and script links so browsers and Cloudflare load new versions instead of cached ones. `deploy\package.ps1` stamps too.
-2. Open the site. It shows **Connect to your Roon**. Enter the connector's address and the **pairing code** from Roon → Settings → Extensions → Roon Web, or from the connector's log.
-3. On the connector, set `ALLOWED_ORIGINS=https://your-site.example` so only your site can pair.
+The connector answers only its own page, and checks every request:
 
-How pairing works:
-- **Codes** are 8 letters and digits, shown as `ABCD-EFGH` (any case, with or without the dash). They work once, change every 15 minutes, and 8 wrong guesses lock pairing for a minute. At that pace a code can't be guessed, which matters once the connector has a public address: there the code is all that stands between the internet and pairing.
-- **The token** a site receives only works from that site's address. **Disconnect** in the sidebar revokes it.
-- **Unpairing everything:** delete `auth.json` on the connector.
-- **Pre-filling the address:** link to `https://your-site.example/?connector=<address>`. The link only fills in the form, and the form says so. Nothing is saved until pairing works, and a link never replaces a connector the browser is already paired with.
-
-**HTTPS:** a page on `https://` may not call a plain `http://` address, except `http://localhost`. So on any device other than the connector itself, the connector needs an **`https://` address** too. Options:
-- **Cloudflare Tunnel** on the connector machine (`cloudflared`), mapping e.g. `https://roon-connector.example.com` to `http://localhost:3000`.
-- **Tailscale** (`tailscale serve`).
-- **Your own certificate** via `TLS_CERT` / `TLS_KEY`.
-
-Keep the connector on a **different hostname** from the website, never proxied under the site's own address. See [Not secure](TROUBLESHOOTING.md#browser-says-not-secure). Don't add a tunnel's public name to `ALLOWED_HOSTS`: requests by that name would then skip pairing, so anyone who could reach it could control your Roon. Without it, the connector's own page refuses to open by that name, while your hosted site, which pairs, works as usual.
-
-**Only its own names skip pairing.** The connector trusts its own pages without a code only when they reach it by one of its own names (IP address, `localhost`, its machine name, `PUBLIC_URL`'s host or `ALLOWED_HOSTS`). This stops *DNS rebinding*, where a web page points its own domain name at your connector to pass for one of its pages.
-
-**Nothing from the internet skips pairing.** A request that arrives through Cloudflare or Tailscale Funnel, or through any proxy that reports a public address for whoever is asking, is never treated as one of the connector's own pages, whatever name it arrives by (a tunnel's name set as `PUBLIC_URL`, or a proxy that passes requests on as `localhost`). It needs a paired site's token. A reverse proxy on your own network, and Tailscale inside your tailnet, still count as home. A tunnel that passes on nothing about who is asking (a bare TCP forward) can't be told from your own network: don't use one.
-
-Try hosted mode locally with `node tools/static-site.js`. It serves only the website on `http://localhost:8080`, which then pairs with a connector.
+- **Other websites are refused**, so a page open in another tab can't reach your Roon.
+- **It answers only to its own names**: its IP addresses, `localhost`, the machine's name (and `name.local`), `PUBLIC_URL`'s host, and any names you add to `ALLOWED_HOSTS`. This stops *DNS rebinding*, where a web page points its own domain name at your connector to pass for its page. If you open it by a name of your own, such as `roon.lan`, see [Can't open Roon Web at this address](TROUBLESHOOTING.md#cant-open-roon-web-at-this-address).
+- **Requests that say they came from the internet are refused**: through Cloudflare or Tailscale Funnel, or through any proxy that reports a public address for whoever is asking. A reverse proxy on your own network still works. This is a safety net, not a lock: a tunnel or port forward that passes on nothing about who is asking can't be told from your own network.
 
 ---
 
@@ -244,9 +217,8 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `3000` | Web and API port |
-| `PUBLIC_URL` | detected | Address shown in Roon's Extensions screen |
-| `TLS_CERT`, `TLS_KEY` | – | Serve over HTTPS (paths to PEM files) |
-| `ALLOWED_ORIGINS` | any | Comma-separated website origins allowed to pair |
+| `PUBLIC_URL` | detected | Address shown in Roon's Extensions screen, if the one found isn't the one you use |
+| `TLS_CERT`, `TLS_KEY` | – | Serve over HTTPS (paths to PEM files), which browsers want before they [install Roon Web as an app](FEATURES.md#browsing) |
 | `ALLOWED_HOSTS` | – | Extra names (comma-separated) you open the connector's own page by, e.g. `roon.lan`; `.example.lan` covers its subdomains. Its IP addresses, `localhost`, the machine's name (and `name.local`) and `PUBLIC_URL`'s host always work. See [Can't open Roon Web at this address](TROUBLESHOOTING.md#cant-open-roon-web-at-this-address) |
 | `DEEP_ROON` | on | `off` disables Deep Roon |
 | `ARTIST_IMAGES` | on | `off` stops looking up artist photos on TheAudioDB, Wikimedia and Deezer |
@@ -270,7 +242,6 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | File | Contents | If deleted |
 |---|---|---|
 | `config.json` | Roon Web's pairing with the Core | Enable it in Roon again |
-| `auth.json` | Tokens of paired hosted sites | Sites must pair again |
 | `history.json` | Plays recorded by Roon Web (fallback history) | Fallback history starts over |
 | `genre-images.json` | Genre photo choices (kept a week) | Rebuilt automatically |
 | `folders-tree.json` | The Folders tree, so a restart doesn't re-read the library | Press Refresh on the Folders page (or delete the file) |
@@ -287,15 +258,14 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | Path | What |
 |---|---|
 | `server.js` | The connector's entry point: Roon pairing, and wiring the API and live updates together |
-| `features/` | The connector's API, one area per file: `browse` (with the classical-composers filter), `search`, `genres`, `history`, `library`, `folders`, `hearts` (the heart on album, artist and composer pages), `track-extras`, `now-playing` (formats, signal path, devices, waveforms, artist photos), `deep-pages` (bios, reviews), `transport` (with DSP), `images`, `system` (access, pairing, diagnostics) |
-| `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), pairing (`pairing`), JSON data files (`json-store`), artist photo sources (`artist-photos`), the one cache (`memo`) and the named events that clear it (`freshness`), a start-up patch to the installed Deep Roon for artist hearts (`deep-roon-patch`), the WebSocket (`live`), text helpers (`text`), the website's files with their caching (`static-files`) |
+| `features/` | The connector's API, one area per file: `browse` (with the classical-composers filter), `search`, `genres`, `history`, `library`, `folders`, `hearts` (the heart on album, artist and composer pages), `track-extras`, `now-playing` (formats, signal path, devices, waveforms, artist photos), `deep-pages` (bios, reviews), `transport` (with DSP), `images`, `system` (access, status, diagnostics) |
+| `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), who may use the connector (`access`), JSON data files (`json-store`), artist photo sources (`artist-photos`), the one cache (`memo`) and the named events that clear it (`freshness`), a start-up patch to the installed Deep Roon for artist hearts (`deep-roon-patch`), the WebSocket (`live`), text helpers (`text`), the website's files with their caching (`static-files`) |
 | `deeproon.js` | Starts deep-roon and calls its tools |
-| `auth.js` | Pairing codes and tokens for hosted sites |
 | `history.js` | Fallback play history |
-| `public/` | The web app: `index.html`, `app.css` and `js/`, plain scripts that share one global scope and load in the order `index.html` lists them: `theme.js` (applies the saved light/dark choice, loaded first in the head), `shared.js` (rules the connector uses too), `core.js` (utilities, the shared state `S`, and the `ACTIONS` / `ON_MESSAGE` tables that each page file adds its click actions and live messages to), `windowing.js` (long lists swap rows far off screen for empty placeholders), `components.js` (cover art, cards, infinite loading, action menus, walking Roon's browse lists), the pages (each keeps its own state, e.g. `Player`, `NowPlaying`, `Home`, `Library`), and `boot.js` last. Also in `public/`: `sw.js` (the service worker: lets the page be installed and keeps cover images), `manifest.webmanifest` and `icons/`. No framework and no build step, so `public/` can be uploaded as it is |
+| `public/` | The web app: `index.html`, `app.css` and `js/`, plain scripts that share one global scope and load in the order `index.html` lists them: `theme.js` (applies the saved light/dark choice, loaded first in the head), `shared.js` (rules the connector uses too), `core.js` (utilities, the shared state `S`, and the `ACTIONS` / `ON_MESSAGE` tables that each page file adds its click actions and live messages to), `windowing.js` (long lists swap rows far off screen for empty placeholders), `components.js` (cover art, cards, infinite loading, action menus, walking Roon's browse lists), the pages (each keeps its own state, e.g. `Player`, `NowPlaying`, `Home`, `Library`), and `boot.js` last. Also in `public/`: `sw.js` (the service worker: lets the page be installed and keeps cover images), `manifest.webmanifest` and `icons/`. No framework and no build step |
 | `node-roon-api-master/` | Roon's base API library (a local dependency, required), with one small patch: see its `LOCAL-CHANGES.md`. The other Roon API packages are pinned to exact commits in `package.json` |
 | `deploy/` | `package.ps1`, `stamp-site.ps1`, `install-ubuntu.sh`, `roon-web.service` |
-| `tools/` | `static-site.js` serves only `public/` locally to try hosted mode; `make-icons.js` makes the app icons |
+| `tools/` | `make-icons.js` makes the app icons |
 | `test/` | Automated tests (see below), with `helpers/` (a fake Roon Core, a fake Deep Roon, and the simulated browser) |
 | `FEATURES.md`, `TROUBLESHOOTING.md`, `CHANGELOG.md` | The full feature list, install tips and fixes, and what changed |
 | `docs/images/` | The screenshots at the top of this page |
@@ -309,10 +279,10 @@ npm install   # once: also installs jsdom, the simulated browser the tests use
 npm test
 ```
 
-About 390 tests run in under a minute, with no Roon Core, Deep Roon or network needed. They use Node's built-in test runner.
+About 380 tests run in under a minute, with no Roon Core, Deep Roon or network needed. They use Node's built-in test runner.
 
-- **`test/client/`: the website, page by page.** The real `index.html` and its scripts run in a simulated browser (jsdom), loaded in the page's own order; a script that fails to load fails the test. Each test clicks, types and checks what's shown, as a user would: Home, navigation and Back, Genres, album pages and track menus (including Play From Here and where menus open), Albums / Artists / Tracks (sorting, favourites, columns), playlist and album track columns, artist and album links, History, Search, the player bar (transport, DSP presets, zones, volume), Now Playing (slideshow, quiet mode), the queue, the theme switch and connecting a hosted copy with a pairing code. Most of the library pages talk to the **real connector** running on a fake Roon Core, so client and connector are tested together.
-- **`test/connector/`: the connector.** Its API against a fake Roon Core (`test/helpers/server.js`: Roon's browse lists, including re-keying items after every action as the real Core does, plus a transport that records commands) and a stubbed Deep Roon: pairing and cross-site access, browsing and actions, Play From Here, transport, DSP, the library lists, play counts and their top-ups. Plus the pairing codes and tokens (`auth.js`), the fallback history (`history.js`) and the Deep Roon wrapper (only allowed tools, one call at a time, caching).
+- **`test/client/`: the website, page by page.** The real `index.html` and its scripts run in a simulated browser (jsdom), loaded in the page's own order; a script that fails to load fails the test. Each test clicks, types and checks what's shown, as a user would: Home, navigation and Back, Genres, album pages and track menus (including Play From Here and where menus open), Albums / Artists / Tracks (sorting, favourites, columns), playlist and album track columns, artist and album links, History, Search, the player bar (transport, DSP presets, zones, volume), Now Playing (slideshow, quiet mode), the queue, the theme switch and starting up. Most of the library pages talk to the **real connector** running on a fake Roon Core, so client and connector are tested together.
+- **`test/connector/`: the connector.** Its API against a fake Roon Core (`test/helpers/server.js`: Roon's browse lists, including re-keying items after every action as the real Core does, plus a transport that records commands) and a stubbed Deep Roon: who may use it, browsing and actions, Play From Here, transport, DSP, the library lists, play counts and their top-ups. Plus the access rules (`lib/access.js`), the fallback history (`history.js`) and the Deep Roon wrapper (only allowed tools, one call at a time, caching).
 - **`test/client/layout-css.test.js`:** layout rules the simulated browser can't measure: which table columns join at which widths, wide pages, the genre mosaic.
 
 Loading `server.js` in a test doesn't start anything; `node server.js` (or `npm start`) does. Deploying is unchanged: the Ubuntu installer skips test-only packages (`npm ci --omit=dev`), and `test/` isn't in the deploy package.

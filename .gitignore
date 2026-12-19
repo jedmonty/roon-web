@@ -1,6 +1,7 @@
 node_modules/
 config.json
 history.json
+# left by versions that could pair with a hosted website; no longer used
 auth.json
 genre-images.json
 zone-devices.json

@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { startServer, stopServer, stubDeep, api, srv } = require("../helpers/server");
 const { libraryTools } = require("../helpers/library");
 
-const SITE = "https://roonweb.example.net";
+const SITE = "https://other-site.example.net";
 const zone = (over = {}) => ({
   zone_id: "z1", display_name: "Office", state: "playing", settings: {},
   outputs: [{ output_id: "o1", display_name: "Office", volume: { type: "number", value: 40 } }], ...over,
@@ -17,39 +17,32 @@ test.beforeEach(() => { env.browse.actionsRun.length = 0; env.transport.calls.le
 const call = (p, body, headers) => api(env.base, p, body, headers);
 const level = async (session) => (await call("/api/load", { hierarchy: "browse", session, offset: 0, count: 1 })).body.list.level;
 
-/* ---------- pairing and cross-site access ---------- */
+/* ---------- who may use it ---------- */
 
-test("ping: the connector's own pages are always authorised; other sites need a token", async () => {
-  assert.equal((await call("/api/ping")).body.authorized, true);
-  const r = await call("/api/ping", undefined, { Origin: SITE });
-  assert.equal(r.body.app, "roon-web");
-  assert.equal(r.body.core, "Test Core");
-  assert.equal(r.body.authorized, false);
+test("ping: says it's Roon Web, and why when a request is refused", async () => {
+  const own = await call("/api/ping");
+  assert.equal(own.body.app, "roon-web");
+  assert.equal(own.body.refused, undefined);
+  assert.equal((await call("/api/ping", undefined, { Origin: SITE })).body.refused, true);
 });
 
-test("another site without a token gets 401 (asking it to pair); images stay open", async () => {
-  const r = await call("/api/status", undefined, { Origin: SITE });
-  assert.equal(r.status, 401);
-  assert.equal(r.body.pair, true);
-  assert.equal(r.headers.get("access-control-allow-origin"), SITE);
-  assert.equal((await call("/api/image/abc", undefined, { Origin: SITE })).status, 200);
-});
-
-test("pairing: same-host pages don't pair; a wrong code fails; the right code gives a working token", async () => {
-  assert.equal((await call("/api/pair", { code: "ABCD-EFGH" })).status, 400);
-  assert.equal((await call("/api/pair", { code: "0000-1111" }, { Origin: SITE })).status, 401);
-  for (const odd of [{ code: 12345678 }, { code: "é".repeat(8) }, {}]) {
-    assert.equal((await call("/api/pair", odd, { Origin: SITE })).status, 401, `a code that isn't one: ${JSON.stringify(odd)}`);
+test("another website can't use the API: nothing is answered, nothing reaches Roon, and it gets no CORS permission", async () => {
+  // In any case: Express matches /API/… to the same routes
+  for (const p of ["/api/status", "/API/status", "/api/history", "/api/image/abc", "/api/nope"]) {
+    const r = await call(p, undefined, { Origin: SITE });
+    assert.equal(r.status, 403, p);
+    assert.equal(r.headers.get("access-control-allow-origin"), null, p);
   }
-  const ok = await call("/api/pair", { code: srv.auth.code, name: "Laptop" }, { Origin: SITE });
-  assert.equal(ok.status, 200);
-  assert.equal(ok.body.core, "Test Core");
-  const auth = { Origin: SITE, Authorization: `Bearer ${ok.body.token}` };
-  assert.equal((await call("/api/status", undefined, auth)).status, 200);
-  assert.equal((await call("/api/status", undefined, { ...auth, Origin: "https://other.example" })).status, 401);
-  // Disconnect revokes it
-  await fetch(env.base + "/api/pair", { method: "DELETE", headers: auth });
-  assert.equal((await call("/api/status", undefined, auth)).status, 401);
+  for (const p of ["/api/transport/control", "/API/Transport/Control"]) {
+    assert.equal((await call(p, { zone_id: "z1", control: "pause" }, { Origin: SITE })).status, 403, p);
+  }
+  assert.equal(env.transport.calls.length, 0);
+  const preflight = await fetch(env.base + "/api/browse", { method: "OPTIONS", headers: { Origin: SITE, "Access-Control-Request-Method": "POST", "Access-Control-Request-Private-Network": "true" } });
+  assert.equal(preflight.status, 403);
+  assert.deepEqual([...preflight.headers.keys()].filter((h) => h.startsWith("access-control")), []);
+  // The connector's own page is unaffected
+  assert.equal((await call("/api/status", undefined, { Origin: env.base })).status, 200);
+  assert.equal((await call("/api/image/abc")).status, 200);
 });
 
 test("through a tunnel: a request from the internet never counts as the connector's own page, whatever name it arrives by", async () => {
@@ -66,20 +59,12 @@ test("through a tunnel: a request from the internet never counts as the connecto
   }
   assert.equal(env.transport.calls.length, 0, "nothing reached Roon");
   const ping = await call("/api/ping", undefined, tunnel);
-  assert.equal(ping.body.authorized, false);
-  assert.equal(ping.body.unknown_host, true, "the connector's own page, opened through the tunnel, says why it won't start");
-  assert.equal((await call("/api/pair", { code: srv.auth.code }, tunnel)).status, 403, "and can't pair as its own page");
-  // The hosted site, paired, works through the same tunnel
-  const ok = await call("/api/pair", { code: srv.auth.code }, { ...tunnel, Origin: SITE });
-  assert.equal(ok.status, 200);
-  const auth = { ...tunnel, Origin: SITE, Authorization: `Bearer ${ok.body.token}` };
-  assert.equal((await call("/api/status", undefined, auth)).status, 200);
-  await fetch(env.base + "/api/pair", { method: "DELETE", headers: auth });
+  assert.equal(ping.body.refused, true, "the page, opened through the tunnel, says why it won't start");
   // A reverse proxy on the home network changes nothing
   assert.equal((await call("/api/status", undefined, { "X-Forwarded-For": "192.168.1.20" })).status, 200);
 });
 
-test("DNS rebinding: a page reaching the connector by a name it doesn't know is refused, and can't pair", async () => {
+test("DNS rebinding: a page reaching the connector by a name it doesn't know is refused", async () => {
   // fetch won't send a made-up Host header, so ask with http directly.
   const http = require("http");
   const port = new URL(env.base).port;
@@ -102,9 +87,7 @@ test("DNS rebinding: a page reaching the connector by a name it doesn't know is 
   }
   assert.equal(env.transport.calls.length, 0, "nothing reached Roon");
   const ping = await raw("GET", "/api/ping", {});
-  assert.equal(ping.body.authorized, false);
-  assert.equal(ping.body.unknown_host, true, "the page can say why");
-  assert.equal((await raw("POST", "/api/pair", same, { code: srv.auth.code })).status, 403, "pairing as its own page is refused too");
+  assert.equal(ping.body.refused, true, "the page can say why");
   // A name in ALLOWED_HOSTS works as the connector's own page
   process.env.ALLOWED_HOSTS = "evil.example";
   try { assert.equal((await raw("GET", "/api/status", same)).status, 200); }
@@ -128,13 +111,6 @@ test("the website's files are compressed; stamped ones are kept by browsers only
   for (const p of ["/app.css?v=0000000000", "/app.css", "/", "/index.html"]) {
     assert.equal((await get(p)).headers.get("cache-control"), "no-cache", p);
   }
-});
-
-test("CORS preflight is answered, including Chrome's private-network check", async () => {
-  const r = await fetch(env.base + "/api/browse", { method: "OPTIONS", headers: { Origin: SITE, "Access-Control-Request-Private-Network": "true" } });
-  assert.equal(r.status, 204);
-  assert.equal(r.headers.get("access-control-allow-private-network"), "true");
-  assert.match(r.headers.get("access-control-allow-headers"), /Authorization/);
 });
 
 /* ---------- browsing and actions ---------- */

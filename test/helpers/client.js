@@ -162,7 +162,7 @@ async function bootClient(o = {}) {
     close: async () => { if (closed) return; closed = true; await tick(20); w.close(); },
   };
 
-  if (o.connect === false) return client; // e.g. a hosted copy that hasn't been paired yet
+  if (o.connect === false) return client; // the test looks at starting up itself
   try {
     await client.until(() => sockets.length);
     await tick(5);
@@ -177,9 +177,9 @@ async function bootClient(o = {}) {
 }
 
 function defaultRoutes(o = {}) {
-  if (o.server) return { "/api/ping": () => ({ app: "roon-web", authorized: true }), "/api/deep-state": () => ({ ok: true }) };
+  if (o.server) return { "/api/ping": () => ({ app: "roon-web" }), "/api/deep-state": () => ({ ok: true }) };
   return {
-    "/api/ping": () => ({ app: "roon-web", authorized: true }),
+    "/api/ping": () => ({ app: "roon-web" }),
     "/api/stats": () => ({ artists: 10, albums: 20, tracks: 300, composers: 5 }),
     "/api/shelves": () => ({ available: true, played: [], added: [] }),
     "/api/genres-for-you": () => ({ genres: [] }),

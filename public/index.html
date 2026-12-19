@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- What this page may load and run, wherever it's hosted: only its own
-       scripts (none written into the page, so text from a connector can never
-       run as code), its own styles and Google's fonts; pictures and data from
-       any connector address. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: http: https:; connect-src 'self' http: https: ws: wss:; base-uri 'none'; form-action 'self'; manifest-src 'self'; worker-src 'self'">
+  <!-- What this page may load and run: only its own scripts (none written into
+       the page, so text from Roon can never run as code), its own styles and
+       Google's fonts; data from the connector that served it; and pictures
+       from there and, for the artist photos, from https sites. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' ws: wss:; base-uri 'none'; form-action 'self'; manifest-src 'self'; worker-src 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#16161a" media="(prefers-color-scheme: dark)">
@@ -74,23 +74,6 @@
   <aside class="drawer" id="queueDrawer" hidden></aside>
   <section class="nowplaying" id="nowPlaying" hidden></section>
   <div class="toast" id="toast" hidden></div>
-
-  <section class="connect" id="connect" hidden>
-    <form class="connect-card" id="connectForm" autocomplete="off">
-      <span class="wordmark">roon<span>web</span></span>
-      <h1>Connect to your Roon</h1>
-      <p class="connect-lead">This site talks to the Roon Web connector running on your home network. Your music and history stay at home; nothing goes through this site’s server.</p>
-      <label>Connector address
-        <input id="connectAddr" type="text" inputmode="url" placeholder="http://localhost:3000" required spellcheck="false" autocapitalize="off">
-      </label>
-      <label>Pairing code
-        <input id="connectCode" type="text" pattern="\s*[A-Za-z0-9]{4}[\s\-]?[A-Za-z0-9]{4}\s*" maxlength="12" placeholder="ABCD-EFGH" title="The 8 letters and digits shown in Roon, e.g. ABCD-EFGH" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" required>
-      </label>
-      <p class="connect-hint">Find the code in Roon → Settings → Extensions, under Roon Web, or in the connector’s console. Each code works once.</p>
-      <p class="connect-error" id="connectError" role="alert" hidden></p>
-      <button class="connect-btn" type="submit" id="connectBtn">Connect</button>
-    </form>
-  </section>
 
   <!-- Plain scripts sharing one global scope, run in this order (boot.js last). -->
   <script src="js/shared.js?v=0facd0eccc"></script>

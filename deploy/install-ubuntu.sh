@@ -5,8 +5,8 @@
 #   sudo bash deploy/install-ubuntu.sh --uninstall
 #
 # Run it from the unpacked package (the folder that contains server.js).
-# Updating replaces the code only: pairing (config.json), hosted-site tokens
-# (auth.json), history.json and genre-images.json are left alone.
+# Updating replaces the code only: pairing (config.json), history.json
+# and genre-images.json are left alone.
 
 set -euo pipefail
 
@@ -16,7 +16,7 @@ HOME_DIR=/var/lib/roon-web
 UNIT=/etc/systemd/system/roon-web.service
 ENV_FILE=/etc/roon-web.env
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CODE=(server.js auth.js history.js deeproon.js lib features package.json package-lock.json .npmrc public node-roon-api-master deploy)
+CODE=(server.js history.js deeproon.js lib features package.json package-lock.json .npmrc public node-roon-api-master deploy)
 
 say()  { printf '\033[1;35m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
@@ -114,14 +114,11 @@ if [[ ! -f "$ENV_FILE" ]]; then
 # Web and API port
 #PORT=3000
 #
-# Only let your own hosted site pair (strongly recommended once it's hosted)
-#ALLOWED_ORIGINS=https://your-site.example
-#
 # Extra names on your network you open this connector's page by (its IP
-# addresses, localhost and this machine's name always work). Never a public name.
+# addresses, localhost and this machine's name always work).
 #ALLOWED_HOSTS=roon.lan
 #
-# Serve over HTTPS (needed for a hosted https:// site used from phones)
+# Serve over HTTPS (browsers want it before they install Roon Web as an app)
 #TLS_CERT=/etc/roon-web/cert.pem
 #TLS_KEY=/etc/roon-web/key.pem
 #

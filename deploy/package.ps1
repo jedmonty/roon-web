@@ -4,12 +4,12 @@
 #   powershell -ExecutionPolicy Bypass -File deploy\package.ps1
 #
 # Includes only what the server needs. Leaves out node_modules (reinstalled on
-# the target) and this machine's pairing, tokens and history files.
+# the target) and this machine's pairing and history files.
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $root "roon-web-deploy.tar.gz"
-$items = @("server.js", "auth.js", "history.js", "deeproon.js", "lib", "features", "package.json", "package-lock.json", ".npmrc",
+$items = @("server.js", "history.js", "deeproon.js", "lib", "features", "package.json", "package-lock.json", ".npmrc",
            "public", "node-roon-api-master", "deploy")
 
 foreach ($i in $items) {

@@ -1,7 +1,7 @@
 "use strict";
 // The queue drawer (list, shuffle / repeat, Clear with a second tap, jump to a
-// track), Composers and Playlists, the light / dark switch, and connecting a
-// hosted copy of the site to a connector with a pairing code.
+// track), Composers and Playlists, the light / dark switch, and starting up
+// when the connector refuses or isn't there.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { bootClient, makeZone, tick } = require("../helpers/client");
@@ -107,74 +107,27 @@ test("the theme switch flips light and dark and remembers it", async (t) => {
   assert.equal(c.document.documentElement.dataset.theme, "light");
 });
 
-/* ---------- hosted site: connecting with a pairing code ---------- */
+/* ---------- starting up ---------- */
 
-const HOSTED = "https://roonweb.example.net/";
-const hostedRoutes = (pair) => ({
-  "/api/ping": (req) => {
-    if (req.host === "roonweb.example.net") throw new TypeError("Failed to fetch"); // the hosting site isn't a connector
-    return { app: "roon-web", authorized: req.headers.Authorization === "Bearer tok123" };
-  },
-  "POST /api/pair": pair,
-});
-
-test("a hosted copy asks for the connector's address and pairing code", async (t) => {
-  const c = await bootClient({ url: HOSTED, connect: false, routes: hostedRoutes(() => ({})) });
-  t.after(c.close);
-  await c.until(() => !c.$("#connect").hidden);
-  assert.equal(c.$("#connectAddr").value, "http://localhost:3000");
-  assert.equal(c.$('[data-action="disconnect"]'), null, "nothing to disconnect yet");
-});
-
-test("a right code pairs, saves the token and connects to that connector", async (t) => {
-  const c = await bootClient({ url: HOSTED, connect: false, routes: hostedRoutes((req) => (req.body.code === "ABCD-EFGH" ? { token: "tok123" } : { __status: 401, body: { error: "That code isn’t right." } })) });
-  t.after(c.close);
-  await c.until(() => !c.$("#connect").hidden);
-  c.$("#connectAddr").value = "192.168.5.133:3000";
-  c.$("#connectCode").value = "WXYZ-2345";
-  c.$("#connectForm").dispatchEvent(new c.window.Event("submit", { cancelable: true }));
-  await c.until(() => !c.$("#connectError").hidden);
-  assert.equal(c.text("#connectError"), "That code isn’t right.");
-  c.$("#connectCode").value = "ABCD-EFGH";
-  c.$("#connectForm").dispatchEvent(new c.window.Event("submit", { cancelable: true }));
-  await c.until(() => c.$("#connect").hidden);
-  assert.equal(c.window.localStorage.getItem("roonweb.connector"), "http://192.168.5.133:3000");
-  assert.equal(c.window.localStorage.getItem("roonweb.token:http://192.168.5.133:3000"), "tok123");
-  await c.until(() => c.sockets.some((s) => s.url === "ws://192.168.5.133:3000/ws" && s.sent.length));
-  assert.deepEqual(c.sockets.at(-1).sent[0], { type: "auth", token: "tok123" }, "the live connection signs in with the token");
-  assert.equal(c.$('[data-action="disconnect"]').title, "http://192.168.5.133:3000", "the sidebar now offers Disconnect");
-});
-
-test("a saved pairing that the connector no longer accepts asks for a new code", async (t) => {
-  const c = await bootClient({
-    url: HOSTED, connect: false, routes: hostedRoutes(() => ({})),
-    storage: { "roonweb.connector": "http://192.168.5.133:3000", "roonweb.token:http://192.168.5.133:3000": "old" },
-  });
-  t.after(c.close);
-  await c.until(() => !c.$("#connect").hidden);
-  assert.match(c.text("#connectError"), /pairing with the connector has ended/);
-});
-
-test("the connector's own page, opened by a name it doesn't answer to, says why instead of starting", async (t) => {
+test("opened by a name the connector doesn't answer to, the page says why instead of starting", async (t) => {
   const error = "The connector doesn’t answer to the name “roon.lan”. Open it by its IP address, or add this name to ALLOWED_HOSTS on the connector.";
   const c = await bootClient({
     url: "http://roon.lan:3000/", connect: false,
-    routes: { "/api/ping": () => ({ app: "roon-web", authorized: false, unknown_host: true, error }) },
+    routes: { "/api/ping": () => ({ app: "roon-web", refused: true, unknown_host: true, error }) },
   });
   t.after(c.close);
   await c.until(() => /Can’t open Roon Web/.test(c.text("#view")));
   assert.match(c.text("#view"), /ALLOWED_HOSTS/);
-  assert.equal(c.$("#connect").hidden, true, "not the hosted site's pairing form");
   assert.equal(c.sockets.length, 0, "no live connection is tried");
 });
 
-test("an https site can't reach a plain http address on the network, and says why", async (t) => {
-  const c = await bootClient({ url: HOSTED, connect: false, routes: hostedRoutes(() => { throw new TypeError("Failed to fetch"); }) });
+test("with no answer from the connector, the page still starts and keeps trying to connect", async (t) => {
+  const c = await bootClient({ connect: false, routes: { "/api/ping": () => { throw new TypeError("Failed to fetch"); } } });
   t.after(c.close);
-  await c.until(() => !c.$("#connect").hidden);
-  c.$("#connectAddr").value = "http://192.168.5.133:3000";
-  c.$("#connectCode").value = "ABCD-EFGH";
-  c.$("#connectForm").dispatchEvent(new c.window.Event("submit", { cancelable: true }));
-  await c.until(() => !c.$("#connectError").hidden);
-  assert.match(c.text("#connectError"), /browsers block it from reaching a plain http:\/\/ address/);
+  await c.until(() => c.sockets.length === 1);
+  assert.equal(c.sockets[0].url, "ws://192.168.5.133:3000/ws");
+  c.sockets[0].onclose({ code: 1006 });
+  assert.match(c.text("#coreStatus"), /Reconnecting/);
+  assert.match(c.text("#view"), /Can’t reach the Roon Web server/);
+  await c.until(() => c.sockets.length === 2);
 });

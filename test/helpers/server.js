@@ -8,10 +8,10 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-// The connector's progress lines ("[deep-roon] …", the pairing code) are noise
-// in test output; errors still show. ROONWEB_TEST_LOG=1 shows everything.
+// The connector's progress lines ("[deep-roon] …") are noise in test
+// output; errors still show. ROONWEB_TEST_LOG=1 shows everything.
 if (!process.env.ROONWEB_TEST_LOG) {
-  const quiet = (fn) => (...a) => { if (!/^(\[|Pairing code|Paired|Roon Web|If this)/.test(String(a[0]))) fn(...a); };
+  const quiet = (fn) => (...a) => { if (!/^(\[|Paired|Roon Web|If this)/.test(String(a[0]))) fn(...a); };
   console.log = quiet(console.log);
   console.warn = quiet(console.warn);
 }

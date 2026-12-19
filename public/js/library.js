@@ -181,6 +181,7 @@ function showFavTrackActions(page, i, anchor) {
     ...(later.length > 1 ? [{ title: "Play From Here", icon: "playlist", run: play(later, "now", `Playing from ${t.title}, ${later.length - 1} more queued`) }] : []),
     { title: "Add Next", run: play([t.key], "next", `Add Next: ${t.title}`) },
     { title: "Queue", run: play([t.key], "queue", `Queued ${t.title}`) },
+    toPlaylistEntry({ key: t.key, title: t.title, artist: t.artist, album: t.album }),
   ]);
 }
 
@@ -208,6 +209,7 @@ function showHistoryActions(e, anchor) {
   };
   actionMenu(anchor, clean(e.title), [
     ...PLAY_ACTIONS.map((a) => ({ title: a, run: play(a) })),
+    toPlaylistEntry({ key: e.track_key || undefined, title: clean(e.title), artist: clean(e.track_artist || e.artist), album: clean(e.album) }),
     { title: "Find in library", icon: "search", run: () => { catchUp(); openSearch(clean(e.title) + " " + clean(e.artist).split(" / ")[0]); } },
   ], { onDismiss: catchUp });
 }

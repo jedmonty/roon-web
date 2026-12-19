@@ -54,6 +54,7 @@ function positionPopover(anchor) {
   if (S.pop && (!anchor || anchor === S.pop.anchor)) anchor = popAnchor() || anchor;
   if (anchor && !anchor.isConnected) return; // nothing sensible to measure; keep the current spot
   const r = anchor ? anchor.getBoundingClientRect() : { left: innerWidth / 2, right: innerWidth / 2, top: innerHeight / 2, bottom: innerHeight / 2 };
+  popEl.style.left = popEl.style.top = "0px"; // measured with the whole window to grow in, not from where it last was
   const pw = popEl.offsetWidth, ph = popEl.offsetHeight;
   if (S.pop && S.pop.beside && anchor) {
     const p = positionBeside(S.pop.beside.getBoundingClientRect(), r, pw, ph);
@@ -96,22 +97,25 @@ popEl.addEventListener("click", (e) => {
 // What Roon offers for a track or album, for menus Roon doesn't build itself
 // (search results, History).
 const PLAY_ACTIONS = ["Play Now", "Add Next", "Queue", "Start Radio"];
-// A menu of actions under a title. Each entry is { title, icon?, run }; the
-// icon defaults to the one for its title. Picking one closes the menu and
+// A menu of actions under a title. Each entry is { title, icon?, sub?, run }; the
+// icon defaults to the one for its title, and sub is a second, smaller line. run is
+// given where the menu was, for a further menu in its place (playlists.js). Picking one closes the menu and
 // runs it; closing it any other way (Esc, a click elsewhere) runs onDismiss.
 // beside: an element to open next to, not over (see positionBeside).
-function actionMenu(anchor, title, entries, { onDismiss, beside } = {}) {
+function actionMenu(anchor, title, entries, { onDismiss, beside, at } = {}) {
   openPopover(anchor, "actions",
     `<div class="pop-title">${esc(title)}</div>` +
-    entries.map((m, i) => `<button class="menu-item" data-idx="${i}">${icon(m.icon || actionIcon(m.title))}<span>${esc(m.title)}</span></button>`).join(""),
+    entries.map((m, i) => `<button class="menu-item" data-idx="${i}">${icon(m.icon || actionIcon(m.title))}<span>${esc(m.title)}${m.sub ? `<small>${esc(m.sub)}</small>` : ""}</span></button>`).join(""),
     {
       onPick: (btn) => {
         const m = entries[Number(btn.dataset.idx)];
+        const where = { anchor: popAnchor() || anchor, at: S.pop.at, beside, onDismiss };
         closePopover(true);
-        if (m) m.run();
+        if (m) m.run(where);
       },
       onDismiss,
       beside,
+      ...(at ? { at } : {}),
     });
 }
 

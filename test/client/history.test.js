@@ -120,7 +120,7 @@ test("clicking a play's row opens its menu where you clicked", async (t) => {
   assert.equal(c.text("#popover .pop-title"), "Abba Song");
   assert.equal(c.$("#popover").style.top, "300px");
   assert.equal(c.$("#popover").style.left, "434px", "16px left of the click");
-  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Add Next", "Queue", "Start Radio", "Find in library"]);
+  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Add Next", "Queue", "Start Radio", "Add to playlist", "Find in library"]);
 });
 
 test("the headings stay pinned while the list scrolls, on phones too", () => {
@@ -183,14 +183,14 @@ test("a play's menu plays the track or finds it in the library", async (t) => {
   await c.until(() => c.$(".hrow"));
   c.click(".hrow [data-hmore]");
   await c.until(() => !c.$("#popover").hidden);
-  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Add Next", "Queue", "Start Radio", "Find in library"]);
+  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Add Next", "Queue", "Start Radio", "Add to playlist", "Find in library"]);
   c.click(c.$$("#popover .menu-item")[1]);
   await c.until(() => c.callsTo("/api/history/play").length);
   assert.deepEqual(c.callsTo("/api/history/play")[0].body,
     { session: c.run("S.session"), zone_id: "z1", title: "Dreams", artist: "Fleetwood Mac", album: "Rumours", action: "Add Next" });
   c.click(".hrow [data-hmore]");
   await c.until(() => !c.$("#popover").hidden);
-  c.click(c.$$("#popover .menu-item")[4]);
+  c.click(c.$$("#popover .menu-item")[5]);
   await c.until(() => c.$(".search-page"));
   assert.equal(c.callsTo("/api/browse").at(-1).body.input, "Dreams Fleetwood Mac");
 });

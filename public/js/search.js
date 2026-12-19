@@ -125,7 +125,10 @@ Object.assign(ACTIONS, {
   "sr-top-play": () => { const top = cur().overview.top; searchAction({ top: true, title: top.title }); },
   "sr-top-menu": (a) => {
     const top = cur().overview.top;
-    actionMenu(a, clean(top.title), PLAY_ACTIONS.map((action) => ({ title: action, run: () => searchAction({ top: true, title: top.title }, action) })));
+    actionMenu(a, clean(top.title), [
+      ...PLAY_ACTIONS.map((action) => ({ title: action, run: () => searchAction({ top: true, title: top.title }, action) })),
+      ...(srKind(top) === "Track" ? [toPlaylistEntry({ title: clean(top.title), artist: clean(top.subtitle) })] : []),
+    ]);
   },
 });
 
@@ -171,5 +174,8 @@ function showSearchTrackActions(section, index, anchor) {
   const sec = page.overview.sections.find((s) => s.title === section);
   const track = sec && sec.items[index];
   if (!track) return;
-  actionMenu(anchor, clean(track.title), PLAY_ACTIONS.map((a) => ({ title: a, run: () => searchAction({ section, index, title: track.title }, a) })));
+  actionMenu(anchor, clean(track.title), [
+    ...PLAY_ACTIONS.map((a) => ({ title: a, run: () => searchAction({ section, index, title: track.title }, a) })),
+    ...(/^tracks$/i.test(section) ? [toPlaylistEntry({ title: clean(track.title), artist: clean(track.subtitle), album: clean(track.album) })] : []),
+  ]);
 }

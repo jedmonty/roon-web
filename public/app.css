@@ -869,6 +869,8 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .menu-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 16px; text-align: left; font-size: 14px; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--card); }
 .menu-item svg { width: 18px; height: 18px; color: var(--muted); }
+.menu-item span > small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.menu-note { margin: 0; padding: 10px 16px; font-size: 14px; color: var(--muted); }
 .menu-item.sel { color: var(--accent); }
 .menu-item.sel svg { color: var(--accent); }
 .zitem { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; }

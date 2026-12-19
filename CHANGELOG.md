@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Add to playlist**: a track's menu (albums, playlists, Tracks, Folders, History, search) has *Add to playlist*: pick one of your own Roon playlists and the track goes at its end. If several recordings fit, it asks which; if the track is already in the playlist, it asks before adding it again. Goes through Deep Roon's playlist editing, which is experimental. Needs the updated connector.
 - **Tidier banner on phones**: on album, artist and playlist pages the cover or photo is now to the left of the title and *Play now* button instead of above them, at every banner size, and long titles wrap beside it.
 - **Wide screen layouts are your choice**: the large cover or photo beside the list on album and artist pages no longer needs a screen wider than 16:9. It shows in any window at least 1200 pixels wide and 4:3 or wider; a smaller or narrower window has the normal layout. *Allow wide screen layouts* on the Settings page turns it off (on at first).
 - **DSP parts**: the DSP popup lists each part of the zone's DSP engine (headroom, sample rate conversion, crossfeed, EQ …) with its values, and you can switch each one on or off without changing preset. The bands of an EQ aren't shown: Deep Roon doesn't give them. Needs the updated connector.

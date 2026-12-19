@@ -87,7 +87,7 @@ test("a playlist's tracks: track artist, the album and whose it is, length, play
   const r = (await api(env.base, "/api/deep/playlist?name=Road%20Trip")).body;
   assert.equal(r.found, true);
   assert.equal(r.total, 2);
-  assert.deepEqual(r.rows[0], { title: "Dreams", artist: "Fleetwood Mac", album: "Rumours", album_artist: "Fleetwood Mac", length: "4:14", year: null, plays: 2, last_played: r.rows[0].last_played, format: null, image_src: "/api/dimage/imgr" });
+  assert.deepEqual(r.rows[0], { key: "t2", title: "Dreams", artist: "Fleetwood Mac", album: "Rumours", album_artist: "Fleetwood Mac", length: "4:14", year: null, plays: 2, last_played: r.rows[0].last_played, format: null, image_src: "/api/dimage/imgr" });
   assert.deepEqual([r.rows[1].artist, r.rows[1].album_artist, r.rows[1].plays], ["The Beatles", "Various Artists", 0]);
   assert.deepEqual(srv.deep.calls.find((c) => c.tool === "roon_playlist").args, { key: "Road Trip", limit: 300 });
 });

@@ -9,10 +9,11 @@
 // unofficial internal protocol. Its read-only mode is off so the DSP preset
 // picker can load MUSE presets (roon_dsp_set); deep-roon's "library" read-only
 // mode would drop that tool together with its library-editing ones. Roon Web
-// still only calls the tools in ALLOWED below, so it never changes the library,
-// playlists or Listen Later, and hearts only when asked to by the heart on an
-// album, artist or composer page (roon_favorite); playlist editing also stays off inside
-// deep-roon (DEEP_ROON_PLAYLIST_EDIT is never set).
+// still only calls the tools in ALLOWED below, so it never changes the library or
+// Listen Later. It writes two things, each only when asked to by a click: a heart
+// on an album, artist or composer (roon_favorite), and a track added to one of your
+// playlists (roon_playlist_add_tracks). Deep Roon's playlist editing is on for that
+// one; its tools that remove, reorder or rename are refused here.
 //
 // No network port. Deep Roon used to listen on 127.0.0.1:3101, where it
 // answers anyone without a password, with every one of its tools, the
@@ -40,6 +41,7 @@ const ALLOWED = new Set([
   "roon_track_files", // where each library track's file is, for the Folders page
   "roon_favorite", // the heart on an album, artist or composer page (the one write to the library)
   "roon_playlist", // a playlist's tracks (album, length) for the playlist page; read-only
+  "roon_playlists", "roon_playlist_snapshot", "roon_playlist_add_tracks", // Add to playlist (features/playlists.js)
 ]);
 const ENABLED = !/^(off|false|0|no)$/i.test(process.env.DEEP_ROON || "");
 
@@ -92,7 +94,7 @@ class DeepRoon {
     const env = {
       ...process.env,
       DEEP_ROON_READ_ONLY: "off",
-      DEEP_ROON_PLAYLIST_EDIT: "",
+      DEEP_ROON_PLAYLIST_EDIT: "1",
       DEEP_ROON_NO_UPDATE_CHECK: "1",
     };
     delete env.DEEP_ROON_HTTP; // never a port, even if one is set for this machine

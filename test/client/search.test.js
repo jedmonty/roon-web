@@ -59,7 +59,7 @@ test("tracks show their album, artist and length, and have a menu", async (t) =>
   assert.match(tr.querySelector(".sr-track-lines").textContent, /on Everybody Else[\s\S]*by The Cranberries/);
   c.click(tr.querySelector(".row-more"));
   await c.until(() => !c.$("#popover").hidden);
-  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Add Next", "Queue", "Start Radio"]);
+  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Add Next", "Queue", "Start Radio", "Add to playlist"]);
   c.click(c.$$("#popover .menu-item")[1]);
   await c.until(() => c.callsTo("/api/search-action").length);
   const b = c.callsTo("/api/search-action")[0].body;
@@ -129,7 +129,7 @@ test("play buttons: on each album and artist result, and Play now (with its menu
 
   c.click('[data-action="sr-top-menu"]');
   await c.until(() => !c.$("#popover").hidden);
-  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Add Next", "Queue", "Start Radio"]);
+  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Add Next", "Queue", "Start Radio", "Add to playlist"]);
   c.click(c.$$("#popover .menu-item")[2]);
   await c.until(() => c.callsTo("/api/search-action").length === 3);
   const q = c.callsTo("/api/search-action")[2].body;

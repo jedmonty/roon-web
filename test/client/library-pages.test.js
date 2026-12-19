@@ -197,13 +197,13 @@ test("a track's menu plays it, plays from it (the next 60), or queues it", async
   await open(c, "tracks");
   c.click(c.$$(".frow")[1]); // Dreams
   await c.until(() => !c.$("#popover").hidden);
-  assert.deepEqual(titles(c, "#popover .menu-item span"), ["Play Now", "Play From Here", "Add Next", "Queue"]);
+  assert.deepEqual(titles(c, "#popover .menu-item span"), ["Play Now", "Play From Here", "Add Next", "Queue", "Add to playlist"]);
   c.click(c.$$("#popover .menu-item")[1]);
   await c.until(() => env.deep.calls.some((x) => x.tool === "roon_play_tracks"));
   assert.deepEqual(lastDeep("roon_play_tracks"), { keys: ["301", "304", "303"], zone: "Office", mode: "now" });
   c.click(c.$$(".frow")[3].querySelector("[data-fav-more]")); // last row
   await c.until(() => !c.$("#popover").hidden);
-  assert.deepEqual(titles(c, "#popover .menu-item span"), ["Play Now", "Add Next", "Queue"]);
+  assert.deepEqual(titles(c, "#popover .menu-item span"), ["Play Now", "Add Next", "Queue", "Add to playlist"]);
   c.click(c.$$("#popover .menu-item")[2]);
   await c.until(() => lastDeep("roon_play_tracks").mode === "queue");
   assert.deepEqual(lastDeep("roon_play_tracks").keys, ["303"]);

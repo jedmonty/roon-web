@@ -261,7 +261,7 @@ test("a track's menu opens before Roon has answered, and picking an action plays
   c.click(c.$$(".row")[0]);
   const titles = () => [...c.$$("#popover .menu-item")].map((b) => b.textContent.trim());
   assert.equal(c.$("#popover").hidden, false, "open at once, with Roon still thinking");
-  assert.deepEqual(titles(), ["Play Now", "Play From Here", "Add Next", "Queue", "Start Radio"]);
+  assert.deepEqual(titles(), ["Play Now", "Play From Here", "Add Next", "Queue", "Start Radio", "Add to playlist"]);
   c.click(c.$$("#popover .menu-item")[2]);
   release();
   await c.until(() => c.callsTo("/api/quickplay").length === 1);

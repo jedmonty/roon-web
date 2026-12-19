@@ -126,6 +126,7 @@ function showFolderTrackActions(page, i, anchor) {
     ...(later.length > 1 ? [{ title: "Play From Here", icon: "playlist", run: play(later, "now", `Playing from ${t.title}, ${later.length - 1} more queued`) }] : []),
     { title: "Add Next", run: play([t.key], "next", `Add Next: ${t.title}`) },
     { title: "Queue", run: play([t.key], "queue", `Queued ${t.title}`) },
+    toPlaylistEntry({ key: t.key, title: t.title, artist: t.artist, album: t.album }),
   ]);
 }
 

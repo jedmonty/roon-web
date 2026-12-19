@@ -143,7 +143,7 @@ router.get("/api/deep/playlist", wrap(async (req, res) => {
       const artist = x.track_artist || x.artist || "";
       const ex = trackExtras({ track_key: x.key, album_key: x.album_key, title: x.title, artist });
       return {
-        title: x.title, artist, album: x.album || null, album_artist: x.artist || null, length: x.length || null,
+        key: x.key || null, title: x.title, artist, album: x.album || null, album_artist: x.artist || null, length: x.length || null,
         year: ex.year, plays: ex.plays, last_played: ex.last_played, format: ex.format, image_src: dimg(x.image),
       };
     }),

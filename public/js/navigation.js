@@ -401,6 +401,7 @@ async function showActions(item, anchor) {
       const p = menu.findIndex((m) => /^play now$/i.test(m.title));
       menu.splice(p + 1, 0, { title: "Play From Here", icon: "playlist", run: async () => { if (learning) await learning; return playFromHere(page, item, at, level, after); } });
     }
+    if (!PLAY_GROUP.test(item.title)) menu.push(toPlaylistEntry(listTrack(page, item)));
     actionMenu(anchor, clean(item.title), menu);
     return S.pop;
   };

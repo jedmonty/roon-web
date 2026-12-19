@@ -61,7 +61,7 @@ test("a playlist row opens Roon's menu for the track, with Play From Here", asyn
   await openPlaylist(c);
   c.click(c.$$(".ftable .frow")[0]);
   await c.until(() => !c.$("#popover").hidden);
-  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Play From Here", "Add Next", "Queue", "Start Radio"]);
+  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Play From Here", "Add Next", "Queue", "Start Radio", "Add to playlist"]);
   assert.equal(c.callsTo("/api/browse").at(-1).body.item_key, "r1");
 });
 

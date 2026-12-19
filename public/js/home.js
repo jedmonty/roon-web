@@ -49,7 +49,7 @@ async function checkDeep() {
 function render() {
   const page = cur();
   if (!page) return;
-  if (!S.paired && page.kind !== "home" && page.kind !== "history") { view.innerHTML = notPairedHTML(); setTitle(""); return; }
+  if (!S.paired && page.kind !== "home" && page.kind !== "history" && page.kind !== "settings") { view.innerHTML = notPairedHTML(); setTitle(""); return; }
   switch (page.kind) {
     case "home": renderHome(); break;
     case "history": renderHistory(page); break;
@@ -58,6 +58,7 @@ function render() {
     case "list": renderList(page); break;
     case "favs": renderFavourites(page); break;
     case "folders": renderFolders(page); break;
+    case "settings": renderSettings(page); break;
   }
   onScroll();
   updateBackBtn();

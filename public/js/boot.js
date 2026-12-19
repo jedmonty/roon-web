@@ -23,7 +23,8 @@ function start() {
   // Loaded at a page's address (reload, bookmark, Back from another site):
   // open that page once the connector says it's paired; otherwise Home.
   const route = location.hash.replace(/^#/, "");
-  if (route && route !== "/") {
+  if (route === "/settings") openSettings(); // needs no Roon Core
+  else if (route && route !== "/") {
     S.pendingRoute = route;
     S.navId = null;
     S.stack = [{ kind: "loading", title: "" }];
@@ -33,6 +34,7 @@ function start() {
 }
 
 renderThemeBtn();
+$("#settingsBtn").innerHTML = icon("settings");
 $("#menuBtn").innerHTML = icon("menu");
 $("#backBtn").innerHTML = icon("back");
 try { window.matchMedia("(display-mode: standalone)").addEventListener("change", updateBackBtn); } catch { /* no display-mode: the button stays hidden */ }

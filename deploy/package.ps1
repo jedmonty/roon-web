@@ -19,6 +19,10 @@ foreach ($i in $items) {
 # Fingerprint app.css and the scripts in index.html so browsers pick up new versions.
 & (Join-Path $PSScriptRoot "stamp-site.ps1")
 
+# Note the build number (shown on the Settings page): the target has no git history.
+& node (Join-Path $root "lib\build.js")
+if ($LASTEXITCODE -ne 0) { throw "Couldn't write lib/build.json" }
+
 # The install script must keep Unix line endings to run under bash.
 $sh = Join-Path $root "deploy\install-ubuntu.sh"
 $text = [IO.File]::ReadAllText($sh)

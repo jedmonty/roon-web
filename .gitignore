@@ -8,6 +8,7 @@ zone-devices.json
 artist-images.json
 album-cache.json
 thumbs/
+lib/build.json
 *.log
 *.pem
 roon-web-deploy.tar.gz

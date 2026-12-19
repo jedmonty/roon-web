@@ -44,7 +44,7 @@ Installed for you by `npm install` (step 3 below), nothing to download separatel
 | Package | What it does |
 |---|---|
 | **Roon's extension API** (`node-roon-api`, `-browse`, `-transport`, `-image`, `-status`) | Roon's official way for extensions to see zones, play, browse and fetch artwork. The base library ships in `node-roon-api-master/`; the others are pinned to exact versions |
-| **[Deep Roon](https://github.com/renebouwmeester/deep-roon-mcp)** (`deep-roon-mcp` 0.5.8) | Reaches what the official API can't: real play history, bios and reviews, file formats, the waveform, signal path, DSP presets, favourites and folders. The connector starts and stops it; it shows in Roon as a second extension, **Deep Roon MCP** |
+| **[Deep Roon](https://github.com/renebouwmeester/deep-roon-mcp)** (`deep-roon-mcp` 0.5.20) | Reaches what the official API can't: real play history, bios and reviews, file formats, the waveform, signal path, DSP presets, favourites and folders. The connector starts and stops it; it shows in Roon as a second extension, **Deep Roon MCP** |
 | **[sharp](https://sharp.pixelplumbing.com)** | Shrinks covers for fast lists, and compares the Now Playing photos |
 | **express**, **ws**, **compression** | The connector's web server and live updates |
 
@@ -93,7 +93,7 @@ It prints the address to open, for example:
 Roon Web listening on http://192.168.1.20:3000
 If this is the first run, enable "Roon Web" in Roon → Settings → Extensions.
 [deep-roon] internal protocol on
-[deep-roon] 0.5.8 ready (stdio)
+[deep-roon] 0.5.20 ready (stdio)
 ```
 
 Leave this terminal open: closing it, or pressing <kbd>Ctrl</kbd>+<kbd>C</kbd>, stops Roon Web.
@@ -102,7 +102,7 @@ Leave this terminal open: closing it, or pressing <kbd>Ctrl</kbd>+<kbd>C</kbd>, 
 
 **6. Open Roon Web** at the address from step 4 (e.g. `http://192.168.1.20:3000`) on any phone, tablet or computer on your network. On the connector's own computer, `http://localhost:3000` works too. Until Roon Web is enabled in Roon, the page says **Connect to your Roon Core** and *Waiting for Roon Core*; it updates by itself once you've enabled it. Then pick a zone in the player bar and play something.
 
-**7. Check it's all working:** open `http://<address>:3000/api/diagnostics`. Before step 5 it answers only `Not paired with a Roon Core yet`; afterwards it lists what's working, and `deep_roon` should show no `problem`. If the sidebar says **⚠ Deep Roon isn't working**, click **Why?** there, or see [Deep Roon features missing](TROUBLESHOOTING.md#deep-roon-features-missing).
+**7. Check it's all working:** open `http://<address>:3000/api/diagnostics`. Before step 5 it answers only `Not paired with a Roon Core yet`; afterwards it lists what's working, and `deep_roon` should show no `problem`. (The cog beside the logo opens **Settings**, which shows the versions you're running.) If the sidebar says **⚠ Deep Roon isn't working**, click **Why?** there, or see [Deep Roon features missing](TROUBLESHOOTING.md#deep-roon-features-missing).
 
 Good to know:
 - Run only **one copy** of the connector at a time. Each copy that pairs registers itself in Roon, and two copies fight over the pairing.
@@ -259,7 +259,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 |---|---|
 | `server.js` | The connector's entry point: Roon pairing, and wiring the API and live updates together |
 | `features/` | The connector's API, one area per file: `browse` (with the classical-composers filter), `search`, `genres`, `history`, `library`, `folders`, `hearts` (the heart on album, artist and composer pages), `track-extras`, `now-playing` (formats, signal path, devices, waveforms, artist photos), `deep-pages` (bios, reviews), `transport` (with DSP), `images`, `system` (access, status, diagnostics) |
-| `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), who may use the connector (`access`), JSON data files (`json-store`), artist photo sources (`artist-photos`), the one cache (`memo`) and the named events that clear it (`freshness`), a start-up patch to the installed Deep Roon for artist hearts (`deep-roon-patch`), the WebSocket (`live`), text helpers (`text`), the website's files with their caching (`static-files`) |
+| `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), who may use the connector (`access`), JSON data files (`json-store`), artist photo sources (`artist-photos`), the one cache (`memo`) and the named events that clear it (`freshness`), a start-up patch to the installed Deep Roon for artist hearts (`deep-roon-patch`), the build number (`build`), the WebSocket (`live`), text helpers (`text`), the website's files with their caching (`static-files`) |
 | `deeproon.js` | Starts deep-roon and calls its tools |
 | `history.js` | Fallback play history |
 | `public/` | The web app: `index.html`, `app.css` and `js/`, plain scripts that share one global scope and load in the order `index.html` lists them: `theme.js` (applies the saved light/dark choice, loaded first in the head), `shared.js` (rules the connector uses too), `core.js` (utilities, the shared state `S`, and the `ACTIONS` / `ON_MESSAGE` tables that each page file adds its click actions and live messages to), `windowing.js` (long lists swap rows far off screen for empty placeholders), `components.js` (cover art, cards, infinite loading, action menus, walking Roon's browse lists), the pages (each keeps its own state, e.g. `Player`, `NowPlaying`, `Home`, `Library`), and `boot.js` last. Also in `public/`: `sw.js` (the service worker: lets the page be installed and keeps cover images), `manifest.webmanifest` and `icons/`. No framework and no build step |

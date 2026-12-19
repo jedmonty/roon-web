@@ -194,6 +194,7 @@ async function refreshCurrent() {
   // The page was loaded at an address (reload, bookmark): open it once paired.
   if (S.pendingRoute && S.paired) { const r = S.pendingRoute; S.pendingRoute = null; return openAt(r); }
   if (S.pendingRoute) return;
+  if (cur() && cur().kind === "settings") return openSettings();
   S.replaceNext = true; // the same page again: no new history entry
   if (S.navId) return openNav(S.navId);
   return openNav("home");
@@ -206,14 +207,15 @@ function openAt(route) {
 }
 
 /* ---------- browser history: Back / Forward and page addresses ----------
-   Every page the app opens gets an address after the # (so it works on any
-   static host) and a browser history entry. The app's back button and the
+   Every page the app opens gets an address after the # (so the
+   connector only ever serves one page) and a browser history entry. The app's back button and the
    browser's Back / Forward then move through the same list. Going back to a
    page still in memory is instant; anything else (Forward after Back, a
    reload, a bookmarked address) is opened again from its address:
      #/                          Home
      #/nav/albums                a sidebar page (albums, tracks, genres, history …)
      #/nav/genres/Pop%2FRock     …and pages opened from it, by title
+     #/settings                  the Settings page
      #/search/dreams[/Albums/…]  search results and pages opened from them
      #/album/<title>/<artist>    an album opened by name (Home, History, links);
                                  "~~<name>" after the artist: opened from that artist's Appearances
@@ -260,6 +262,7 @@ async function openRoute(route) {
   const [kind, a, b] = segs;
   let rest = [];
   if (!kind) return openNav("home");
+  if (kind === "settings") return openSettings();
   if ((kind === "nav" && a === "folders") || kind === "folders") {
     S.navId = "folders"; renderNav();
     return openFolders(segs.slice(kind === "nav" ? 2 : 1).map(dec), { stack: true });

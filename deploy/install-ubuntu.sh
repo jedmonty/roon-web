@@ -99,6 +99,8 @@ for item in "${CODE[@]}"; do
   rm -rf "${APP_DIR:?}/$item"
   cp -r "$SRC_DIR/$item" "$APP_DIR/$item"
 done
+# Installing from a git clone: note its build number (the package brings its own).
+if [[ -e "$SRC_DIR/.git" ]]; then "$NODE_BIN" "$SRC_DIR/lib/build.js" "$APP_DIR/lib/build.json"; fi
 chown -R "$SVC_USER:$SVC_USER" "$APP_DIR"
 
 say "Installing dependencies (needs internet access)"

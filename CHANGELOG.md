@@ -5,6 +5,8 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Settings page**: a cog beside the light/dark switch opens it. It shows the versions of Roon Web (with a build number), Deep Roon and your Roon Core. The build number comes from git, or from the deploy package. Needs the updated connector.
+- **Deep Roon 0.5.20** (was 0.5.8).
 - **Local only**: Roon Web is now always served by the connector, on your home network. Hosting the website elsewhere (e.g. Cloudflare Pages) and pairing it with a code is gone, along with the *Connect to your Roon* screen, *Disconnect*, the pairing code in Roon's Extensions screen, `ALLOWED_ORIGINS` and `tools/static-site.js`. A hosted copy stops working with this connector: open `http://<connector>:3000` instead and take the hosted copy (and any tunnel to the connector) down. `auth.json` is no longer used and can be deleted. The connector now refuses every other website outright, cover images included, and the page may only fetch data from the connector that served it.
 - **The list under the search box stays open when you pick a track**: its play menu opens beside the list instead of replacing it, with the track marked, so you can see what you picked and queue several. Esc closes the menu, then the list; a click elsewhere closes both. A *Top result* that's a track now opens the same menu instead of the results page.
 - **Tracks featuring an artist**: an album opened from an artist's *Appearances* now starts with a highlighted section, *Tracks featuring …*, with the artist's photo and the tracks on the album that credit them. The full track list below is unchanged. Needs the updated connector.
@@ -56,6 +58,7 @@ From a review of the site hosted elsewhere (Cloudflare Pages) with the connector
 - **Auto radio button**: beside the volume control in the player bar. It turns Roon's "keep playing similar music when the queue ends" on or off for the zone, shows its state, and the queue says *Auto playing* instead of *Nothing up next* while it's on.
 
 ### Fixed
+- **Hearts on artists and composers with Deep Roon 0.5.20**: Roon Web's patch to Deep Roon didn't recognise the new version (the log said *hearts unrecognised*), so hearting an artist or composer failed. It now fits both versions, and a test checks the patch against the installed one.
 - **Access check**: an API address written in capitals (`/API/…`) skipped the check that keeps out other websites and requests from the internet. It's now covered like any other.
 - **Artist links with an apostrophe open the artist**: an album credited to *Destiny's Child* (straight apostrophe) opened search results, because Roon's artist is *Destiny’s Child* (curly). Names and titles now match whichever quotes, apostrophes or hyphens they use, on the site and in the connector, so such an artist's own albums also no longer count as *Appearances*, and their photos and album details are found.
 - **The Ubuntu installer copies all the code**: it left out the `lib/` and `features/` folders, so the service failed to start with *Cannot find module './lib/memo'*. Build a new package and run the installer again.

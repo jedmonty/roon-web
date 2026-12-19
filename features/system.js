@@ -4,7 +4,7 @@
 const express = require("express");
 const deep = require("../deeproon");
 const { refusal } = require("../lib/access");
-const { state, PUBLIC_URL, VERSION, statusPayload } = require("../lib/context");
+const { state, PUBLIC_URL, VERSION, BUILD, statusPayload } = require("../lib/context");
 const { requireCore, wrap } = require("../lib/http");
 const { Memo } = require("../lib/memo");
 const nowPlaying = require("./now-playing");
@@ -22,6 +22,14 @@ function guard(req, res, next) {
 }
 
 router.get("/api/ping", (req, res) => res.json({ app: "roon-web", version: VERSION, ...(refusal(req) || {}) }));
+
+// The versions on the Settings page. Works before a Core is paired too.
+const DEEP_VERSION = (() => { try { return require("deep-roon-mcp/package.json").version; } catch { return null; } })();
+router.get("/api/versions", (req, res) => res.json({
+  roon_web: { version: VERSION, ...BUILD },
+  deep_roon: { version: DEEP_VERSION, enabled: deep.enabled, running: deep.ready },
+  roon_core: { paired: !!state.core, name: state.core ? state.core.display_name : null, version: (state.core && state.core.display_version) || null },
+}));
 
 router.get("/api/status", (req, res) => res.json(statusPayload()));
 
@@ -56,7 +64,7 @@ async function deepHealth() {
 
 router.get("/api/diagnostics", requireCore, wrap(async (req, res) => {
   res.json({
-    connector: { version: VERSION, node: process.version, platform: process.platform, url: PUBLIC_URL, uptime_s: Math.round(process.uptime()) },
+    connector: { version: VERSION, ...BUILD, node: process.version, platform: process.platform, url: PUBLIC_URL, uptime_s: Math.round(process.uptime()) },
     roon: { paired: !!state.core, core: state.core ? state.core.display_name : null, zones: state.zones.size },
     deep_roon: await deepHealth(),
     features: {

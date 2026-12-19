@@ -158,7 +158,7 @@ let listening = null;
 /** Plug a fake Core in and start listening (once per test file). */
 async function startServer(o = {}) {
   const { state, deep } = srv;
-  state.core = { display_name: "Test Core" };
+  state.core = { display_name: "Test Core", display_version: "2.60 (build 1600) production" };
   state.browse = new FakeBrowse(o.tree);
   state.transport = new FakeTransport();
   state.image = { get_image: (k, opts, cb) => cb(false, "image/jpeg", Buffer.from("jpg")) };

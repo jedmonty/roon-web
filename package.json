@@ -15,7 +15,7 @@
   "license": "MIT",
   "dependencies": {
     "compression": "^1.8.2",
-    "deep-roon-mcp": "0.5.8",
+    "deep-roon-mcp": "0.5.20",
     "express": "^4.21.2",
     "node-roon-api": "file:./node-roon-api-master",
     "node-roon-api-browse": "https://github.com/roonlabs/node-roon-api-browse/archive/98adcbaba3a30fd6ce109c1f04cd361536143222.tar.gz",

@@ -65,6 +65,7 @@ From a review of the site hosted elsewhere (Cloudflare Pages) with the connector
 - **Auto radio button**: beside the volume control in the player bar. It turns Roon's "keep playing similar music when the queue ends" on or off for the zone, shows its state, and the queue says *Auto playing* instead of *Nothing up next* while it's on.
 
 ### Fixed
+- **Clearer without Deep Roon**: when Deep Roon is off or not working, Composers with the favourites heart on no longer shows every composer as if they were favourites, and the signal path popup no longer asks you to start playback when music is already playing. Both now say they need Deep Roon.
 - **Hearts on albums with a common title**: for a title many albums share, like *Greatest Hits*, the heart could be missing because only the first 100 matches were read. Now it's 500.
 - **Artist and album details found more often**: when Deep Roon's search has no exact match for an artist or album, it's asked again for artists or albums only. This brings back some missing biographies and reviews, and stops an album showing the review of another one with the same title.
 - **No false warning after a Roon update**: the sidebar and `/api/diagnostics` said Deep Roon wasn't working while it waited a few minutes to test itself again.

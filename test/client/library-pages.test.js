@@ -249,6 +249,17 @@ test("the table header is pinned while scrolling (sticky)", () => {
   assert.match(css, /\.fsortbar \{[^}]*position: sticky;[^}]*top: 0/);
 });
 
+test("without Deep Roon, Composers with the heart on says why it's empty, and the heart still turns off", async (t) => {
+  const list = (body) => (body.favorites ? { list: { title: "Composers", count: 0, level: 0, note: "Favourites need Deep Roon." }, items: [] }
+    : { list: { title: "Composers", count: 1, level: 0 }, items: [{ title: "Bach", hint: "list", item_key: "1" }] });
+  const c = await bootClient({ zones: [makeZone()], storage: { "roonweb.fav.composers": "on" }, routes: { "/api/browse": (r) => ({ action: "list", ...list(r.body) }) } });
+  t.after(c.close);
+  c.click('[data-action="nav"][data-id="composers"]');
+  await c.until(() => c.text("#listBody .empty") === "Favourites need Deep Roon.");
+  c.click('[data-action="fav-toggle"]');
+  await c.until(() => /Bach/.test(c.text("#listBody")));
+});
+
 test("without Deep Roon, My Tracks falls back to Roon's own list", async (t) => {
   const c = await bootClient({ server: env.base, zones: [makeZone()], routes: { "GET /api/favourites": () => ({ __status: 503, body: { error: "Deep Roon isn’t running" } }) } });
   t.after(c.close);

@@ -193,7 +193,7 @@ function signalPanelHTML(z, loading) {
   if (!p) {
     return `<div class="sp">${head}
       <div class="sp-zone">${esc(z.display_name)} ${crystalSVG(q, "small")}</div>
-      <p class="sp-empty">${loading ? "Getting the signal path…" : "Roon reports the signal path while music plays. Start playback in this zone to see it."}</p></div>`;
+      <p class="sp-empty">${loading ? "Getting the signal path…" : S.deepProblem ? "The signal path needs Deep Roon, which isn’t working." : "Roon reports the signal path while music plays. Start playback in this zone to see it."}</p></div>`;
   }
   const steps = p.steps.map((s, i) => {
     const v = stageView(s);

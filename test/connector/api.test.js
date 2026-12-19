@@ -492,6 +492,20 @@ test("Composers with the heart on lists only favourite classical composers, also
   assert.deepEqual(back.body.items.map((i) => i.title), ["Ludwig van Beethoven"]);
 });
 
+test("without Deep Roon, Composers lists everyone; with the heart on, nobody, and says why", async () => {
+  const all = (await call("/api/browse", { hierarchy: "composers", session: "c2", pop_all: true })).body.list.count;
+  const heartOn = () => call("/api/browse", { hierarchy: "composers", session: "c2", pop_all: true, favorites: true });
+  const says = (r) => { assert.deepEqual(r.body.items, []); assert.equal(r.body.list.count, 0); assert.match(r.body.list.note, /need Deep Roon/); };
+  stubDeep(srv.deep, { roon_artists: () => { throw new Error("internal protocol down"); } });
+  srv.deep.invalidate("");
+  says(await heartOn());
+  srv.deep.ready = false;
+  says(await heartOn());
+  const r = await call("/api/browse", { hierarchy: "composers", session: "c2", pop_all: true });
+  assert.ok(r.body.items.length >= all && r.body.items.length > 0);
+  assert.equal(r.body.list.note, undefined);
+});
+
 test("refresh=1 (the heart was clicked) reads the favourites lists afresh instead of from the cache", async () => {
   const n = () => srv.deep.calls.filter((x) => x.tool === "roon_artists").length;
   await call("/api/favourites?kind=artists&sort=name");

@@ -31,9 +31,12 @@ async function loadClassicalNames(favorites) {
   return names;
 }
 async function onlyClassical(r, favorites) {
-  if (!deep.ready || !r || !r.items) return r;
+  if (!r || !r.items) return r;
+  // Which are favourites only Deep Roon knows: every composer, shown as a favourite, would be wrong.
+  const without = () => (favorites ? { ...r, items: [], list: { ...r.list, count: 0, note: "Favourites need Deep Roon, which isn’t working." } } : r);
+  if (!deep.ready) return without();
   let names;
-  try { names = await deep.cached(`lib:classical:${favorites ? "favs" : "names"}`, favorites ? 60 * 1000 : 10 * 60 * 1000, () => loadClassicalNames(favorites)); } catch { return r; }
+  try { names = await deep.cached(`lib:classical:${favorites ? "favs" : "names"}`, favorites ? 60 * 1000 : 10 * 60 * 1000, () => loadClassicalNames(favorites)); } catch { return without(); }
   if (!names.size && !favorites) return r;
   // Roon's browse list gives composers no picture; Deep Roon has the portraits
   // (paintings and photographs) Roon's own apps show.

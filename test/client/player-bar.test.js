@@ -110,6 +110,14 @@ test("the signal-path crystal takes Roon's colour and opens its panel; off when 
   assert.equal(c.$(".crystal-btn").disabled, true);
 });
 
+test("without Deep Roon the signal path panel says so, rather than to start playback", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  c.run(`S.deepProblem = "Deep Roon is turned off"`);
+  c.click(".crystal-btn");
+  await c.until(() => /needs Deep Roon/.test(c.text("#popover .sp-empty")));
+});
+
 test("the zone button shows the current DSP preset, * when edited in Roon", async (t) => {
   const c = await boot();
   t.after(c.close);

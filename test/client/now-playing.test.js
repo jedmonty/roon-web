@@ -227,6 +227,8 @@ test("cover sizes are 100% and 65%; the third hides the cover and details and sh
   assert.match(css, /\.nowplaying\.cover-1 \{ --cs: \.65; \}/);
   assert.match(css, /\.nowplaying\.cover-2 \.np-left \{ visibility: hidden; \}/);
   assert.match(css, /\.np-cover \{ display: block; width: calc\(min\(36vh, 360px, 70vw\) \* var\(--cs\)\);/);
+  assert.match(css, /\.np-title \{ font: 600 calc\(clamp\(28px, 4vw, 52px\) \* var\(--cs\)\)/, "the title shrinks with the cover");
+  assert.match(css, /\.np-line \{ font-size: max\(12px, calc\(17px \* var\(--cs\)\)\);/, "so do the album and artist lines");
   assert.match(css, /body\.np-showing\.np-cover-in-bar \.np-mini \{ visibility: visible; pointer-events: auto; \}/);
   assert.doesNotMatch(css, /np-cover-in-bar \.np-mini > div/, "the bar's track details show too");
 });

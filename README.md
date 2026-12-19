@@ -129,7 +129,7 @@ Every one of these is remembered **per browser** (each phone or computer keeps i
 | **Banner size** on album and artist pages | Small button in the banner's bottom-right corner | Full, 35% smaller, half that; albums and artists each keep their own |
 | **Review / Biography** on album and artist pages | *Review* or *Biography* button at the start of the genre row | Shown or folded away (folded at first); albums and artists each keep their own |
 | **Cover behind the list** on album and artist pages | Small picture button at the top right of the track list (albums) or album list (artists) | The album cover or artist photo faded behind the list, or not (off at first); albums and artists each keep their own |
-| **Now Playing cover size** | Small button in the corner of the Now Playing cover | Full, 35% smaller, or moved to the player bar together with the track details (click the bar's cover to bring them back) |
+| **Now Playing cover size** | Small button in the corner of the Now Playing cover | Full, 35% smaller (the title and artist text too), or moved to the player bar together with the track details (click the bar's cover to bring them back) |
 | **Photo slideshow** on Now Playing | Pause/play button between the back and next buttons above the photo credit | Running or paused (a pause holds through song changes) |
 | **Quiet mode** on Now Playing | Half-filled circle button at the top right of Now Playing | After 30 s without a click or key press the cover and text fade so the photos take over (off at first) |
 | **Favourites only** | Heart beside the title on Albums, Artists, Composers and Tracks | Everything, or only what you've hearted in Roon; each page keeps its own |

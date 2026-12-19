@@ -881,7 +881,7 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .np-top .np-quiet.on { opacity: 1; background: rgba(255,255,255,.16); }
 .np-stage { position: relative; z-index: 1; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; padding: 0 48px 54px; min-height: 0; } /* room below for the photo buttons and credit */
 .np-left { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
-/* The cover: full size, 35% smaller (--cs), or moved to the player bar with the track's details (cover-2:
+/* The cover and the track's title and details: full size, 35% smaller (--cs), or moved to the player bar (cover-2:
    the main area keeps its layout, Up next stays where it is) */
 .nowplaying { --cs: 1; }
 .nowplaying.cover-1 { --cs: .65; }
@@ -895,8 +895,8 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .np-cover-size svg { width: 14px; height: 14px; }
 /* Cover and details moved to the bar: the bar shows them as it does with Now Playing closed */
 body.np-showing.np-cover-in-bar .np-mini { visibility: visible; pointer-events: auto; }
-.np-title { font: 600 clamp(28px, 4vw, 52px)/1.1 var(--serif); color: #b8b2ff; margin: 0 0 10px; }
-.np-line { font-size: 17px; opacity: .85; margin: 2px 0; }
+.np-title { font: 600 calc(clamp(28px, 4vw, 52px) * var(--cs))/1.1 var(--serif); color: #b8b2ff; margin: 0 0 10px; }
+.np-line { font-size: max(12px, calc(17px * var(--cs))); /* 12px: still readable */ opacity: .85; margin: 2px 0; }
 .np-line b { font-weight: 400; opacity: 1; color: #fff; }
 .np-line .artist-link:hover, .np-line .artist-link:focus-visible { color: #fff; }
 .np-side { width: 340px; display: flex; flex-direction: column; min-height: 0; }

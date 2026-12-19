@@ -74,6 +74,56 @@ test("an album card opens the album page; its play button plays it on the zone",
   await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Abbey Road"));
 });
 
+test("the … on an album's cover offers Play Now, Add Next, Queue and Start Radio", async (t) => {
+  const found = [];
+  const c = await bootClient({ server: env.base, zones: [makeZone()], routes: {
+    "/api/browse": ({ body: b }) => {
+      found.push(b.input || b.item_key);
+      if (b.pop_all) return { action: "list", list: { title: "Search", level: 0 }, items: [{ title: "Albums", subtitle: "2 Results", hint: "list", item_key: "cat" }] };
+      if (b.item_key === "cat") return { action: "list", list: { title: "Albums", level: 1 }, items: [
+        { title: "Rumours", subtitle: "A Tribute Band", hint: "list", item_key: "other" }, { title: "Rumours", subtitle: "Fleetwood Mac", hint: "list", item_key: "rum" }] };
+      return { action: "list", list: { title: "Rumours", level: 2 }, items: [
+        { title: "Play Album", hint: "action_list", item_key: "play" }, { title: "1. Second Hand News", hint: "action_list", item_key: "t1" }] };
+    },
+    "/api/quickplay": () => ({ action: "message" }),
+  } });
+  t.after(c.close);
+  await open(c, "albums");
+  const menu = () => c.click(c.$$(".grid .cover-more")[2]); // Rumours
+  const pick = (title) => c.click(c.$$("#popover .menu-item").find((b) => b.textContent.trim() === title));
+  menu();
+  assert.equal(c.text("#popover .pop-title"), "Rumours");
+  assert.deepEqual(titles(c, "#popover .menu-item"), ["Play Now", "Add Next", "Queue", "Start Radio"]);
+  for (const [title, mode] of [["Add Next", "next"], ["Queue", "queue"], ["Play Now", "now"]]) {
+    const before = env.deep.calls.filter((x) => x.tool === "roon_play").length;
+    if (c.$("#popover").hidden) menu();
+    pick(title);
+    await c.until(() => env.deep.calls.filter((x) => x.tool === "roon_play").length === before + 1);
+    assert.deepEqual(lastDeep("roon_play"), { key: "101", zone: "Office", mode });
+  }
+  // Deep Roon has no radio for an album: that goes through Roon's own list, for the same artist's album
+  menu(); pick("Start Radio");
+  await c.until(() => c.callsTo("/api/quickplay").length);
+  assert.deepEqual(found, ["Rumours", "cat", "rum"]);
+  const { item_key, action } = c.callsTo("/api/quickplay")[0].body;
+  assert.deepEqual({ item_key, action }, { item_key: "play", action: "Start Radio" });
+  await c.until(() => c.text("#toast") === "Start Radio: Rumours");
+});
+
+test("Start Radio never plays someone else's album of the same name", async (t) => {
+  const c = await bootClient({ server: env.base, zones: [makeZone()], routes: {
+    "/api/browse": ({ body: b }) => b.pop_all
+      ? { action: "list", list: { title: "Search", level: 0 }, items: [{ title: "Albums", subtitle: "1 Result", hint: "list", item_key: "cat" }] }
+      : { action: "list", list: { title: "Albums", level: 1 }, items: [{ title: "Rumours", subtitle: "A Tribute Band", hint: "list", item_key: "other" }] },
+  } });
+  t.after(c.close);
+  await open(c, "albums");
+  c.click(c.$$(".grid .cover-more")[2]);
+  c.click(c.$$("#popover .menu-item").at(-1));
+  await c.until(() => /Couldn’t find “Rumours” in Roon to start its radio/.test(c.text("#toast")));
+  assert.equal(c.callsTo("/api/quickplay").length, 0);
+});
+
 /* ---------- My Artists ---------- */
 
 test("My Artists sorts by Name or Albums and has round photos", async (t) => {

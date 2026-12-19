@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=53b2038ca9">
+  <link rel="stylesheet" href="app.css?v=34e2cdcf37">
 </head>
 <body>
   <div class="app">
@@ -74,32 +74,34 @@
   <div class="popover" id="popover" hidden></div>
   <aside class="drawer" id="queueDrawer" hidden></aside>
   <section class="nowplaying" id="nowPlaying" hidden></section>
-  <div class="toast" id="toast" hidden></div>
+  <div class="toast" id="toast" aria-hidden="true" hidden></div>
+  <!-- The same message for screen readers: they only notice changes in something that's always there. -->
+  <div class="sr-only" id="announce" role="status"></div>
 
   <!-- Plain scripts sharing one global scope, run in this order (boot.js last). -->
-  <script src="js/shared.js?v=0facd0eccc"></script>
-  <script src="js/core.js?v=2dc4503ee9"></script>
+  <script src="js/shared.js?v=06c40a1521"></script>
+  <script src="js/core.js?v=4f850c2e2c"></script>
   <script src="js/windowing.js?v=2dab8c2d02"></script>
-  <script src="js/components.js?v=113da3e2ce"></script>
-  <script src="js/connection.js?v=1c948de13a"></script>
-  <script src="js/navigation.js?v=e308efc644"></script>
-  <script src="js/home.js?v=ef7236c2f6"></script>
-  <script src="js/lists.js?v=9e8d6cf9ad"></script>
-  <script src="js/search.js?v=251f0b1ddb"></script>
+  <script src="js/components.js?v=a82d14a3ba"></script>
+  <script src="js/connection.js?v=14d564cfd1"></script>
+  <script src="js/navigation.js?v=e678795e04"></script>
+  <script src="js/home.js?v=4a9735ee07"></script>
+  <script src="js/lists.js?v=7302332721"></script>
+  <script src="js/search.js?v=a47ced14c0"></script>
   <script src="js/genres.js?v=ce59a731b4"></script>
-  <script src="js/artist-album.js?v=4a2f72d468"></script>
+  <script src="js/artist-album.js?v=f25a18c76d"></script>
   <script src="js/history.js?v=8226f5e207"></script>
-  <script src="js/folders.js?v=15b34f4c14"></script>
-  <script src="js/settings.js"></script>
-  <script src="js/library.js?v=e698245962"></script>
-  <script src="js/player.js?v=0e389949df"></script>
-  <script src="js/popovers.js?v=8914cb68a5"></script>
-  <script src="js/playlists.js"></script>
-  <script src="js/suggest.js?v=b192852cb6"></script>
-  <script src="js/now-playing.js?v=1db8e201fc"></script>
-  <script src="js/queue-edit.js"></script>
-  <script src="js/choices.js"></script>
-  <script src="js/ui.js?v=7ad7a977be"></script>
-  <script src="js/boot.js?v=6127d99947"></script>
+  <script src="js/folders.js?v=0607a51e41"></script>
+  <script src="js/settings.js?v=391a3a1f33"></script>
+  <script src="js/library.js?v=21e94c51d3"></script>
+  <script src="js/player.js?v=91d916bfa0"></script>
+  <script src="js/popovers.js?v=1a4fcb7f6f"></script>
+  <script src="js/playlists.js?v=fb771b8423"></script>
+  <script src="js/suggest.js?v=c52aaddea8"></script>
+  <script src="js/now-playing.js?v=daae9bceb5"></script>
+  <script src="js/queue-edit.js?v=1d8f7857e2"></script>
+  <script src="js/choices.js?v=bed1d92403"></script>
+  <script src="js/ui.js?v=cfabad3eea"></script>
+  <script src="js/boot.js?v=bf7af9cdfb"></script>
 </body>
 </html>

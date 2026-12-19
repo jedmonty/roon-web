@@ -304,6 +304,7 @@ function redrawListBody(page) {
 const cardHTML = (item, i, round) => coverCard({
   src: item.image_key ? img(item.image_key, 340) : thumb(item.image_src, 340), round, title: clean(item.title), sub: clean(item.subtitle),
   open: `data-i="${i}"${round ? ' data-round="1"' : ""}`, play: `data-play="${i}"`,
+  more: !round && item.hint === "list" ? `data-more="${i}"` : "", // albums and playlists (a person has other actions: on their page)
 });
 
 // Genre tiles use the same mosaic as "Genres for you": every 6 tiles make two

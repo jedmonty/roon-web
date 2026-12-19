@@ -5,6 +5,10 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Play menu on covers**: albums and playlists have a … button on their cover with *Play Now*, *Add Next*, *Queue* and *Start Radio*, so you can play or queue one without opening it. It shows beside the play button when you point at a cover, and all the time on phones and tablets, which had no way to play from a cover before.
+- **Easier to read**: the purple buttons in dark mode and the purple text and … icons in light mode have more contrast (text at least 4.5:1).
+- **Now Playing's *Up next* no longer marks its first track as playing**, and phones no longer show a grey shadow down the left edge of every page (it came from the closed side menu).
+- **Screen readers** now hear the short messages (*Queued …*, *Added next*), which page you're on in the side menu, and whether Shuffle and Repeat are on in the player bar.
 - **Add to playlist**: a track's menu (albums, playlists, Tracks, Folders, History, search) has *Add to playlist*: pick one of your own Roon playlists and the track goes at its end. If several recordings fit, it asks which; if the track is already in the playlist, it asks before adding it again. Goes through Deep Roon's playlist editing, which is experimental. Needs the updated connector.
 - **Tidier banner on phones**: on album, artist and playlist pages the cover or photo is now to the left of the title and *Play now* button instead of above them, at every banner size, and long titles wrap beside it.
 - **Wide screen layouts are your choice**: the large cover or photo beside the list on album and artist pages no longer needs a screen wider than 16:9. It shows in any window at least 1200 pixels wide and 4:3 or wider; a smaller or narrower window has the normal layout. *Allow wide screen layouts* on the Settings page turns it off (on at first).

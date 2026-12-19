@@ -7,7 +7,10 @@
   --muted: #6e6e7a;
   --faint: #a4a4b0;
   --line: #e7e7ed;
-  --accent: #7166f0;
+  /* --accent is for text and lines, --accent-fill for what has --accent-ink on it (buttons).
+     Both give text at least 4.5:1 in both themes (test/client/contrast.test.js). */
+  --accent: #6256ea;
+  --accent-fill: #6256ea;
   --accent-ink: #ffffff;
   --panel: #403ee6;
   --panel-ink: #ffffff;
@@ -24,7 +27,7 @@
   :root:not([data-theme="light"]) {
     --bg: #141418; --side: #1b1b20; --card: #212127; --raise: #26262d;
     --text: #ececf1; --muted: #9b9ba8; --faint: #6c6c78; --line: #2b2b33;
-    --accent: #8d84ff; --panel: #3533c9; --wave: #3d3d47;
+    --accent: #8d84ff; --accent-fill: #6a5eee; --panel: #3533c9; --wave: #3d3d47;
     --shadow: 0 10px 40px rgba(0, 0, 0, .5);
     color-scheme: dark;
   }
@@ -32,7 +35,7 @@
 :root[data-theme="dark"] {
   --bg: #141418; --side: #1b1b20; --card: #212127; --raise: #26262d;
   --text: #ececf1; --muted: #9b9ba8; --faint: #6c6c78; --line: #2b2b33;
-  --accent: #8d84ff; --panel: #3533c9; --wave: #3d3d47;
+  --accent: #8d84ff; --accent-fill: #6a5eee; --panel: #3533c9; --wave: #3d3d47;
   --shadow: 0 10px 40px rgba(0, 0, 0, .5);
   color-scheme: dark;
 }
@@ -51,6 +54,8 @@ input { font: inherit; color: inherit; }
 img { display: block; }
 svg { display: block; flex: none; }
 [hidden] { display: none !important; }
+/* Read out by screen readers, not seen. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
 .app {
@@ -161,7 +166,7 @@ svg { display: block; flex: none; }
 .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .seg span { display: block; padding: 6px 14px; border-radius: 16px; font-size: 14px; white-space: nowrap; }
 .seg label:hover span { background: var(--line); }
-.seg input:checked + span { background: var(--accent); color: var(--accent-ink); }
+.seg input:checked + span { background: var(--accent-fill); color: var(--accent-ink); }
 .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .choice select, .set-btn { font: inherit; font-size: 14px; color: var(--text); background: var(--card); border: 0; border-radius: 19px; height: 38px; padding: 0 14px; max-width: 100%; cursor: pointer; }
 .choice select { border-right: 12px solid transparent; } /* room beside the arrow */
@@ -170,7 +175,7 @@ svg { display: block; flex: none; }
 .set-btn[disabled] { opacity: .4; pointer-events: none; }
 
 /* buttons */
-.split { display: inline-flex; border-radius: 22px; overflow: hidden; background: var(--accent); color: var(--accent-ink); }
+.split { display: inline-flex; border-radius: 22px; overflow: hidden; background: var(--accent-fill); color: var(--accent-ink); }
 .split button { height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 20px; font-size: 14px; }
 .split button + button { border-left: 1px solid rgba(255,255,255,.35); padding: 0 12px; }
 .split button:hover { background: rgba(255,255,255,.12); }
@@ -214,13 +219,25 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 .card-sub { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .hover-play {
   position: absolute; right: 10px; bottom: 10px; width: 44px; height: 44px; border-radius: 50%;
-  background: var(--accent); color: #fff; display: grid; place-items: center;
+  background: var(--accent-fill); color: var(--accent-ink); display: grid; place-items: center;
   opacity: 0; transform: translateY(6px); transition: .18s; box-shadow: var(--shadow);
 }
 .card.round .hover-play { right: 50%; margin-right: -22px; bottom: 12px; }
 .card .hover-play svg { width: 18px; height: 18px; }
 .card:hover .hover-play, .card:focus-within .hover-play { opacity: 1; transform: none; }
-@media (hover: none) { .card .hover-play { display: none; } }
+/* The … on an album's or playlist's cover: a menu of ways to play it. It shows with
+   the play button; a touch screen, which can't hover, shows it all the time instead of
+   that one. The button is 44px for fingers; the disc drawn in it is smaller. */
+.cover-more { position: absolute; left: 10px; bottom: 10px; width: 44px; height: 44px; display: grid; place-items: center; color: var(--text); opacity: 0; transform: translateY(6px); transition: .18s; }
+.cover-more::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--raise); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.cover-more:hover::before { background: var(--card); }
+.cover-more svg { position: relative; width: 20px; height: 20px; }
+.card:hover .cover-more, .card:focus-within .cover-more { opacity: 1; transform: none; }
+@media (hover: none) {
+  .card .hover-play { display: none; }
+  .cover-more { left: auto; right: 2px; bottom: 2px; opacity: 1; transform: none; }
+  .cover-more::before { inset: 6px; }
+}
 
 /* genre tiles (Genres page and "Genres for you" share the .gfy-grid mosaic) */
 .tile {
@@ -248,7 +265,7 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 .row-main > span { display: block; }
 .row-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
 .row-sub { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row .chev, .row .more { color: var(--faint); }
+.row .chev, .row .more { color: var(--muted); }
 .row .more { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; }
 .row .more:hover { background: var(--line); color: var(--text); }
 .row .chev svg, .row .more svg { width: 18px; height: 18px; }
@@ -458,7 +475,7 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 /* The play button on a result's cover: on hover or keyboard focus, always on touch screens */
 .sr-play {
   position: absolute; right: 6px; bottom: 6px; width: 36px; height: 36px; border-radius: 50%;
-  background: var(--accent); color: #fff; display: grid; place-items: center; box-shadow: var(--shadow);
+  background: var(--accent-fill); color: var(--accent-ink); display: grid; place-items: center; box-shadow: var(--shadow);
   opacity: 0; transform: translateY(4px); transition: .18s;
 }
 .sr-item.round .sr-play { right: 50%; margin-right: -18px; bottom: 4px; }
@@ -478,7 +495,7 @@ button.sr-name { text-align: left; }
 .sr-track-lines { font-size: 13px; min-width: 0; }
 .sr-track-lines div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sr-track-lines span { color: var(--muted); }
-.row-more { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--faint); }
+.row-more { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .row-more:hover { background: var(--card); color: var(--text); }
 .row-more svg { width: 18px; height: 18px; }
 @media (max-width: 1100px) {
@@ -803,7 +820,7 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .popover.dsp { min-width: 260px; max-width: min(340px, calc(100vw - 24px)); }
 .dsp-toggle { justify-content: space-between; }
 .dsp-pill { font-size: 12px; padding: 2px 10px; border-radius: 10px; background: var(--card); color: var(--muted); }
-.dsp-pill.on { background: var(--accent); color: #fff; }
+.dsp-pill.on { background: var(--accent-fill); color: var(--accent-ink); }
 .dsp-toggle .dsp-pill { flex: none; }
 .dsp-part { min-width: 0; overflow-wrap: anywhere; }
 .dsp-part small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--muted); }
@@ -857,7 +874,7 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .zone-btn svg { width: 30px; height: 26px; color: var(--text); }
 .zone-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .zone-dsp { font-size: 10px; line-height: 1.2; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.zone-dsp.off { color: var(--faint); }
+.zone-dsp.off { color: var(--muted); }
 
 /* ---------- popover / menus ---------- */
 .popover {
@@ -904,7 +921,7 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .qtool { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; background: var(--card); font-size: 13px; color: var(--text); white-space: nowrap; }
 .qtool svg { width: 15px; height: 15px; }
 .qtool:hover { background: var(--line); }
-.qtool.on { background: var(--accent); color: var(--accent-ink); }
+.qtool.on { background: var(--accent-fill); color: var(--accent-ink); }
 .qtool.clear.armed { background: var(--playhead); color: #fff; }
 .qtool[disabled] { opacity: .4; pointer-events: none; }
 @media (max-width: 420px) { .qtool span { display: none; } .qtool { padding: 0 10px; } }
@@ -1024,9 +1041,9 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
   .app { grid-template-columns: 1fr; }
   .sidebar {
     position: fixed; inset: 0 auto 0 0; width: 260px; z-index: 45; transform: translateX(-100%);
-    transition: transform .22s ease; box-shadow: var(--shadow);
+    transition: transform .22s ease;
   }
-  .sidebar.open { transform: none; }
+  .sidebar.open { transform: none; box-shadow: var(--shadow); } /* only when open: closed, it would show along the screen's edge */
   .scrim.show { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 44; }
   .only-mobile { display: grid; }
   .topbar { padding: 8px 10px; gap: 4px; }

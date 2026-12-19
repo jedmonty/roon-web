@@ -373,13 +373,13 @@ function renderPlayer() {
   const canPlayPause = z && (playing ? z.is_pause_allowed : z.is_play_allowed);
   const loopIcon = st.loop === "loop_one" ? "loopone" : "loop";
   const b = (ctl, ic, label, opts = {}) =>
-    `<button class="tbtn ${opts.cls || ""}${opts.on ? " on" : ""}" data-action="${opts.action || "ctl"}" data-ctl="${ctl}" aria-label="${label}" title="${label}" ${opts.disabled ? "disabled" : ""}>${icon(ic)}</button>`;
+    `<button class="tbtn ${opts.cls || ""}${opts.on ? " on" : ""}" data-action="${opts.action || "ctl"}" data-ctl="${ctl}" aria-label="${label}"${opts.toggle ? ` aria-pressed="${!!opts.on}"` : ""} title="${label}" ${opts.disabled ? "disabled" : ""}>${icon(ic)}</button>`;
   const sq = z ? zoneQuality(z) : null;
   patch($("#transportButtons"), [
     `<button class="tbtn crystal-btn" data-action="signal" aria-label="Signal path${sq ? `: ${QUALITY_LABEL[sq]}` : ""}" title="Signal path${sq ? `: ${QUALITY_LABEL[sq]}` : ""}" ${np ? "" : "disabled"}>${crystalSVG(sq)}</button>`,
     dspBtnHTML(z),
-    b("shuffle", "shuffle", "Shuffle", { cls: "small", action: "setting", on: st.shuffle, disabled: !z }),
-    b("loop", loopIcon, st.loop === "loop_one" ? "Repeat one" : "Repeat", { cls: "small", action: "setting", on: st.loop && st.loop !== "disabled", disabled: !z }),
+    b("shuffle", "shuffle", "Shuffle", { cls: "small", action: "setting", toggle: true, on: st.shuffle, disabled: !z }),
+    b("loop", loopIcon, st.loop === "loop_one" ? "Repeat one" : "Repeat", { cls: "small", action: "setting", toggle: true, on: st.loop && st.loop !== "disabled", disabled: !z }),
     b("previous", "prev", "Previous", { disabled: !z || !z.is_previous_allowed }),
     b("playpause", playing ? "pause" : "play", playing ? "Pause" : "Play", { cls: "main", disabled: !canPlayPause }),
     b("next", "next", "Next", { disabled: !z || !z.is_next_allowed }),

@@ -121,3 +121,43 @@ test("a search result opens through its section and the album's versions page; B
   c.window.history.back();
   await c.until(() => c.$(".search-page"));
 });
+
+test("the … on a playlist's cover plays it without opening it; a person's photo has none", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/browse": () => ({ action: "list", list: { title: "Playlists", count: 2, level: 0 }, items: ["Road Trip", "Sunday"].map((title, i) => ({ title, subtitle: "", hint: "list", item_key: `p${i}` })) }),
+    "/api/quickplay": () => ({ action: "message" }),
+  } });
+  t.after(c.close);
+  c.click('[data-action="nav"][data-id="playlists"]');
+  await c.until(() => c.$$(".grid .cover-more").length === 2);
+  assert.equal(c.$$(".grid .cover-more")[1].getAttribute("aria-label"), "Play options for Sunday");
+  const opened = c.callsTo("/api/browse").length;
+  c.click(c.$$(".grid .cover-more")[1]);
+  assert.deepEqual(c.$$("#popover .menu-item").map((b) => b.textContent.trim()), ["Play Now", "Add Next", "Queue", "Start Radio"]);
+  c.click(c.$$("#popover .menu-item")[2]);
+  await c.until(() => c.text("#toast") === "Queue: Sunday");
+  const { item_key, action, restore_level } = c.callsTo("/api/quickplay")[0].body;
+  assert.deepEqual({ item_key, action, restore_level }, { item_key: "p1", action: "Queue", restore_level: 0 });
+  assert.equal(c.callsTo("/api/browse").length, opened, "the playlist wasn't opened");
+  assert.equal(c.run(`cardHTML({ title: "Kate Bush", hint: "list", item_key: "a" }, 0, true).includes("cover-more")`), false);
+});
+
+test("messages are read out by screen readers: the same text in a live region that's always there", async (t) => {
+  const c = await bootClient({ zones: [makeZone()] });
+  t.after(c.close);
+  const live = c.$("#announce");
+  assert.equal(live.getAttribute("role"), "status");
+  assert.equal(live.hidden, false);
+  assert.equal(live.textContent, "");
+  const real = c.window.setTimeout;
+  let later;
+  c.window.setTimeout = (fn) => { later = fn; return 0; };
+  c.run('toast("Queue: Sunday")');
+  c.window.setTimeout = real;
+  assert.equal(c.text("#toast"), "Queue: Sunday");
+  assert.equal(live.textContent, "Queue: Sunday");
+  assert.equal(c.$("#toast").getAttribute("aria-hidden"), "true", "not read twice");
+  later();
+  assert.equal(c.$("#toast").hidden, true);
+  assert.equal(live.textContent, "", "so the same message is read again next time");
+});

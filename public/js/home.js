@@ -10,7 +10,7 @@ function renderNav() {
   $("#nav").innerHTML = NAV.map((n) =>
     n.section
       ? `<div class="nav-section">${esc(n.section)}</div>`
-      : `<button class="nav-item${S.navId === n.id ? " active" : ""}" data-action="nav" data-id="${n.id}">${icon(n.icon)}<span>${esc(n.title)}</span></button>`
+      : `<button class="nav-item${S.navId === n.id ? " active" : ""}"${S.navId === n.id ? ' aria-current="page"' : ""} data-action="nav" data-id="${n.id}">${icon(n.icon)}<span>${esc(n.title)}</span></button>`
   ).join("");
 }
 
@@ -213,36 +213,61 @@ async function openAlbumByName(title, artist, featuring) { return openByName("al
 async function openArtistByName(name) { return openByName("artists", name); }
 async function openComposerByName(name) { return openByName("composers", name); }
 
-// Find an album, artist or composer by name through Roon's search and open its page on
-// top of the current one. Runs in a session of its own (see bbase), so going
-// from similar artist to similar artist never breaks the pages behind.
+// Is it a person's page (photo, biography)?
+const isPersonKind = (kind) => kind === "artists" || kind === "composers";
+
+// Find an album, artist or composer by name through Roon's search and read its
+// page: Roon's answer, or an error when it isn't there. With `exact`, an album
+// of that name by someone else won't do. Runs in `session` (see lookupSession).
+async function findByName(session, kind, title, artist, { exact = false } = {}) {
+  const call = (body) => api("/api/browse", { ...bbase("search"), session, ...body });
+  const find = async (input) => {
+    const root = await call({ pop_all: true, input });
+    const cat = (root.items || []).find((i) => i.hint === "list" && i.title.toLowerCase() === kind);
+    if (!cat) return null;
+    const list = await call({ item_key: cat.item_key, count: 200 });
+    const items = (list.items || []).filter((i) => i.hint === "list");
+    return items.find((i) => sameTitle(i.title, title) && (!artist || sameTitle(i.subtitle, artist)))
+      || (exact ? null : items.find((i) => sameTitle(i.title, title)));
+  };
+  // A name with an apostrophe that isn't found is tried with the other kind (' or ’).
+  const name = clean(title), other = /['’]/.test(name) ? name.replace(/['’]/g, (c) => (c === "'" ? "’" : "'")) : null;
+  const hit = (await find(name)) || (other && (await find(other)));
+  if (!hit) throw new Error("not found");
+  let r = await call({ item_key: hit.item_key });
+  // Albums with several versions sit behind a page listing them; take the first.
+  if (!isPersonKind(kind) && r.action === "list" && isVersionsPage(r.items || [], title)) r = await call({ item_key: r.items[0].item_key });
+  if (r.action !== "list") throw new Error("not found");
+  return r;
+}
+
+// Start Roon's radio from an album known only by name (Albums, from Deep Roon).
+async function startAlbumRadio(title, artist) {
+  if (!S.zoneId) return toast("Pick a zone first");
+  const session = lookupSession();
+  setBusy(true);
+  try {
+    const r = await findByName(session, "albums", title, artist, { exact: true });
+    const play = (r.items || []).find((i) => i.hint === "action_list" && PLAY_GROUP.test(i.title));
+    if (!play) throw new Error("not found");
+    const res = await api("/api/quickplay", { ...bbase("search"), session, item_key: play.item_key, action: "Start Radio" });
+    feedback(res, `Start Radio: ${clean(title)}`);
+  } catch (e) { toast(e.message === "not found" ? `Couldn’t find “${clean(title)}” in Roon to start its radio` : e.message); }
+  finally { setBusy(false); }
+}
+
+// Find it and open its page on top of the current one, in a session of its own,
+// so going from similar artist to similar artist never breaks the pages behind.
 async function openByName(kind, title, artist, featuring) {
   const from = cur();
   const t = ++S.token;
   const h = "search";
   const session = lookupSession();
-  const call = (body) => api("/api/browse", { ...bbase(h), session, ...body });
-  const round = kind === "artists" || kind === "composers"; // a person's page (photo, biography)
+  const round = isPersonKind(kind);
   setBusy(true);
   try {
-    const find = async (input) => {
-      const root = await call({ pop_all: true, input });
-      const cat = (root.items || []).find((i) => i.hint === "list" && i.title.toLowerCase() === kind);
-      if (!cat) return null;
-      const list = await call({ item_key: cat.item_key, count: 200 });
-      const items = (list.items || []).filter((i) => i.hint === "list");
-      return items.find((i) => sameTitle(i.title, title) && (!artist || sameTitle(i.subtitle, artist)))
-        || items.find((i) => sameTitle(i.title, title));
-    };
-    // A name with an apostrophe that isn't found is tried with the other kind (' or ’).
-    const name = clean(title), other = /['’]/.test(name) ? name.replace(/['’]/g, (c) => (c === "'" ? "’" : "'")) : null;
-    const hit = (await find(name)) || (other && (await find(other)));
-    if (!hit) throw new Error("not found");
-    let r = await call({ item_key: hit.item_key });
-    // Albums with several versions sit behind a page listing them; take the first.
-    if (!round && r.action === "list" && isVersionsPage(r.items || [], title)) r = await call({ item_key: r.items[0].item_key });
+    const r = await findByName(session, kind, title, artist);
     if (t !== S.token || cur() !== from) return;
-    if (r.action !== "list") throw new Error("not found");
     if (from) from.scroll = view.scrollTop;
     const page = makePage(r, { hierarchy: h, round, session, from: { title, image_key: r.list && r.list.image_key } });
     if (featuring) { page.featuring = featuring; page.featuringBy = clean(artist || ""); }

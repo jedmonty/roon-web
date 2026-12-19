@@ -27,13 +27,15 @@ function artImg(src, { round = false, name = "", lazy = true } = {}) {
 }
 
 // A cover in a grid (albums, artists, playlists …): the art and the text open
-// it, an optional Play button shows on hover. `open` and `play` are the data
-// attributes that say what clicking does (already escaped), e.g. 'data-i="3"'.
-function coverCard({ src, round = false, title, sub, open, play }) {
+// it, optional Play and … buttons show on hover (a touch screen always shows
+// the …, whose menu starts with Play Now). `open`, `play` and `more` are the
+// data attributes that say what clicking does (already escaped), e.g. 'data-i="3"'.
+function coverCard({ src, round = false, title, sub, open, play, more }) {
   return `<div class="card${round ? " round" : ""}">
     <div class="art-wrap">
       <button class="art${src ? "" : " placeholder"}" ${open} aria-label="${esc(title)}">${artImg(src, { round, name: title })}</button>
       ${play ? `<button class="hover-play" ${play} aria-label="Play ${esc(title)}">${icon("play")}</button>` : ""}
+      ${more ? `<button class="cover-more" ${more} aria-label="Play options for ${esc(title)}" title="Play options">${icon("more")}</button>` : ""}
     </div>
     <button class="card-text" ${open} tabindex="-1">
       <div class="card-title">${esc(title)}</div>

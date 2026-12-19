@@ -17,17 +17,18 @@ const NowPlaying = {
   quietOn: lsGet("roonweb.quiet") === "on", // quiet mode (the dimming after 30 s): off unless chosen
 };
 
-// edit: with a handle and a ✕ on each row after the playing one (queue-edit.js)
-function queueItemsHTML(items, limit, edit = false) {
+// drawer: the queue panel's list, which starts with the playing track (marked), and has
+// a handle and a ✕ on each row after it (queue-edit.js). Now Playing's has only what's next.
+function queueItemsHTML(items, limit, drawer = false) {
   if (items == null) return `<div class="spinner"></div>`;
   if (!items.length) return `<div class="empty"><p>The queue is empty.</p></div>`;
   return items.slice(0, limit).map((q, idx) => {
-    const row = `<button class="qitem${idx === 0 ? " current" : ""}" data-qid="${esc(q.queue_item_id)}">
+    const row = `<button class="qitem${drawer && idx === 0 ? " current" : ""}" data-qid="${esc(q.queue_item_id)}">
       ${q.image_key ? `<img loading="lazy" src="${esc(img(q.image_key, 96))}" alt="">` : `<span class="ph"></span>`}
       <div><div class="t">${esc(clean((q.two_line || q.one_line).line1))}</div><div class="s">${esc(clean((q.two_line || {}).line2 || ""))}</div></div>
       <span class="d">${q.length ? fmtTime(q.length) : ""}</span>
     </button>`;
-    return edit ? queueEditRowHTML(q, idx, row) : row;
+    return drawer ? queueEditRowHTML(q, idx, row) : row;
   }).join("");
 }
 function renderQueue() {

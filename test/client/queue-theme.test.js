@@ -21,7 +21,7 @@ test("the queue drawer asks for the zone's queue and lists it", async (t) => {
   c.push({ type: "queue", zone_id: "z1", items: queue });
   assert.equal(c.text(".queue-count"), "2 up next");
   assert.deepEqual(c.$$("#queueDrawer .qitem .t").map((x) => x.textContent), ["Dream On", "Walk This Way", "Sweet Emotion"]);
-  assert.ok(c.$("#queueDrawer .qitem.current"));
+  assert.deepEqual(c.$$("#queueDrawer .qitem.current .t").map((x) => x.textContent), ["Dream On"]);
 });
 
 test("Clear needs a second tap, then clears what's after the playing track", async (t) => {

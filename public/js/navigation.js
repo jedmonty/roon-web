@@ -432,6 +432,12 @@ async function runAction(item) {
   } catch (e) { toast(e.message); }
 }
 
+// The … on an album's or playlist's cover: the ways to play it, without opening it.
+function showCoverActions(page, item, anchor) {
+  actionMenu(anchor, clean(item.title), PLAY_ACTIONS.map((title) => ({ title, run: () => quickPlay(item, page, title) })));
+}
+
+// Play an item of a list (its cover's play button). action: another way to play it, by name.
 async function quickPlay(item, page = cur(), action) {
   if (!S.zoneId) return toast("Pick a zone first");
   try {
@@ -439,7 +445,7 @@ async function quickPlay(item, page = cur(), action) {
       ...bbase(page.hierarchy, page), item_key: item.item_key, restore_level: page.list.level, action, reload: page.items.length,
     });
     applyFresh(page, res);
-    feedback(res, `Playing ${clean(item.title).replace(/^play\s+/i, "")}`);
+    feedback(res, `${action && action !== "Play Now" ? `${action}:` : "Playing"} ${clean(item.title).replace(/^play\s+/i, "")}`);
   } catch (e) { toast(e.message); }
 }
 

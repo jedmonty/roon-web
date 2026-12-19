@@ -112,7 +112,7 @@ function appendFavourites(page, from) {
 }
 const favAlbumCardHTML = (a, i) => coverCard({
   src: thumb(a.image_src, 400), title: a.title, sub: `${clean(a.artist || "")}${a.year ? ` · ${a.year}` : ""}`,
-  open: `data-fav-open="${i}"`, play: `data-fav-play="${i}"`,
+  open: `data-fav-open="${i}"`, play: `data-fav-play="${i}"`, more: `data-fav-more="${i}"`,
 });
 const libArtistCardHTML = (a, i) => coverCard({
   src: thumb(a.image_src, 400), round: true, title: a.name,
@@ -170,6 +170,19 @@ async function playFavourites(body, done) {
     toast(done);
   } catch (e) { toast(e.message); }
   finally { setBusy(false); }
+}
+// The … on an album's cover. Deep Roon plays it by its key; it has no radio for
+// an album, so that goes through Roon's own list (home.js).
+function showFavAlbumActions(page, i, anchor) {
+  const al = page.items[i];
+  if (!al) return;
+  const play = (mode, done) => () => playFavourites({ kind: "album", key: al.key, mode }, done);
+  actionMenu(anchor, al.title, [
+    { title: "Play Now", run: play("now", `Playing ${al.title}`) },
+    { title: "Add Next", run: play("next", `Add Next: ${al.title}`) },
+    { title: "Queue", run: play("queue", `Queued ${al.title}`) },
+    { title: "Start Radio", run: () => startAlbumRadio(al.title, clean(al.artist || "")) },
+  ]);
 }
 function showFavTrackActions(page, i, anchor) {
   const t = page.items[i];

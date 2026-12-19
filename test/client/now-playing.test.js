@@ -39,6 +39,7 @@ test("Up next hides when nothing follows the playing track, and comes back when 
   c.push({ type: "queue", zone_id: "z1", items: [q(1, "Dream On"), q(2, "Walk This Way")] });
   assert.equal(c.$("#nowPlaying .np-side").hidden, false);
   assert.deepEqual(c.$$("#npQueue .qitem .t").map((x) => x.textContent), ["Walk This Way"]);
+  assert.equal(c.$("#npQueue .qitem.current"), null, "what's next isn't marked as playing");
   c.push({ type: "queue", zone_id: "z1", items: [] });
   assert.equal(c.$("#nowPlaying .np-side").hidden, true);
 });

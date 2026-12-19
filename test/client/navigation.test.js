@@ -18,6 +18,7 @@ test("the sidebar lists every page and marks the current one", async (t) => {
   assert.equal(c.text("#nav .nav-item.active"), "Home");
   c.click('[data-action="nav"][data-id="history"]');
   await c.until(() => c.text("#nav .nav-item.active") === "History");
+  assert.deepEqual(c.$$("#nav [aria-current]").map((b) => [b.textContent.trim(), b.getAttribute("aria-current")]), [["History", "page"]]);
 });
 
 /* ---------- Back, Forward and page addresses (browser history) ---------- */

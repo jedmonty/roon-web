@@ -79,3 +79,14 @@ test("phones: the search box text is 16px (no zoom on tap in iOS), and while sea
   assert.match(phone, /\.topbar\.searching \.search-cancel \{ display: block; \}/);
   assert.match(css, /\.search-cancel \{ display: none;/, "no Cancel on wider screens");
 });
+
+test("phones: the closed side menu casts no shadow along the screen's edge", () => {
+  const phone = [...css.matchAll(/@media \(max-width: 820px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
+  assert.doesNotMatch(/\.sidebar \{([^}]*)\}/.exec(phone)[1], /box-shadow/);
+  assert.match(phone, /\.sidebar\.open \{[^}]*box-shadow: var\(--shadow\);/);
+});
+
+test("touch screens always show the … on a cover (they can't hover), big enough for a finger", () => {
+  assert.match(css, /@media \(hover: none\) \{\s*\.card \.hover-play \{ display: none; \}\s*\.cover-more \{[^}]*opacity: 1;/);
+  assert.match(css, /\n\.cover-more \{[^}]*width: 44px; height: 44px;/);
+});

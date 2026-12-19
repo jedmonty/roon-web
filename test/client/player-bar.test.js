@@ -86,6 +86,11 @@ test("shuffle toggles; repeat cycles off → all → one → off", async (t) => 
   }
   assert.deepEqual(loops, ["loop", "loop_one", "disabled"]);
   assert.equal(btn(c, "loop").getAttribute("aria-label"), "Repeat"); // shown at once: the last click turned it off
+  assert.equal(btn(c, "loop").getAttribute("aria-pressed"), "false");
+  c.push({ type: "zones", zones: [makeZone({ settings: { shuffle: true, loop: "loop_one" } })] });
+  await c.until(() => btn(c, "shuffle").getAttribute("aria-pressed") === "true");
+  assert.equal(btn(c, "loop").getAttribute("aria-pressed"), "true");
+  assert.equal(btn(c, "next").hasAttribute("aria-pressed"), false, "only the buttons that stay on or off");
 });
 
 test("tapping Auto radio twice quickly sends on then off, not the same value twice", async (t) => {

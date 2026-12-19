@@ -9,10 +9,11 @@
 let toastTimer;
 function toast(msg) {
   const t = $("#toast");
-  t.textContent = msg;
+  t.textContent = $("#announce").textContent = msg;
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+  // Emptied too, so the same message later on is read out again.
+  toastTimer = setTimeout(() => { t.hidden = true; $("#announce").textContent = ""; }, 2600);
 }
 
 function openSidebar() { $("#sidebar").classList.add("open"); $("#scrim").classList.add("show"); }
@@ -80,7 +81,7 @@ document.addEventListener("click", (e) => {
     const fo = e.target.closest("[data-fav-open]");
     if (fo) { const al = page.items[Number(fo.dataset.favOpen)]; return al && openAlbumByName(al.title, clean(al.artist || "")); }
     const fm = e.target.closest("[data-fav-more]");
-    if (fm) return showFavTrackActions(page, Number(fm.dataset.favMore), fm);
+    if (fm) return (page.favKind === "albums" ? showFavAlbumActions : showFavTrackActions)(page, Number(fm.dataset.favMore), fm);
     const fr = e.target.closest("[data-fav-track]");
     if (fr) return showFavTrackActions(page, Number(fr.dataset.favTrack), fr);
     return;
@@ -91,7 +92,10 @@ document.addEventListener("click", (e) => {
   const play = e.target.closest("[data-play]");
   if (play) return quickPlay(page.items[Number(play.dataset.play)], page);
   const more = e.target.closest("[data-more]");
-  if (more) return showActions(page.items[Number(more.dataset.more)], more);
+  if (more) {
+    const item = page.items[Number(more.dataset.more)];
+    return item.hint === "list" ? showCoverActions(page, item, more) : showActions(item, more); // a cover, or a track
+  }
   const it = e.target.closest("[data-i]");
   if (it) return openItem(page.items[Number(it.dataset.i)], it, { round: it.dataset.round === "1" });
 });

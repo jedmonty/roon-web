@@ -304,14 +304,14 @@ function pageHeartOf(page) {
   if (page.round) return { kind: page.hierarchy === "composers" ? "composer" : "artist", title };
   return null;
 }
-const pageHeartHTML = (h) => {
+const heartHTML = (h, action) => {
   const label = h.favorite ? "Remove from favourites" : "Add to favourites";
-  return `<button class="fav-toggle page-heart${h.favorite ? " on" : ""}" data-action="page-heart" aria-pressed="${!!h.favorite}" aria-label="${label}" title="${label}">${icon("heart")}</button>`;
+  return `<button class="fav-toggle page-heart${h.favorite ? " on" : ""}" data-action="${action}" aria-pressed="${!!h.favorite}" aria-label="${label}" title="${label}">${icon("heart")}</button>`;
 };
 function showPageHeart(page) {
   const slot = $("#pageHeart");
   if (!slot || cur() !== page) return;
-  slot.innerHTML = page.heart && page.heart.found ? pageHeartHTML(page.heart) : "";
+  slot.innerHTML = page.heart && page.heart.found ? heartHTML(page.heart, "page-heart") : "";
 }
 async function loadPageHeart(page) {
   const id = pageHeartOf(page);
@@ -322,18 +322,21 @@ async function loadPageHeart(page) {
   }
   if (page.heart) showPageHeart(page);
 }
-ACTIONS["page-heart"] = async () => {
-  const page = cur();
-  const id = page && pageHeartOf(page);
-  if (!id || !page.heart || !page.heart.found || page.heart.busy) return;
-  const was = page.heart.favorite;
-  page.heart.busy = true;
-  page.heart.favorite = !was; // shown at once; put back if Roon refuses
-  showPageHeart(page);
+// Heart it, or take the heart away. id: what it's on; heart: { found, favorite }; show: draws it again.
+async function toggleHeart(id, heart, show) {
+  if (!id || !heart || !heart.found || heart.busy) return;
+  const was = heart.favorite;
+  heart.busy = true;
+  heart.favorite = !was; // shown at once; put back if Roon refuses
+  show();
   try {
     const r = await api("/api/favourite", { ...id, on: !was });
-    page.heart.favorite = r.favorite;
+    heart.favorite = r.favorite;
     toast(r.note || `${r.favorite ? "Added to" : "Removed from"} favourites: ${id.title}`);
-  } catch (e) { page.heart.favorite = was; toast(e.message); }
-  finally { page.heart.busy = false; showPageHeart(page); }
+  } catch (e) { heart.favorite = was; toast(e.message); }
+  finally { heart.busy = false; show(); }
+}
+ACTIONS["page-heart"] = () => {
+  const page = cur();
+  if (page) return toggleHeart(pageHeartOf(page), page.heart, () => showPageHeart(page));
 };

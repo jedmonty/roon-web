@@ -142,6 +142,9 @@ class FakeTransport {
   mute(o, how, cb) { this.rec("mute", [o.output_id || o, how], cb); }
   change_settings(z, s, cb) { this.rec("change_settings", [z.zone_id, s], cb); }
   play_from_here(z, id, cb) { this.rec("play_from_here", [z.zone_id, id], cb); }
+  transfer_zone(from, to, cb) { this.rec("transfer_zone", [from.zone_id, to.zone_id], cb); }
+  group_outputs(outs, cb) { this.rec("group_outputs", [outs.map((o) => o.output_id)], cb); }
+  ungroup_outputs(outs, cb) { this.rec("ungroup_outputs", [outs.map((o) => o.output_id)], cb); }
   subscribe_zones() {}
   // Like Roon: answers "Subscribed" with the queue, can push "Changed", and can be unsubscribed.
   subscribe_queue(z, max, cb) {

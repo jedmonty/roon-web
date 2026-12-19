@@ -86,6 +86,28 @@ test("phones: the closed side menu casts no shadow along the screen's edge", () 
   assert.match(phone, /\.sidebar\.open \{[^}]*box-shadow: var\(--shadow\);/);
 });
 
+const phoneCss = [...css.matchAll(/@media \(max-width: 820px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
+
+test("phones: tabs along the bottom, and what covers the page stops above them and the player bar", () => {
+  assert.match(css, /\n\.tabbar \{ display: none; \}/, "no tabs on wider screens");
+  assert.match(phoneCss, /\.tabbar \{[^}]*display: grid;[^}]*env\(safe-area-inset-bottom\)/);
+  assert.match(phoneCss, /\.app \{ grid-template-columns: minmax\(0, 1fr\); grid-template-rows: 1fr var\(--player-h\) var\(--tabs-h\);/);
+  for (const sel of [/\.drawer \{([^}]*)\}/, /\.nowplaying \{ position([^}]*)\}/, /\.toast \{([^}]*)\}/]) {
+    assert.match(sel.exec(css)[1], /var\(--player-h\) \+ var\(--tabs-h\)/, String(sel));
+  }
+});
+
+test("phones: the slim bar keeps play, next and the zone; the rest shows with Now Playing, in buttons big enough for a finger", () => {
+  const hidden = /body:not\(\.np-showing\) \.player :is\(([^{]*)\) \{ display: none; \}/.exec(phoneCss)[1];
+  for (const gone of [".seek", ".crystal-btn", ".dsp-btn", "#radioBtn", "#volBtn", "shuffle", "loop", "previous", "queue"]) assert.ok(hidden.includes(gone), gone);
+  for (const stays of ["playpause", "next", "zone-btn", "np-mini"]) assert.ok(!hidden.includes(stays), stays);
+  assert.match(phoneCss, /\.tbtn, \.player \.icon-btn \{ width: 44px; height: 44px; \}/);
+  // Every control hidden from the slim bar has a place in the full one (the queue is at the top of Now Playing)
+  for (const placed of ['[data-ctl="shuffle"]', '[data-ctl="previous"]', '[data-ctl="loop"]', ".crystal-btn", ".dsp-btn", "#radioBtn", "#volBtn"]) {
+    assert.ok(phoneCss.includes(`.player ${placed} { grid-area:`), placed);
+  }
+});
+
 test("touch screens always show the … on a cover (they can't hover), big enough for a finger", () => {
   assert.match(css, /@media \(hover: none\) \{\s*\.card \.hover-play \{ display: none; \}\s*\.cover-more \{[^}]*opacity: 1;/);
   assert.match(css, /\n\.cover-more \{[^}]*width: 44px; height: 44px;/);

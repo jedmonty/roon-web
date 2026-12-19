@@ -78,3 +78,35 @@ test("a change forgets the cached favourites lists, so the next look is up to da
   await call("/api/favourite", { kind: "artist", name: "The Beatles", on: true });
   assert.deepEqual(await faves(), ["The Beatles"], "not the cached, empty list");
 });
+
+/* ---------- the track in Now Playing ---------- */
+
+const songs = [
+  { key: "301", title: "Dreams", artist: "Fleetwood Mac", album: "Rumours" },
+  { key: "305", title: "Dreams", artist: "Fleetwood Mac", album: "The Dance" },
+  { key: "306", title: "Dreams", artist: "Someone Else", album: "Rumours" },
+];
+const trackTools = () => ({ ...tools(), roon_tracks: (a) => {
+  const rows = songs.filter((x) => (!a.text || x.title.toLowerCase().includes(a.text.toLowerCase())) && (!a.favorites || hearted.has(x.key)));
+  return { total: rows.length, rows };
+} });
+const trackUrl = (o) => `/api/favourite?${new URLSearchParams({ kind: "track", ...o })}`;
+
+test("a track is hearted by its title, artist and album: that recording, not another one", async () => {
+  stubDeep(env.deep, trackTools());
+  const dance = { title: "Dreams", artist: "Fleetwood Mac", album: "The Dance" };
+  assert.deepEqual((await call(trackUrl(dance))).body, { found: true, favorite: false });
+  const r = await call("/api/favourite", { kind: "track", ...dance, on: true });
+  assert.equal(r.body.favorite, true);
+  assert.deepEqual(env.deep.calls.filter((x) => x.tool === "roon_favorite").map((x) => x.args), [{ kind: "track", key: "305", on: true }]);
+  assert.equal((await call(trackUrl(dance))).body.favorite, true);
+  assert.equal((await call(trackUrl({ ...dance, album: "Rumours" }))).body.favorite, false);
+});
+
+test("a track that isn't in the library, or that several could be, gets no heart", async () => {
+  stubDeep(env.deep, trackTools());
+  assert.deepEqual((await call(trackUrl({ title: "Dreams", artist: "Fleetwood Mac", album: "Live" }))).body, { found: false });
+  assert.deepEqual((await call(trackUrl({ title: "Dreams", artist: "Fleetwood Mac" }))).body, { found: false }, "two recordings fit");
+  assert.equal((await call("/api/favourite", { kind: "track", title: "Dreams", artist: "Fleetwood Mac", on: true })).status, 404);
+  assert.equal(env.deep.calls.filter((x) => x.tool === "roon_favorite").length, 0);
+});

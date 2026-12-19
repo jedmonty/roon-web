@@ -9,6 +9,7 @@
 function setBusy(on) { document.body.classList.toggle("busy", on); }
 
 async function openNav(id, opts = {}) {
+  if (id === "library") return openLibrary(); // tabs.js
   const nav = NAV.find((n) => n.id === id);
   if (!nav) return;
   S.navId = id;
@@ -37,7 +38,7 @@ async function openNav(id, opts = {}) {
   // Albums only switches to the favourites grid when its heart is on.
   // opts.browse forces Roon's plain list (used when Deep Roon can't help).
   if (LIB_SORTS[id] && !opts.browse) {
-    S.stack = [{ kind: "favs", nav, favKind: id, all: !Library.favOn[id], sort: libSort(id), items: null, total: 0 }];
+    S.stack = [{ kind: "favs", nav, favKind: id, all: !Library.favOn[id], sort: libSort(id), items: null, total: 0, start: 0, q: "" }];
     render();
     navigated(cur(), route);
     loadFavourites(cur(), true);
@@ -216,6 +217,7 @@ function openAt(route) {
      #/nav/albums                a sidebar page (albums, tracks, genres, history …)
      #/nav/genres/Pop%2FRock     …and pages opened from it, by title
      #/settings                  the Settings page
+     #/library                   the Library page (phones' Library tab)
      #/search/dreams[/Albums/…]  search results and pages opened from them
      #/album/<title>/<artist>    an album opened by name (Home, History, links);
                                  "~~<name>" after the artist: opened from that artist's Appearances
@@ -263,6 +265,7 @@ async function openRoute(route) {
   let rest = [];
   if (!kind) return openNav("home");
   if (kind === "settings") return openSettings();
+  if (kind === "library") return openLibrary();
   if ((kind === "nav" && a === "folders") || kind === "folders") {
     S.navId = "folders"; renderNav();
     return openFolders(segs.slice(kind === "nav" ? 2 : 1).map(dec), { stack: true });

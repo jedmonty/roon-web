@@ -1,0 +1,133 @@
+"use strict";
+// Arranging Home, its Daily Mixes, the play buttons on Recent activity and the random album.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { bootClient, makeZone, tick } = require("../helpers/client");
+
+const ok = () => ({ ok: true });
+const mixes = { available: true, mixes: [{ key: "m1", name: "The Lanterns Mix", kind: "artist", with: ["Mara Quill", "Ida Marsh"], image_src: "/api/dimage/a" }, { key: "m2", name: "Folk <b>Mix</b>", kind: "genre", with: [], image_src: null }] };
+const shelves = { available: true, played: [{ key: "101", title: "Rumours", artist: "Fleetwood Mac", at: Date.now() - 3600000 }, { key: null, title: "Streamed Once", artist: "Someone", at: Date.now() }], added: [] };
+const gfy = { available: true, days: 90, genres: [{ name: "Jazz", plays: 3, artist: "X", path: ["Jazz"] }] };
+async function home(t, o = {}) {
+  const c = await bootClient({ zones: [makeZone()], ...o, routes: { "/api/mixes": () => mixes, "/api/shelves": () => shelves, "/api/genres-for-you": () => gfy, "/api/mixes/play": ok, "/api/favourites/play": ok, ...o.routes } });
+  t.after(c.close);
+  await c.until(() => c.$(".page.home"));
+  return c;
+}
+// Home's sections as they come down the page
+const NAMES = { stats: "stats", activitySec: "activity", mixesSec: "mixes", gfy: "genres" };
+const down = (c) => [...c.$(".page.home").children].slice(1).map((e) => NAMES[e.id] || NAMES[e.className] || (e.classList.contains("later") ? "start" : "zones"));
+const usual = ["stats", "activity", "mixes", "zones", "genres", "start"];
+const saved = (c) => c.window.localStorage.getItem("roonweb.home");
+const move = (c, id, by) => { const b = c.$(`#popover [data-home-id="${id}"][data-home-move="${by}"]`); b.focus(); c.click(b); };
+const show = (c, id, on) => { const b = c.$(`#popover [data-home-show="${id}"]`); b.checked = on; b.dispatchEvent(new c.window.Event("change", { bubbles: true })); };
+
+test("Home starts in its usual order; sections can be moved and hidden, and it's remembered", async (t) => {
+  const c = await home(t);
+  assert.deepEqual(down(c), usual);
+  c.click('[data-action="arrange-home"]');
+  assert.equal(c.$$("#popover .arr-row").length, 6);
+  move(c, "zones", -1); move(c, "zones", -1); move(c, "zones", -1);
+  assert.deepEqual(down(c), ["zones", "stats", "activity", "mixes", "genres", "start"], "seen at once behind the panel");
+  assert.ok(c.document.activeElement.matches('#popover [data-home-id="zones"][data-home-move="1"]'), "up is off at the top: the keyboard moves to down");
+  show(c, "start", false);
+  show(c, "stats", false);
+  assert.deepEqual(down(c), ["zones", "activity", "mixes", "genres"]);
+  assert.deepEqual(JSON.parse(saved(c)), { order: ["zones", "stats", "activity", "mixes", "genres", "start"], hidden: ["stats", "start"] });
+  const d = await home(t, { storage: { "roonweb.home": saved(c) } });
+  assert.deepEqual(down(d), ["zones", "activity", "mixes", "genres"]);
+});
+
+test("hidden sections aren't loaded; they are when they're shown again", async (t) => {
+  const c = await home(t, { storage: { "roonweb.home": JSON.stringify({ order: usual, hidden: ["stats", "activity", "mixes", "genres"] }) } });
+  await tick(20);
+  for (const p of ["/api/stats", "/api/shelves", "/api/mixes", "/api/genres-for-you"]) assert.equal(c.callsTo(p).length, 0, p);
+  c.push({ type: "history" }); // something was played
+  await tick(20);
+  assert.equal(c.callsTo("/api/shelves").length, 0);
+  c.click('[data-action="arrange-home"]');
+  show(c, "mixes", true);
+  await c.until(() => c.$("#mixesSec .strip-card"));
+});
+
+test("everything hidden says how to get it back; one button puts the usual order back", async (t) => {
+  const c = await home(t, { storage: { "roonweb.home": JSON.stringify({ order: [...usual].reverse(), hidden: usual }) } });
+  assert.match(c.text(".page.home .empty"), /Every section of Home is hidden/);
+  c.click('[data-action="arrange-home"]');
+  c.click("#popover [data-home-reset]");
+  assert.deepEqual(down(c), usual);
+  assert.equal(saved(c), "");
+  assert.equal(c.$("#popover [data-home-reset]").disabled, true);
+});
+
+test("a saved order that's damaged or from another version still shows every section once", async (t) => {
+  for (const [stored, want] of [["not json", usual], ["null", usual], ['{"order":"zones","hidden":5}', usual],
+    ['{"order":["start","gone","start","zones"],"hidden":["gone"]}', ["stats", "activity", "mixes", "start", "zones", "genres"]]]) {
+    const c = await home(t, { storage: { "roonweb.home": stored } });
+    assert.deepEqual(down(c).sort(), [...usual].sort(), stored);
+    assert.equal(down(c).length, 6);
+    if (want === usual) assert.deepEqual(down(c), usual, stored);
+    else assert.ok(down(c).indexOf("start") < down(c).indexOf("zones"), "what was arranged keeps its order");
+  }
+});
+
+test("Home can be arranged from Settings too, where it doesn't redraw the page", async (t) => {
+  const c = await home(t);
+  c.run("openSettings()");
+  await c.until(() => c.$('.set-btn[data-action="arrange-home"]'));
+  c.click('.set-btn[data-action="arrange-home"]');
+  show(c, "genres", false);
+  assert.ok(c.$('.set-btn[data-action="arrange-home"]'), "still on Settings");
+  c.run('openNav("home")');
+  await c.until(() => c.$(".page.home"));
+  assert.ok(!down(c).includes("genres"));
+});
+
+test("Daily Mixes: the cover's button plays one, the card offers Play Now, Add Next and Queue", async (t) => {
+  const c = await home(t);
+  await c.until(() => c.$$("#mixStrip .strip-card").length === 2);
+  assert.equal(c.$("#mixesSec").hidden, false);
+  assert.equal(c.text("#mixStrip .card-sub"), "With Mara Quill, Ida Marsh");
+  assert.equal(c.$("#mixStrip b"), null, "a name can't add markup");
+  c.click('#mixStrip [data-action="play-mix"]');
+  await c.until(() => c.text("#toast") === "Playing The Lanterns Mix");
+  assert.deepEqual(c.callsTo("/api/mixes/play")[0].body, { zone_id: "z1", key: "m1", mode: "now" });
+  c.click('#mixStrip [data-action="mix-menu"]');
+  assert.deepEqual(c.$$("#popover .menu-item").map((b) => b.textContent.trim()), ["Play Now", "Add Next", "Queue"]);
+  c.click(c.$$("#popover .menu-item")[2]);
+  await c.until(() => c.callsTo("/api/mixes/play").length === 2);
+  assert.equal(c.callsTo("/api/mixes/play")[1].body.mode, "queue");
+});
+
+test("no mixes, no section; one that's gone says so and today's are read again", async (t) => {
+  const none = await home(t, { routes: { "/api/mixes": () => ({ available: false, mixes: [] }) } });
+  await none.until(() => none.callsTo("/api/mixes").length);
+  await tick(10);
+  assert.equal(none.$("#mixesSec").hidden, true);
+  const c = await home(t, { routes: { "/api/mixes/play": () => ({ __status: 404, body: { error: "That mix isn’t there any more" } }) } });
+  await c.until(() => c.$("#mixStrip .strip-card"));
+  c.click('#mixStrip [data-action="play-mix"]');
+  await c.until(() => c.text("#toast") === "That mix isn’t there any more" && c.callsTo("/api/mixes").length === 2);
+});
+
+test("Recent activity: a play button on albums Roon can play by their key; the cover still opens the album", async (t) => {
+  const c = await home(t);
+  await c.until(() => c.$$("#activityStrip .strip-card").length === 2);
+  assert.equal(c.$$("#activityStrip .strip-play").length, 1);
+  assert.equal(c.$("#activityStrip .strip-play").getAttribute("aria-label"), "Play Rumours");
+  c.click("#activityStrip .strip-play");
+  await c.until(() => c.text("#toast") === "Playing Rumours");
+  assert.deepEqual(c.callsTo("/api/favourites/play")[0].body, { zone_id: "z1", kind: "album", key: "101", mode: "now" });
+  assert.equal(c.callsTo("/api/browse").length, 0, "it didn't open the album as well");
+});
+
+test("Random album opens one, and plays nothing", async (t) => {
+  const c = await home(t, { routes: { "/api/random-album": () => ({ key: "7", title: "Slow Tide", artist: "Ida Marsh" }) } });
+  c.click('[data-action="random-album"]');
+  await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Slow Tide"));
+  assert.equal(c.callsTo("/api/favourites/play").length, 0);
+  const d = await home(t, { routes: { "/api/random-album": () => ({ __status: 503, body: { error: "Picking a random album needs Deep Roon, which isn’t running" } }) } });
+  d.click('[data-action="random-album"]');
+  await d.until(() => /needs Deep Roon/.test(d.text("#toast")));
+  assert.equal(d.$('[data-action="random-album"]').disabled, false);
+});

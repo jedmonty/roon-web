@@ -26,7 +26,7 @@ ON_MESSAGE.history = (msg) => {
   const page = cur();
   if (!msg.progress) {
     if (Home.shelves) Home.shelves.at = 0;
-    if (page && page.kind === "home") {
+    if (page && page.kind === "home" && homeShows("activity")) {
       api("/api/shelves").then((d) => { Home.shelves = { ...d, at: Date.now() }; renderActivity(); }).catch(() => {});
     }
   }

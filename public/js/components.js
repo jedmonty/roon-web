@@ -17,6 +17,18 @@ function patch(el, html) {
   return true;
 }
 
+// Redraw (part of) `el`, keeping the keyboard's place: the button or slider that
+// had focus is found again in the new content by its data attributes.
+function keepFocus(el, draw) {
+  const a = document.activeElement;
+  const key = a !== el && el.contains(a) && [...a.attributes].filter((x) => x.name.startsWith("data-")).map((x) => `[${x.name}="${CSS.escape(x.value)}"]`).join("");
+  const r = draw();
+  const again = key && !a.isConnected && el.querySelector(key);
+  if (again) again.focus({ preventScroll: true });
+  return r;
+}
+const patchInPlace = (el, html) => keepFocus(el, () => patch(el, html));
+
 /* ---------- cover art and cards ---------- */
 
 // A picture (src: a finished URL from img() or thumb()), or for a person
@@ -45,14 +57,16 @@ function coverCard({ src, round = false, title, sub, open, play, more }) {
 }
 
 // A card in a sideways-scrolling strip (Home's Recent activity, a genre's
-// shelves): one button. `attrs` say what clicking does (already escaped).
-function stripCard({ src, round = false, title, sub, kicker, attrs }) {
-  return `<button class="strip-card${round ? " round" : ""}" ${attrs}>
+// shelves): one button. `attrs` say what clicking does (already escaped); `play`
+// adds a play button on its cover, as on the grids' cards.
+function stripCard({ src, round = false, title, sub, kicker, attrs, play }) {
+  const card = `<button class="strip-card${round ? " round" : ""}" ${attrs}>
     <div class="art${src ? "" : " placeholder"}">${artImg(src, { round, name: title })}</div>
     ${kicker != null ? `<div class="kicker">${esc(kicker)}</div>` : ""}
     <div class="card-title">${esc(title)}</div>
     ${sub ? `<div class="card-sub">${esc(sub)}</div>` : ""}
   </button>`;
+  return play ? `<div class="strip-cell">${card}<span class="strip-over"><button class="strip-play" ${play} aria-label="Play ${esc(title)}" title="Play">${icon("play")}</button></span></div>` : card;
 }
 
 /* ---------- infinite loading ----------

@@ -12,6 +12,7 @@ function renderNav() {
       ? `<div class="nav-section">${esc(n.section)}</div>`
       : `<button class="nav-item${S.navId === n.id ? " active" : ""}"${S.navId === n.id ? ' aria-current="page"' : ""} data-action="nav" data-id="${n.id}">${icon(n.icon)}<span>${esc(n.title)}</span></button>`
   ).join("");
+  renderTabs(); // phones (tabs.js)
 }
 
 function renderStatus() {
@@ -59,7 +60,9 @@ function render() {
     case "favs": renderFavourites(page); break;
     case "folders": renderFolders(page); break;
     case "settings": renderSettings(page); break;
+    case "library": renderLibraryPage(); break;
   }
+  renderTabs();
   onScroll();
   updateBackBtn();
 }
@@ -89,6 +92,7 @@ const Home = {
   statsRetryMs: 4000,   // how long before asking for them again when one is missing (times the attempt)
   shelves: null,        // Recent activity: played / added
   gfy: null,            // Genres for you
+  mixes: null,          // Roon's Daily Mixes (home-sections.js)
   activityTab: "played", // which Recent activity tab is showing
 };
 
@@ -98,27 +102,33 @@ function renderHome() {
   const st = Home.stats || {};
   const stat = (key, label, ic, nav) =>
     `<button class="stat" data-action="nav" data-id="${nav}">${icon(ic)}<div><b>${fmtNum(st[key])}</b><small>${label}</small></div></button>`;
-  view.innerHTML = `<div class="page home">
-    <h1 class="page-title">${greet}</h1>
-    ${S.paired ? `<div class="stats">
+  const sections = {
+    stats: () => `<div class="stats">
       ${stat("artists", "Artists", "artist", "artists")}
       ${stat("albums", "Albums", "album", "albums")}
       ${stat("tracks", "Tracks", "track", "tracks")}
       ${stat("composers", "Composers", "composer", "composers")}
-    </div>
-    <section class="home-sec" id="activitySec" hidden>
+    </div>`,
+    activity: () => `<section class="home-sec" id="activitySec" hidden>
       <h2 class="section-title">Recent activity</h2>
       <div class="panel light" id="activity"></div>
-    </section>
-    <section class="home-sec">
+    </section>`,
+    mixes: () => `<section class="home-sec" id="mixesSec" hidden>
+      <h2 class="section-title">Daily Mixes</h2>
+      <div class="panel light">
+        <div class="panel-tabs"><p class="panel-sub">New ones every day, made by Roon from what you play</p>${stripNavHTML("mix-scroll")}</div>
+        <div class="strip" id="mixStrip"></div>
+      </div>
+    </section>`,
+    zones: () => `<section class="home-sec">
       <h2 class="section-title">Zones</h2>
       <div class="panel light">
         <p class="panel-sub">Tap a zone to control it</p>
         <div class="zone-cards" id="homeZones"></div>
       </div>
-    </section>
-    <section class="gfy" id="gfy" hidden></section>
-    <section class="later">
+    </section>`,
+    genres: () => `<section class="gfy" id="gfy" hidden></section>`,
+    start: () => `<section class="later">
       <h3>Start<br>somewhere</h3>
       <div>
         <p>Dig into your library, tune in to live radio, or search for anything.</p>
@@ -129,28 +139,43 @@ function renderHome() {
           <button class="chip" data-action="focus-search">Search</button>
         </div>
       </div>
-    </section>` : notPairedHTML()}
+    </section>`,
+  };
+  const shown = homeLayout().filter((s) => s.shown).map((s) => s.id); // home-sections.js
+  view.innerHTML = `<div class="page home">
+    <div class="home-head"><h1 class="page-title">${greet}</h1>${S.paired ? `<div class="home-tools">
+      <button class="chip" data-action="random-album" title="Open an album picked at random">${icon("dice")}<span>Random album</span></button>
+      <button class="icon-btn" data-action="arrange-home" aria-label="Arrange Home" title="Arrange Home">${icon("sliders")}</button></div>` : ""}</div>
+    ${S.paired ? shown.map((id) => sections[id]()).join("") || `<div class="empty"><p>Every section of Home is hidden. Choose what shows with the button at the top.</p></div>` : notPairedHTML()}
   </div>`;
   setTitle(greet);
   if (S.paired) {
     renderHomeZones();
     renderActivity();
     renderGenresForYou();
-    if (!Home.gfy || Date.now() - Home.gfy.at > 30 * 60000) {
+    renderMixes();
+    const want = (id, had, forMs) => shown.includes(id) && (!had || Date.now() - had.at > forMs);
+    if (want("mixes", Home.mixes, 30 * 60000)) loadMixes();
+    if (want("genres", Home.gfy, 30 * 60000)) {
       api("/api/genres-for-you").then((d) => {
         Home.gfy = { ...d, at: Date.now() };
         renderGenresForYou();
       }).catch(() => {});
     }
-    if (!Home.shelves || Date.now() - Home.shelves.at > 60000) {
+    if (want("activity", Home.shelves, 60000)) {
       api("/api/shelves").then((d) => {
         Home.shelves = { ...d, at: Date.now() };
         renderActivity();
       }).catch(() => {});
     }
-    if (!Home.stats) { Home.stats = {}; loadStats(); }
+    if (shown.includes("stats") && !Home.stats) { Home.stats = {}; loadStats(); }
   }
 }
+// The arrows that scroll a strip of covers sideways
+const stripNavHTML = (action) => `<span class="panel-nav">
+    <button class="pnav" data-action="${action}" data-dir="-1" aria-label="Scroll left">${icon("back")}</button>
+    <button class="pnav" data-action="${action}" data-dir="1" aria-label="Scroll right">${icon("chevron")}</button>
+  </span>`;
 
 // The library counts. A count the connector couldn't read (null) or a failed ask is tried
 // again a few times, a little later each time, rather than leaving dashes until Home is reopened.
@@ -158,7 +183,7 @@ function loadStats(attempt = 1) {
   const again = () => { if (attempt < 4) setTimeout(() => loadStats(attempt + 1), Home.statsRetryMs * attempt); else Home.stats = null; };
   api("/api/stats").then((s) => {
     Home.stats = s;
-    if (cur() && cur().kind === "home") renderHome();
+    if (cur() && (cur().kind === "home" || cur().kind === "library")) render();
     if (Object.values(s).some((v) => v == null)) again();
   }).catch(again);
 }
@@ -174,15 +199,13 @@ function renderActivity() {
   el.innerHTML = `<div class="panel-tabs">
       <button class="ptab${tab === "played" ? " on" : ""}" data-action="activity-tab" data-tab="played">Played</button>
       <button class="ptab${tab === "added" ? " on" : ""}" data-action="activity-tab" data-tab="added">Added</button>
-      <span class="panel-nav">
-        <button class="pnav" data-action="activity-scroll" data-dir="-1" aria-label="Scroll left">${icon("back")}</button>
-        <button class="pnav" data-action="activity-scroll" data-dir="1" aria-label="Scroll right">${icon("chevron")}</button>
-      </span>
+      ${stripNavHTML("activity-scroll")}
     </div>
     <div class="strip" id="activityStrip">${items.length ? items.map((a) => stripCard({
       src: thumb(a.image_src, 320), title: a.title, sub: a.artist || "",
       kicker: tab === "played" ? (timeAgo(a.at) ? `Played ${timeAgo(a.at)}` : "") : [a.year, a.format].filter(Boolean).join(" · "),
       attrs: `data-action="open-album" data-title="${esc(a.title)}" data-artist="${esc(a.artist || "")}"`,
+      play: a.key ? `data-action="play-album" data-key="${esc(a.key)}" data-title="${esc(a.title)}"` : "",
     })).join("") : `<p>Nothing yet.</p>`}
     </div>`;
 }

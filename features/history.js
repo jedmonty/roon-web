@@ -82,12 +82,12 @@ router.get("/api/shelves", wrap(async (req, res) => {
       const k = p.album_key || `${p.album}|${p.artist}`;
       if (seen.has(k) || !p.album) continue;
       seen.add(k);
-      played.push({ title: p.album, artist: p.artist, at: parseRoonTime(p.at), image_src: dimg(p.image) });
+      played.push({ key: p.album_key || null, title: p.album, artist: p.artist, at: parseRoonTime(p.at), image_src: dimg(p.image) });
       if (played.length >= 24) break;
     }
     const lib = await deep.call("roon_library", { sort: "added", limit: 24 });
     const added = (lib.rows || []).map((a) => ({
-      title: a.title, artist: a.artist, year: a.year, format: a.format, image_src: dimg(a.image),
+      key: a.key || null, title: a.title, artist: a.artist, year: a.year, format: a.format, image_src: dimg(a.image),
     }));
     return { available: true, played, added };
   });

@@ -60,7 +60,12 @@ const ICONS = {
   speaker: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
   mute: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="m17 9 5 5M22 9l-5 5"/>',
   zone: '<rect x="2.5" y="10" width="19" height="8" rx="1.2"/><path d="M5.5 18v3M18.5 18v3M6 14h3M14 14h4M10 10V5h7v5M13.5 3v2"/>',
+  link: '<path d="M10 13a4.5 4.5 0 0 0 6.4.4l3-3a4.5 4.5 0 0 0-6.4-6.4L11.4 5.6"/><path d="M14 11a4.5 4.5 0 0 0-6.4-.4l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6"/>',
   minus: '<path d="M5 12h14"/>',
+  up: '<path d="M5 15l7-7 7 7"/>',
+  lyrics: '<path d="M4 6h10M4 11h7M4 16h5"/><path d="M17.5 17V7.5l3 1.6"/><circle cx="15.4" cy="17" r="2.1"/>',
+  sliders: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
   expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
@@ -146,6 +151,7 @@ const S = {
   deepProblem: null,      // why Deep Roon isn't working, if it isn't
   zones: new Map(),       // zone_id -> zone, as Roon describes it
   zoneId: lsGet("roonweb.zone"), // the zone this tab controls
+  outputs: [],            // …and its outputs' ids: grouping can give the zone another id (pickZone)
   stack: [],              // the pages, Home (or a sidebar page) first
   navId: "home",          // the sidebar item that's highlighted
   token: 0,               // bumped on every navigation: answers for an older one are dropped
@@ -164,3 +170,5 @@ const ON_MESSAGE = {};
 const view = $("#view");
 const cur = () => S.stack[S.stack.length - 1];
 const zone = () => S.zones.get(S.zoneId);
+// An output (a device) in any zone, by its id.
+const outputById = (id) => [...S.zones.values()].flatMap((z) => z.outputs || []).find((o) => o.output_id === id);

@@ -9,29 +9,37 @@ const { libraryChanged } = require("../lib/freshness");
 const { requireCore, wrap, NO_DEEP, zoneOf } = require("../lib/http");
 const { dimg } = require("../lib/text");
 const { trackExtras } = require("./track-extras");
+const { LETTERS, findLetter } = require("../lib/jump");
 
 const router = express.Router();
 
 // all=1 lists everything; otherwise only favourites (hearted albums, artists
 // and tracks; artists need the favorites filter lib/deep-roon-patch.js gives
-// roon_artists). sort is one of the page's columns; asc=1|0.
+// roon_artists). sort is one of the page's columns; asc=1|0. q keeps only rows
+// with those words in them (a title or an artist).
 const LIB_SORTS = {
-  albums: ["title", "artist", "released"], artists: ["name", "albums"],
+  albums: ["title", "artist", "released", "added", "most_played"], artists: ["name", "albums"],
   tracks: ["title", "artist", "album", "released", "most_played", "last_played"],
 };
+// The list a request is about: what's in it and in which order, and how to read 100 rows of it.
+function listOf(query) {
+  const kind = LIB_SORTS[query.kind] ? query.kind : "albums";
+  const all = query.all === "1";
+  const sort = LIB_SORTS[kind].includes(query.sort) ? query.sort : LIB_SORTS[kind][0];
+  const asc = query.asc !== "0";
+  const text = typeof query.q === "string" ? query.q.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+  const tool = { albums: "roon_library", artists: "roon_artists", tracks: "roon_tracks" }[kind];
+  const args = { ...(all ? {} : { favorites: true }), ...(text ? { text } : {}), sort, ascending: asc, limit: 100 };
+  const fetchPage = (offset, background) => deep.cached(`lib:${kind}:${all}:${sort}:${asc}:${offset}:${text.toLowerCase()}`, 60000,
+    () => deep.call(tool, { ...args, offset }, { background }),
+    { background });
+  return { kind, all, sort, asc, fetchPage };
+}
 router.get("/api/favourites", wrap(async (req, res) => {
-  const kind = LIB_SORTS[req.query.kind] ? req.query.kind : "albums";
+  const { kind, all, fetchPage } = listOf(req.query);
   const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
-  const all = req.query.all === "1";
-  const sort = LIB_SORTS[kind].includes(req.query.sort) ? req.query.sort : LIB_SORTS[kind][0];
-  const asc = req.query.asc !== "0";
   if (req.query.refresh === "1" && offset === 0) libraryChanged(); // the heart was clicked: read the lists afresh
   if (!deep.ready) return res.status(503).json({ error: `${all ? "Sorting this list needs" : "Favourites need"} Deep Roon, which isn’t running`, ...NO_DEEP });
-  const fav = all ? {} : { favorites: true };
-  const tool = { albums: "roon_library", artists: "roon_artists", tracks: "roon_tracks" }[kind];
-  const fetchPage = (o, background) => deep.cached(`lib:${kind}:${all}:${sort}:${asc}:${o}`, 60000,
-    () => deep.call(tool, { ...fav, sort, ascending: asc, limit: 100, offset: o }, { background }),
-    { background });
   const r = await fetchPage(offset);
   // Someone scrolling will want the next page: start on it now so it's ready.
   if (Number(r.total) > offset + 100) fetchPage(offset + 100, true).catch(() => {});
@@ -49,6 +57,21 @@ router.get("/api/favourites", wrap(async (req, res) => {
         };
       })());
   res.json({ kind, total: Number(r.total) || 0, offset: Number(r.offset) || offset, rows });
+}));
+
+// Where a letter starts in the same list, sorted by a name (the A–Z button).
+const JUMP_NAME = {
+  albums: { title: (x) => x.title, artist: (x) => x.artist }, artists: { name: (x) => x.name },
+  tracks: { title: (x) => x.title, artist: (x) => x.track_artist || x.artist, album: (x) => x.album },
+};
+router.get("/api/favourites/jump", wrap(async (req, res) => {
+  const { kind, sort, asc, fetchPage } = listOf(req.query);
+  const name = JUMP_NAME[kind][sort], letter = String(req.query.letter || "").toUpperCase();
+  if (!name || letter.length !== 1 || !LETTERS.includes(letter)) return res.status(400).json({ error: "Give a letter, and a list sorted by name" });
+  if (!deep.ready) return res.status(503).json({ error: "Jumping to a letter needs Deep Roon, which isn’t running", ...NO_DEEP });
+  const total = Number((await fetchPage(0)).total) || 0;
+  const load = async (offset) => ((await fetchPage(offset)).rows || []).map(name);
+  res.json({ offset: await findLetter({ letter, total, load, asc }), total });
 }));
 
 // Play favourites by their deep-roon keys: an album, or a running order of tracks.

@@ -114,15 +114,19 @@ Object.assign(ON_MESSAGE, {
   },
 });
 
+const noteOutputs = (z) => { if (z && z.outputs && z.outputs.length) S.outputs = z.outputs.map((o) => o.output_id); };
 function pickZone() {
-  if (S.zoneId && S.zones.has(S.zoneId)) return;
+  if (S.zoneId && S.zones.has(S.zoneId)) return noteOutputs(zone());
   const all = [...S.zones.values()];
-  const z = all.find((z) => z.state === "playing") || all[0];
+  // Grouping and ungrouping can give a zone another id: stay with the one our first device is in now.
+  const z = all.find((z) => (z.outputs || []).some((o) => o.output_id === S.outputs[0]))
+    || all.find((z) => z.state === "playing") || all[0];
   setZone(z ? z.zone_id : null, true);
 }
 function setZone(id, silent) {
   if (S.zoneId === id) return;
   S.zoneId = id;
+  noteOutputs(zone());
   if (id) lsSet("roonweb.zone", id);
   NowPlaying.queue = { zoneId: null, items: null };
   syncSeek();

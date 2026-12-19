@@ -28,7 +28,7 @@ const favChoice = (id) => ({
 const sortChoices = (kind, name) => {
   const save = (over) => lsSet(`roonweb.sort.${kind}`, JSON.stringify({ ...libSort(kind), ...over }));
   return [
-    { id: `sort-${kind}`, name: `Sort ${name} by`, list: () => Object.entries(LIB_SORTS[kind]), get: () => libSort(kind).by, set: (by) => save({ by }) },
+    { id: `sort-${kind}`, name: `Sort ${name} by`, list: () => Object.entries(LIB_SORTS[kind]), get: () => libSort(kind).by, set: (by) => save({ by, ...(mostFirst(kind, by) ? { asc: false } : {}) }) },
     { id: `order-${kind}`, name: `Order of ${name}`, options: [["asc", "Ascending"], ["desc", "Descending"]], get: () => (libSort(kind).asc ? "asc" : "desc"), set: (v) => save({ asc: v === "asc" }) },
   ];
 };
@@ -49,6 +49,7 @@ const CHOICES = [
   { title: "Now Playing", rows: [
     { id: "npcover", name: "Cover size", options: [["0", "Full"], ["1", "Smaller"], ["2", "In the player bar"]], get: () => String(npCoverSize()), set: (v) => setNpCoverSize(Number(v)) },
     { id: "slideshow", name: "Photo slideshow", options: [["on", "Running"], ["off", "Paused"]], get: () => onOff(NowPlaying.slideshowOn), set: () => toggleSlideshow() },
+    { id: "lyrics", name: "Lyrics", note: "Looked up on LRCLIB, which is sent each track’s title, artist, album and length", options: ON_OFF, get: () => onOff(Lyrics.on), set: (v) => setLyrics(v === "on") },
     { id: "quiet", name: "Quiet mode", note: "Dims everything but the photos after 30 seconds", options: ON_OFF, get: () => onOff(NowPlaying.quietOn), set: () => toggleQuiet() },
   ] },
   { title: "Library lists", rows: [
@@ -72,6 +73,8 @@ function choicesHTML() {
   return `<h2 class="section-title">Your choices</h2>
     <p class="set-intro">Remembered in this browser. Your other devices keep their own.</p>
     ${CHOICES.map((g) => `<section class="choice-group"><h3>${esc(g.title)}</h3>${g.rows.map(choiceRowHTML).join("")}</section>`).join("")}
+    <section class="choice-group"><h3>Home</h3><div class="choice"><div class="choice-name">Sections on Home<small>Which show, and in what order</small></div>
+      <button class="set-btn" data-action="arrange-home">Arrange</button></div></section>
     <section class="choice-group"><h3>Search</h3><div class="choice"><div class="choice-name">Recent searches<small id="setRecent"></small></div>
       <button class="set-btn" data-action="clear-recent">Clear</button></div></section>`;
 }

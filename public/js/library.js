@@ -27,12 +27,16 @@ function toggleFavourites(id) {
 }
 // Sortable library pages (Albums, Artists, Tracks): the columns or
 // fields each can sort by, first = default. Clicking one sorts by it A to Z
-// (▲); clicking it again reverses (▼). Remembered per page, per browser.
+// (▲), or newest or most first where that's what it's for (▼); clicking it
+// again reverses. Remembered per page, per browser.
 const LIB_SORTS = {
-  albums: { title: "Album", artist: "Artist", released: "Year" },
+  albums: { title: "Album", artist: "Artist", released: "Year", added: "Recently added", most_played: "Most played" },
   artists: { name: "Name", albums: "Albums" },
   tracks: { title: "Track name", artist: "Artist", album: "Album", released: "Year", most_played: "Plays", last_played: "Last played" },
 };
+const mostFirst = (kind, by) => kind === "albums" && (by === "added" || by === "most_played");
+// The sorts that are by a name, where the A–Z button can jump to a letter.
+const BY_NAME = { albums: ["title", "artist"], artists: ["name"], tracks: ["title", "artist", "album"] };
 // Extra track columns (Tracks and History), shown left to right as the
 // table gets wide enough (see the container queries in app.css).
 const fmtPlays = (n) => (n == null ? "" : fmtNum(n));
@@ -49,7 +53,7 @@ function extraCellsHTML(t) {
 function sortButtonHTML(names, by, sort, attr, cycle = false) {
   const on = sort && sort.by === by;
   const dir = on ? (sort.asc ? "ascending" : "descending") : "none";
-  const next = on ? (sort.asc ? " (reverse next)" : cycle ? " (playlist order next)" : " (A to Z next)") : "";
+  const next = on ? (!sort.asc && cycle ? " (playlist order next)" : " (reverse next)") : "";
   return `<button class="fsort${on ? " on" : ""}" ${attr}="${by}" aria-sort="${dir}" title="Sort by ${names[by].toLowerCase()}${next}">${names[by]}<span class="fsort-arrow">${on ? (sort.asc ? "▲" : "▼") : ""}</span></button>`;
 }
 function libSort(kind) {
@@ -62,27 +66,90 @@ function libSort(kind) {
 }
 function sortLibrary(page, by) {
   if (!LIB_SORTS[page.favKind] || !LIB_SORTS[page.favKind][by]) return;
-  page.sort = page.sort && page.sort.by === by ? { by, asc: !page.sort.asc } : { by, asc: true };
+  page.sort = page.sort && page.sort.by === by ? { by, asc: !page.sort.asc } : { by, asc: !mostFirst(page.favKind, by) };
   lsSet(`roonweb.sort.${page.favKind}`, JSON.stringify(page.sort));
+  restartList(page, 0);
+}
+// Read the list again from row `start` on, in place of what's shown.
+function restartList(page, start) {
   page.items = null;
   page.total = 0;
+  page.start = start;
   page.gen = (page.gen || 0) + 1; // answers for the old order are dropped
   renderFavourites(page);
   view.scrollTop = 0;
-  loadFavourites(page, true);
+  return loadFavourites(page, true);
 }
+// What's typed in the filter box: only rows with those words. The rows shown stay until the new ones are in.
+async function filterLibrary(page, text) {
+  const q = text.trim();
+  if (q === page.q) return;
+  page.q = q;
+  page.start = 0;
+  page.gen = (page.gen || 0) + 1;
+  setBusy(true);
+  try { await loadFavourites(page, true); } finally { if (page.q === q) setBusy(false); }
+  if (cur() !== page || page.q !== q) return;
+  view.scrollTop = 0;
+  if (page.error && page.items.length) toast(page.error); // the rows still shown aren't filtered
+}
+// The list this page shows, as the connector needs to hear it.
+function listQuery(page, extra) {
+  const q = new URLSearchParams({ kind: page.favKind });
+  if (page.all) q.set("all", "1");
+  if (page.sort) { q.set("sort", page.sort.by); q.set("asc", page.sort.asc ? "1" : "0"); }
+  if (page.q) q.set("q", page.q);
+  for (const [k, v] of Object.entries(extra)) q.set(k, v);
+  return q;
+}
+
+/* A–Z: a letter's place in a long list sorted by name. The list then starts there,
+   with a button to show what comes before it. */
+const LETTERS = ["#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+const canJump = (page) => page.total > 100 && !!page.sort && BY_NAME[page.favKind].includes(page.sort.by);
+ACTIONS.letters = (a) => {
+  const page = cur();
+  if (S.pop && S.pop.kind === "letters") return closePopover();
+  openPopover(a, "letters", `<div class="pop-title">Jump to</div><div class="az-grid">${LETTERS.map((l) =>
+    `<button data-letter="${l}" aria-label="${l === "#" ? "Numbers and symbols" : l}">${l}</button>`).join("")}</div>`, {
+    onPick: (b) => { closePopover(true); jumpToLetter(page, b.dataset.letter); },
+  });
+};
+async function jumpToLetter(page, letter) {
+  const gen = page.gen || 0;
+  setBusy(true);
+  try {
+    const r = await api(`/api/favourites/jump?${listQuery(page, { letter })}`);
+    if (cur() === page && gen === (page.gen || 0)) await restartList(page, r.offset);
+  } catch (e) { toast(e.message); }
+  finally { setBusy(false); }
+}
+ACTIONS["fav-earlier"] = () => loadEarlier(cur());
+async function loadEarlier(page) {
+  if (!page || page.kind !== "favs" || page.loading || !page.start || !page.items) return;
+  page.loading = true;
+  const gen = page.gen || 0, from = Math.max(0, page.start - 100);
+  try {
+    const r = await api(`/api/favourites?${listQuery(page, { offset: from })}`);
+    if (cur() !== page || gen !== (page.gen || 0)) return;
+    page.items = r.rows.slice(0, page.start - from).concat(page.items);
+    page.start = from;
+    const below = view.scrollHeight - view.scrollTop; // what was on screen stays there
+    renderFavourites(page);
+    view.scrollTop = view.scrollHeight - below;
+  } catch (e) { toast(e.message); }
+  finally { if (gen === (page.gen || 0)) page.loading = false; }
+}
+const moreBelow = (page) => page.start + page.items.length < page.total;
 async function loadFavourites(page, reset) {
   if (page.loading && !reset) return;
   page.loading = true;
   const gen = page.gen || 0;
   const had = reset ? 0 : (page.items || []).length;
   try {
-    const offset = had;
-    const q = new URLSearchParams({ kind: page.favKind, offset: String(offset) });
-    if (page.all) q.set("all", "1");
-    if (reset && Library.refresh) { q.set("refresh", "1"); Library.refresh = false; }
-    if (page.sort) { q.set("sort", page.sort.by); q.set("asc", page.sort.asc ? "1" : "0"); }
-    const r = await api(`/api/favourites?${q}`);
+    const refresh = reset && Library.refresh;
+    if (refresh) Library.refresh = false;
+    const r = await api(`/api/favourites?${listQuery(page, { offset: page.start + had, ...(refresh ? { refresh: "1" } : {}) })}`);
     if (cur() !== page || gen !== (page.gen || 0)) return;
     page.total = r.total;
     page.items = reset || !page.items ? r.rows : page.items.concat(r.rows);
@@ -107,7 +174,7 @@ function appendFavourites(page, from) {
   const rowHTML = { tracks: favTrackRowHTML, albums: favAlbumCardHTML, artists: libArtistCardHTML }[page.favKind];
   box.insertAdjacentHTML("beforeend", page.items.slice(from).map((x, k) => rowHTML(x, from + k)).join(""));
   windowing.watch(box);
-  pager.added(page, "#fSentinel", () => loadFavourites(page, false), page.items.length < page.total);
+  pager.added(page, "#fSentinel", () => loadFavourites(page, false), moreBelow(page));
   return true;
 }
 const favAlbumCardHTML = (a, i) => coverCard({
@@ -141,24 +208,33 @@ function renderFavourites(page) {
   // sort), a bar of the same buttons above the grid on Albums / Artists.
   const names = LIB_SORTS[page.favKind] || {};
   const sortHead = (by) => sortButtonHTML(names, by, page.sort, "data-fav-sort");
+  const az = items && canJump(page) ? `<button class="az-btn" data-action="letters" aria-haspopup="true" title="Jump to a letter">A–Z</button>` : "";
   const head = page.favKind === "tracks"
-    ? `<div class="fhead"><span></span>${sortHead("title")}${sortHead("artist")}${sortHead("album")}<span class="f-x f-year">${sortHead("released")}</span><span class="f-x f-plays">${sortHead("most_played")}</span><span class="f-x f-last">${sortHead("last_played")}</span><span class="f-x f-format">Format</span><span class="f-len-head">Length</span><span></span></div>`
-    : `<div class="fsortbar"><span class="fsortbar-label">Sort by</span>${Object.keys(names).map(sortHead).join("")}</div>`;
+    ? `<div class="fhead">${az || "<span></span>"}${sortHead("title")}${sortHead("artist")}${sortHead("album")}<span class="f-x f-year">${sortHead("released")}</span><span class="f-x f-plays">${sortHead("most_played")}</span><span class="f-x f-last">${sortHead("last_played")}</span><span class="f-x f-format">Format</span><span class="f-len-head">Length</span><span></span></div>`
+    : `<div class="fsortbar"><span class="fsortbar-label">Sort by</span>${Object.keys(names).map(sortHead).join("")}${az}</div>`;
+  const earlier = items && page.start ? `<button class="more-btn earlier" data-action="fav-earlier">Show earlier</button>` : "";
   let body;
   if (items == null) body = head + `<div class="spinner"></div>`;
   else if (page.error && !items.length) body = `<div class="empty"><div><h2>Couldn’t load ${page.all ? `${unit}s` : "favourites"}</h2><p>${esc(page.error)}</p></div></div>`;
+  else if (!items.length && page.q) body = `<div class="empty"><div><h2>Nothing matches “${esc(page.q)}”</h2><p>The filter looks for words in ${page.favKind === "artists" ? "the artist’s name" : "the title and the artist"}.</p></div></div>`;
   else if (!items.length) body = page.all ? `<div class="empty"><p>No ${unit}s.</p></div>` : `<div class="empty"><div><h2>No favourite ${unit}s yet</h2><p>Heart ${unit}s in Roon and they’ll show up here.</p></div></div>`;
-  else if (page.favKind === "albums") body = `<div class="fgrid">${head}<div class="grid">${items.map(favAlbumCardHTML).join("")}</div></div>`;
-  else if (page.favKind === "artists") body = `<div class="fgrid">${head}<div class="grid">${items.map(libArtistCardHTML).join("")}</div></div>`;
-  else body = `<div class="ftable">${head}${items.map(favTrackRowHTML).join("")}</div>`;
-  const more = items && items.length < page.total;
+  else if (page.favKind === "albums") body = `<div class="fgrid">${head}${earlier}<div class="grid">${items.map(favAlbumCardHTML).join("")}</div></div>`;
+  else if (page.favKind === "artists") body = `<div class="fgrid">${head}${earlier}<div class="grid">${items.map(libArtistCardHTML).join("")}</div></div>`;
+  else body = `<div class="ftable">${head}${earlier}${items.map(favTrackRowHTML).join("")}</div>`;
   windowing.reset();
-  view.innerHTML = `<div class="page wide">
-    <div class="title-row"><h1 class="page-title">${esc(title)}</h1>${FAV_PAGES[page.favKind] ? favToggleHTML(page.favKind) : ""}</div>
-    <p class="page-sub">${items ? `${fmtNum(page.total)} ${what}${page.total === 1 ? "" : "s"}` : page.all ? "" : "Favourites"}</p>
-    ${body}
-    ${more ? sentinelHTML("fSentinel") : ""}
-  </div>`;
+  // The title and the filter box are drawn once and stay, so typing in the box is never interrupted.
+  if (!Library.frame || Library.frame.page !== page || !Library.frame.el.isConnected) {
+    view.innerHTML = `<div class="page wide">
+      <div class="title-row"><h1 class="page-title">${esc(title)}</h1>${FAV_PAGES[page.favKind] ? favToggleHTML(page.favKind) : ""}
+        <label class="lib-filter">${icon("search")}<input id="libFilter" type="search" placeholder="Filter ${unit}s" aria-label="Filter ${unit}s" value="${esc(page.q)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label></div>
+      <p class="page-sub" role="status"></p>
+      <div class="fav-body"></div>
+    </div>`;
+    Library.frame = { page, el: view.firstElementChild };
+  }
+  const frame = Library.frame.el, bodyEl = frame.querySelector(".fav-body");
+  frame.querySelector(".page-sub").textContent = items ? `${fmtNum(page.total)} ${what}${page.total === 1 ? "" : "s"}${page.q ? ` matching “${page.q}”` : ""}` : page.all ? "" : "Favourites";
+  keepFocus(bodyEl, () => { bodyEl.innerHTML = body + (items && moreBelow(page) ? sentinelHTML("fSentinel") : ""); });
   windowing.watch(view.querySelector(".ftable, .fgrid .grid"));
   pager.watch(page, "#fSentinel", () => loadFavourites(page, false));
 }

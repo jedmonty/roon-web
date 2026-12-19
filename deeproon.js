@@ -11,8 +11,8 @@
 // mode would drop that tool together with its library-editing ones. Roon Web
 // still only calls the tools in ALLOWED below, so it never changes the library or
 // Listen Later. It writes two things, each only when asked to by a click: a heart
-// on an album, artist or composer (roon_favorite), and a track added to one of your
-// playlists (roon_playlist_add_tracks). Deep Roon's playlist editing is on for that
+// on an album, artist, composer or track (roon_favorite), and a track added to one of
+// your playlists (roon_playlist_add_tracks). Deep Roon's playlist editing is on for that
 // one; its tools that remove, reorder or rename are refused here.
 //
 // No network port. Deep Roon used to listen on 127.0.0.1:3101, where it
@@ -39,9 +39,11 @@ const ALLOWED = new Set([
   "roon_play", "roon_play_tracks", // playing favourite albums/tracks by their deep-roon key
   "roon_album", // album details: year, and track lengths/formats for History rows and album pages
   "roon_track_files", // where each library track's file is, for the Folders page
-  "roon_favorite", // the heart on an album, artist or composer page (the one write to the library)
+  "roon_favorite", // the heart on an album, artist or composer page, and on the playing track (the one write to the library)
   "roon_playlist", // a playlist's tracks (album, length) for the playlist page; read-only
   "roon_playlists", "roon_playlist_snapshot", "roon_playlist_add_tracks", // Add to playlist (features/playlists.js)
+  "roon_sleep", // a zone's sleep timer (features/rooms.js)
+  "roon_mixes", "roon_play_mix", // Roon's Daily Mixes on Home (features/mixes.js)
 ]);
 const ENABLED = !/^(off|false|0|no)$/i.test(process.env.DEEP_ROON || "");
 

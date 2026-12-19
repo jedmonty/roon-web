@@ -28,7 +28,7 @@ test("My Albums is a grid sorted by album title, A to Z, by default", async (t) 
   assert.equal(c.text(".page-title"), "Albums");
   assert.equal(c.text(".page-sub"), "3 albums");
   assert.deepEqual(titles(c, ".grid .card-title"), ["Abbey Road", "Hounds of Love", "Rumours"]);
-  assert.deepEqual(titles(c, ".fsortbar .fsort"), ["Album▲", "Artist", "Year"]);
+  assert.deepEqual(titles(c, ".fsortbar .fsort"), ["Album▲", "Artist", "Year", "Recently added", "Most played"]);
   assert.deepEqual(lastDeep("roon_library"), { sort: "title", ascending: true, limit: 100, offset: 0 });
 });
 

@@ -391,6 +391,7 @@ function renderPlayer() {
   const dl = z ? dspLabel(z) : "";
   patch($("#zoneBtn"), `${z ? zoneIcon(z) : icon("zone")}<span>${z ? esc(z.display_name) : "Choose zone"}</span>${dl ? `<small class="zone-dsp${/off$/.test(dl) ? " off" : ""}">${esc(dl)}</small>` : ""}`);
   $("#zoneBtn").title = z ? [z.display_name, zoneDeviceTitle(z), dl].filter(Boolean).join(" · ") : "Choose zone";
+  $("#zoneBtn").ariaLabel = z ? `Zones and their volume. This is ${z.display_name}` : "Choose zone";
   if (z) maybeFetchDsp(z);
   // Roon's auto radio: keeps playing similar music when the queue runs out.
   const radioOn = !!st.auto_radio;
@@ -402,6 +403,9 @@ function renderPlayer() {
   radioBtn.disabled = !z;
   patch($("#volBtn"), icon(muted ? "mute" : "speaker"));
   $("#volBtn").disabled = !outputs.some((o) => o.volume);
+  // Wide screens: the volume itself, for a zone of one device (a group has several: the button lists them).
+  const only = outputs.length === 1 && outputs[0].volume ? outputs[0] : null;
+  if (!(Player.dragging && Player.dragging.type === "volume")) patchInPlace($("#barVol"), only ? volumeCtlHTML(only) : "");
 
   tick();
   renderNowPlaying();
@@ -480,7 +484,7 @@ function drawWave(fracOverride) {
     wave.width = Math.round(w * dpr); wave.height = Math.round(h * dpr);
   }
   wctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  wctx.clearRect(0, 0, w, h);
+  wctx.clearRect(0, 0, w + 1, h + 1); // (at 125% scaling the canvas is rounded up past w × h, and the playhead would leave a trail there)
   const z = zone(), np = z && z.now_playing;
   const len = np ? np.length : 0;
   if (!np || !len) {
@@ -524,6 +528,9 @@ function tick() {
   }
   $("#timeEnd").textContent = len ? fmtTime(len) : np ? "Live" : "0:00";
   const shown = Player.dragging && Player.dragging.type === "seek" ? Player.dragging.frac * len : curPos();
+  // Phones: a thin line along the top of the slim bar, which has no seek bar (app.css)
+  $("#player").style.setProperty("--played", len ? (Math.min(1, shown / len)).toFixed(4) : "0");
+  followLyrics(); // lyrics.js
   wave.setAttribute("aria-valuenow", Math.round(shown));
   wave.setAttribute("aria-valuemax", len || 0);
   wave.setAttribute("aria-valuetext", np ? (len ? `${fmtTime(shown)} of ${fmtTime(len)}` : "Live") : "Nothing playing");
@@ -622,9 +629,9 @@ Object.assign(ACTIONS, {
   "dsp": togglePop("dsp", openDsp),
 });
 
-async function control(ctl) {
-  if (!S.zoneId) return;
-  try { await api("/api/transport/control", { zone_id: S.zoneId, control: ctl }); } catch (e) { toast(e.message); }
+async function control(ctl, zoneId = S.zoneId) {
+  if (!zoneId) return;
+  try { await api("/api/transport/control", { zone_id: zoneId, control: ctl }); } catch (e) { toast(e.message); }
 }
 async function toggleSetting(which) {
   const z = zone();

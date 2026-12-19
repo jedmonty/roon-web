@@ -16,14 +16,15 @@ A browser remote for Roon, for desktop and phone, modelled on Roon's own app. A 
 
 ## What it does
 
-- **Browse your library** like Roon's own app: Home with recent activity and *Genres for you*, Albums, Artists, Tracks, Composers, Genres, Folders, Live Radio, Playlists and Search (with results as you type), with artist and album links throughout.
-- **Album, artist, composer and genre pages** with Roon's reviews and biographies, credits, appearances and similar artists, and a heart to add an album, artist or composer to your Roon favourites.
-- **Sortable tables** for Tracks, History and playlists, with play counts, last played, year and format (headings stay pinned as you scroll, and a click on a row opens its menu), plus a favourites filter on Albums, Artists, Composers and Tracks.
+- **Browse your library** like Roon's own app: Home with recent activity, Roon's *Daily Mixes* and *Genres for you* (arranged as you like), Albums, Artists, Tracks, Composers, Genres, Folders, Live Radio, Playlists and Search (with results as you type), with artist and album links throughout.
+- **Album, artist, composer and genre pages** with Roon's reviews and biographies, credits, appearances and similar artists, and a heart to add an album, artist, composer or the playing track to your Roon favourites.
+- **Sortable tables** for Tracks, History and playlists, with play counts, last played, year and format (headings stay pinned as you scroll, and a click on a row opens its menu), plus a favourites filter on Albums, Artists, Composers and Tracks, and an A–Z jump and a filter box for long lists.
 - **Your real Roon play history**, with how much of each track was heard, sortable by any column.
-- **Full playback control**: Play Now, Add Next, Queue, Start Radio and Play From Here; *Add to playlist* in a track's menu; a seek bar drawn from Roon's real waveform; zones with device icons and volume; a queue you can reorder, trim or clear.
-- **Now Playing** full screen, with an artist photo slideshow and a quiet mode.
+- **Full playback control**: Play Now, Add Next, Queue, Start Radio and Play From Here; *Add to playlist* in a track's menu; a seek bar drawn from Roon's real waveform; a queue you can reorder, trim or clear.
+- **Every zone in one panel**: play/pause and volume for each, move the music from one to another, group them, and a sleep timer.
+- **Now Playing** full screen, with lyrics that follow the music, an artist photo slideshow and a quiet mode.
 - **Signal path and DSP**: Roon's signal path for the playing track, and the zone's MUSE DSP: switch presets, or any one part (headroom, crossfeed, EQ …), and see each part's values.
-- **Light and dark mode**, keyboard shortcuts, live updates in every open browser, a layout that works on phones, and installable as an app (long lists stay light, and covers are kept by the app).
+- **Light and dark mode**, keyboard shortcuts, live updates in every open browser, a phone layout with tabs along the bottom, and installable as an app (long lists stay light, and covers are kept by the app).
 
 Much of this needs **Deep Roon** (see below); without it, Roon Web still browses and plays. All the details are in **[FEATURES.md](FEATURES.md)**.
 
@@ -48,7 +49,7 @@ Installed for you by `npm install` (step 3 below), nothing to download separatel
 | **[sharp](https://sharp.pixelplumbing.com)** | Shrinks covers for fast lists, and compares the Now Playing photos |
 | **express**, **ws**, **compression** | The connector's web server and live updates |
 
-No accounts are needed. The artist photos come from free services (TheAudioDB, Wikimedia Commons, Deezer) that don't ask for one.
+No accounts are needed. The artist photos and lyrics come from free services (TheAudioDB, Wikimedia Commons and Deezer; LRCLIB) that don't ask for one.
 
 ---
 
@@ -129,11 +130,13 @@ Every one of these is remembered **per browser** (each phone or computer keeps i
 | **Now Playing cover size** | Small button in the corner of the Now Playing cover | Full, 35% smaller (the title and artist text too), or moved to the player bar together with the track details (click the bar's cover to bring them back) |
 | **Photo slideshow** on Now Playing | Pause/play button between the back and next buttons above the photo credit | Running or paused (a pause holds through song changes) |
 | **Quiet mode** on Now Playing | Half-filled circle button at the top right of Now Playing | After 30 s without a click or key press the cover and text fade so the photos take over (off at first) |
+| **Lyrics** on Now Playing | Lyrics button at the top right of Now Playing | Shown or not (off at first). While shown, each track is looked up on LRCLIB: see [Outside services](#configuration) |
+| **Home's sections** | Button beside *Random album* on Home | Which sections show, and in what order |
 | **Favourites only** | Heart beside the title on Albums, Artists, Composers and Tracks | Everything, or only what you've hearted in Roon; each page keeps its own |
-| **Sort order** | *Sort by* bar on Albums and Artists; column headings on Tracks | Albums by album, artist or year; artists by name or album count; tracks by any sortable column; each page keeps its own |
+| **Sort order** | *Sort by* bar on Albums and Artists; column headings on Tracks | Albums by album, artist, year, recently added or most played; artists by name or album count; tracks by any sortable column; each page keeps its own |
 | **Recent searches** | Click into the empty search box | The last 8; *Clear* empties the list |
 
-Settings for the connector itself (port, HTTPS, Deep Roon on/off, artist photos on/off …) are environment variables: see [Configuration](#configuration). Everything the app does is described in [FEATURES.md](FEATURES.md).
+Settings for the connector itself (port, HTTPS, Deep Roon on/off, artist photos and lyrics on/off …) are environment variables: see [Configuration](#configuration). Everything the app does is described in [FEATURES.md](FEATURES.md).
 
 ---
 
@@ -225,11 +228,12 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `ALLOWED_HOSTS` | – | Extra names (comma-separated) you open the connector's own page by, e.g. `roon.lan`; `.example.lan` covers its subdomains. Its IP addresses, `localhost`, the machine's name (and `name.local`) and `PUBLIC_URL`'s host always work. See [Can't open Roon Web at this address](TROUBLESHOOTING.md#cant-open-roon-web-at-this-address) |
 | `DEEP_ROON` | on | `off` disables Deep Roon |
 | `ARTIST_IMAGES` | on | `off` stops looking up artist photos on TheAudioDB, Wikimedia and Deezer |
+| `LYRICS` | on | `off` stops looking up lyrics on LRCLIB, for every browser |
 | `UPDATE_CHECK` | on | `off` stops the Settings page checking npm for a newer Deep Roon |
 | `ROON_LOG` | `none` | `all` logs Roon API traffic |
 | `ROONWEB_DATA_DIR` | app folder | Where the connector keeps its data files (the tests use a temporary folder) |
 
-**Outside services:** apart from Google Fonts, the only services outside your network are npm (below) and three free ones for artist photos, none needing an account: **TheAudioDB**, **Wikimedia** (Wikidata and Wikimedia Commons) and **Deezer**. The connector sends them the artist's name of each new track (only the name), and downloads each photo once from their image servers to measure it (so photos under 100 KB, and copies of the same picture, can be left out). Browsers then load the photos from those image servers. Set `ARTIST_IMAGES=off` to stop all of this. Opening the Settings page also asks **npm** for the latest version number of Deep Roon, at most every 6 hours; `UPDATE_CHECK=off` turns that off.
+**Outside services:** apart from Google Fonts, the only services outside your network are npm and LRCLIB (both below) and three free ones for artist photos, none needing an account: **TheAudioDB**, **Wikimedia** (Wikidata and Wikimedia Commons) and **Deezer**. The connector sends them the artist's name of each new track (only the name), and downloads each photo once from their image servers to measure it (so photos under 100 KB, and copies of the same picture, can be left out). Browsers then load the photos from those image servers. Set `ARTIST_IMAGES=off` to stop all of this. Lyrics come from **LRCLIB**: while a browser has lyrics showing, the connector sends it the playing track's title, main artist, album and length, and nothing else. Answers are kept, so a track is asked about once (again after a week if it had none). Lyrics are off until someone turns them on, and `LYRICS=off` turns them off for every browser. Opening the Settings page also asks **npm** for the latest version number of Deep Roon, at most every 6 hours; `UPDATE_CHECK=off` turns that off.
 
 **Ports**
 
@@ -251,6 +255,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `folders-tree.json` | The Folders tree, so a restart doesn't re-read the library | Press Refresh on the Folders page (or delete the file) |
 | `zone-devices.json` | Each zone's connection type and model, for its icon | Relearned as zones play |
 | `artist-images.json` | Artist photo links from TheAudioDB, Wikimedia Commons and Deezer (refreshed monthly; daily if a source couldn't be reached) | Looked up again as tracks play |
+| `lyrics.json` | Lyrics from LRCLIB for the last 1,000 tracks looked up (kept 180 days; a week for tracks with none) | Looked up again while lyrics are showing |
 | `album-cache.json` | Album details for History's length, year and format columns, and each track's performer on compilations (kept 30 days; entries saved before performers were kept are looked up again) | Looked up again as History rows appear |
 | `thumbs/` | Small WebP copies of Deep Roon covers for lists and grids (a few KB each; JPEG ones from older versions are removed at start-up) | Made again as covers are shown |
 | `~/.config/deep-roon-mcp` (`/var/lib/roon-web/.config/…` for the service; `%APPDATA%\deep-roon-mcp` on Windows) | Deep Roon's pairing | Enable Deep Roon MCP in Roon again |
@@ -262,8 +267,8 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | Path | What |
 |---|---|
 | `server.js` | The connector's entry point: Roon pairing, and wiring the API and live updates together |
-| `features/` | The connector's API, one area per file: `browse` (with the classical-composers filter), `search`, `genres`, `history`, `library`, `folders`, `hearts` (the heart on album, artist and composer pages), `playlists` (Add to playlist), `track-extras`, `now-playing` (formats, signal path, devices, waveforms, artist photos), `deep-pages` (bios, reviews), `transport` (with DSP), `images`, `system` (access, status, diagnostics) |
-| `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), who may use the connector (`access`), JSON data files (`json-store`), artist photo sources (`artist-photos`), the one cache (`memo`) and the named events that clear it (`freshness`), a start-up patch to the installed Deep Roon for artist hearts (`deep-roon-patch`), the build number (`build`), the WebSocket (`live`), text helpers (`text`), the website's files with their caching (`static-files`) |
+| `features/` | The connector's API, one area per file: `browse` (with the classical-composers filter), `search`, `genres`, `history`, `library`, `folders`, `hearts` (the heart on album, artist and composer pages, and for the playing track), `rooms` (moving music, grouping, sleep timer), `mixes` (Daily Mixes, random album), `lyrics`, `playlists` (Add to playlist), `track-extras`, `now-playing` (formats, signal path, devices, waveforms, artist photos), `deep-pages` (bios, reviews), `transport` (with DSP), `images`, `system` (access, status, diagnostics) |
+| `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), who may use the connector (`access`), JSON data files (`json-store`), artist photo sources (`artist-photos`), lyrics from LRCLIB (`lyrics`), finding a letter in a long list (`jump`) or a track in the library (`find-track`), the one cache (`memo`) and the named events that clear it (`freshness`), a start-up patch to the installed Deep Roon for artist hearts (`deep-roon-patch`), the build number (`build`), the WebSocket (`live`), text helpers (`text`), the website's files with their caching (`static-files`) |
 | `deeproon.js` | Starts deep-roon and calls its tools |
 | `history.js` | Fallback play history |
 | `public/` | The web app: `index.html`, `app.css` and `js/`, plain scripts that share one global scope and load in the order `index.html` lists them: `theme.js` (applies the saved light/dark choice, loaded first in the head), `shared.js` (rules the connector uses too), `core.js` (utilities, the shared state `S`, and the `ACTIONS` / `ON_MESSAGE` tables that each page file adds its click actions and live messages to), `windowing.js` (long lists swap rows far off screen for empty placeholders), `components.js` (cover art, cards, infinite loading, action menus, walking Roon's browse lists), the pages (each keeps its own state, e.g. `Player`, `NowPlaying`, `Home`, `Library`), and `boot.js` last. Also in `public/`: `sw.js` (the service worker: lets the page be installed and keeps cover images), `manifest.webmanifest` and `icons/`. No framework and no build step |
@@ -283,7 +288,7 @@ npm install   # once: also installs jsdom, the simulated browser the tests use
 npm test
 ```
 
-About 380 tests run in under a minute, with no Roon Core, Deep Roon or network needed. They use Node's built-in test runner.
+About 530 tests run in under a minute, with no Roon Core, Deep Roon or network needed. They use Node's built-in test runner.
 
 - **`test/client/`: the website, page by page.** The real `index.html` and its scripts run in a simulated browser (jsdom), loaded in the page's own order; a script that fails to load fails the test. Each test clicks, types and checks what's shown, as a user would: Home, navigation and Back, Genres, album pages and track menus (including Play From Here and where menus open), Albums / Artists / Tracks (sorting, favourites, columns), playlist and album track columns, artist and album links, History, Search, the player bar (transport, DSP presets, zones, volume), Now Playing (slideshow, quiet mode), the queue, the theme switch and starting up. Most of the library pages talk to the **real connector** running on a fake Roon Core, so client and connector are tested together.
 - **`test/connector/`: the connector.** Its API against a fake Roon Core (`test/helpers/server.js`: Roon's browse lists, including re-keying items after every action as the real Core does, plus a transport that records commands) and a stubbed Deep Roon: who may use it, browsing and actions, Play From Here, transport, DSP, the library lists, play counts and their top-ups. Plus the access rules (`lib/access.js`), the fallback history (`history.js`) and the Deep Roon wrapper (only allowed tools, one call at a time, caching).

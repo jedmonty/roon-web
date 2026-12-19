@@ -10,6 +10,7 @@ const NowPlaying = {
   queue: { zoneId: null, items: null }, // the queue of the zone this tab shows (sent when asked for)
   clearArmed: null,  // { zoneId }: Clear was tapped once; a second tap clears
   clearTimer: null,
+  heart: null,       // the playing track's: { sig, id, found, favorite } (found once Roon knows it as one of yours)
   artistImgs: {},    // primary artist (lower case) -> photo links (TheAudioDB, Wikimedia Commons, Deezer)
   artistCredits: {}, // photo link -> its credit line ("Photo: … · CC BY-SA 4.0 · Wikimedia Commons")
   artistPages: {},   // photo link -> where it came from (Commons file page, artist page on TheAudioDB / Deezer)
@@ -73,10 +74,14 @@ async function clearQueue() {
     toast("Queue cleared");
   } catch (e) { toast(e.message); }
 }
+function setQueueOpen(open) {
+  $("#queueDrawer").hidden = !open;
+  if (open) { requestQueue(); renderQueue(); }
+  renderTabs(); // phones: the Queue tab (tabs.js)
+}
 function toggleQueue() {
-  const d = $("#queueDrawer");
-  d.hidden = !d.hidden;
-  if (!d.hidden) { requestQueue(); renderQueue(); }
+  if (!queueOpen() && !S.zoneId) return toast("Pick a zone first");
+  setQueueOpen(!queueOpen());
 }
 
 Object.assign(ON_MESSAGE, {
@@ -97,7 +102,7 @@ Object.assign(ON_MESSAGE, {
 
 Object.assign(ACTIONS, {
   "queue": () => toggleQueue(),
-  "close-queue": () => { $("#queueDrawer").hidden = true; },
+  "close-queue": () => setQueueOpen(false),
   "clear-queue": () => clearQueue(),
   // The bar's cover opens Now Playing; with Now Playing open and its cover
   // moved to the bar, it brings the cover back, full size.
@@ -116,11 +121,13 @@ function openNowPlaying(o = {}) {
   if (!z || !z.now_playing) return;
   if (!$("#nowPlaying").hidden) return;
   $("#nowPlaying").hidden = false;
+  if (NowPlaying.heart && !NowPlaying.heart.busy) NowPlaying.heart = null; // it may have changed in a Roon app
   document.body.classList.add("np-showing"); // the bar's track info repeats what's on screen: hide it
   requestQueue();
   renderNowPlaying();
   applyNpCoverSize();
   startAmbient();
+  tick(); // on phones the seek bar only shows now
   if (!o.fromHistory) history.pushState({ ...(history.state || {}), np: true, pos: ((history.state && history.state.pos) || 0) + 1 }, "", location.href);
 }
 // o.fromHistory: Back already left its entry. o.leaving: another page is about
@@ -166,10 +173,11 @@ function setNpCoverSize(n) {
 }
 
 // While Now Playing is open, a click on the player bar's blank space (not a
-// button, the seek bar or another control) closes it, like the X does.
+// button, the seek bar or another control) closes it, like the X does. Not on
+// phones: the bar holds all the controls then, and a near miss would close it.
 $("#player").addEventListener("click", (e) => {
-  if ($("#nowPlaying").hidden) return;
-  if (e.target.closest("button, input, select, a, canvas, [role=slider]")) return;
+  if ($("#nowPlaying").hidden || phoneScreen.matches) return;
+  if (e.target.closest("button, input, select, a, canvas, [role=slider], .bar-vol")) return;
   closeNowPlaying();
 });
 
@@ -448,6 +456,8 @@ function renderNowPlaying() {
       <div class="np-top">
         <button class="icon-btn" data-action="close-nowplaying" aria-label="Close now playing">${icon("close")}</button>
         <span class="np-top-right">
+          <span class="np-heart"></span>
+          ${lyricsBtnHTML()}
           ${quietBtnHTML()}
           <button class="icon-btn" data-action="queue" aria-label="Queue">${icon("queue")}</button>
         </span>
@@ -456,20 +466,41 @@ function renderNowPlaying() {
         <div class="np-left">
           <div class="np-cover-wrap">${cover ? `<img class="np-cover" src="${esc(cover)}" alt="">` : `<div class="np-cover"></div>`}${npCoverBtnHTML()}</div>
           ${fmt ? `<div class="np-format">${fmt}</div>` : ""}
-          <h1 class="np-title">${esc(clean(tl.line1))}</h1>
+          <div class="np-title-row"><h1 class="np-title">${esc(clean(tl.line1))}</h1><span class="np-heart"></span></div>
           ${tl.line3 ? `<p class="np-line">On <b>${albumLink(tl.line3, tl.line2)}</b></p>` : ""}
           ${disc ? `<p class="np-line np-disc">${esc(disc)}</p>` : ""}
           ${tl.line2 ? `<p class="np-line">Performed by <b>${artistLinks(tl.line2)}</b></p>` : ""}
         </div>
         <aside class="np-side"><h3>Up next</h3><div class="list" id="npQueue"></div></aside>
+        <section class="np-lyrics" id="npLyrics" aria-label="Lyrics" hidden></section>
       </div>`;
+    showNpHeart();
   }
+  loadNpHeart(tl);
+  renderLyrics(); // lyrics.js
   patch($("#npQueue"), queueItemsHTML(items ? items.slice(1) : null, 40));
   // Nothing after the playing track: hide Up next rather than show an empty box
   // (it stays while the queue is still loading).
   el.querySelector(".np-side").hidden = !!items && items.length <= 1;
   updateSlideshow();
 }
+
+// The playing track's heart: beside its title (and at the top, for when the title is in the
+// player bar). It's there once the connector has found the track in your library.
+function showNpHeart() {
+  const h = NowPlaying.heart;
+  for (const slot of $("#nowPlaying").querySelectorAll(".np-heart")) patchInPlace(slot, h && h.found ? heartHTML(h, "np-heart") : "");
+}
+async function loadNpHeart(tl) {
+  const id = { kind: "track", title: clean(tl.line1), artist: clean(tl.line2 || ""), album: clean(tl.line3 || "") };
+  const sig = JSON.stringify(id);
+  if (NowPlaying.heart && NowPlaying.heart.sig === sig) return;
+  const h = NowPlaying.heart = { sig, id, found: false };
+  showNpHeart(); // the last track's goes at once
+  try { Object.assign(h, await api(`/api/favourite?${new URLSearchParams(id)}`)); } catch { return; }
+  if (NowPlaying.heart === h) showNpHeart();
+}
+ACTIONS["np-heart"] = () => NowPlaying.heart && toggleHeart(NowPlaying.heart.id, NowPlaying.heart, showNpHeart);
 
 document.addEventListener("click", async (e) => {
   const q = e.target.closest("[data-qid]");

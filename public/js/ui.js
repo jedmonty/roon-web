@@ -100,6 +100,14 @@ document.addEventListener("click", (e) => {
   if (it) return openItem(page.items[Number(it.dataset.i)], it, { round: it.dataset.round === "1" });
 });
 
+// The filter box on Albums, Artists and Tracks (their rows come from the connector, so it waits for a pause)
+view.addEventListener("input", (e) => {
+  const page = cur();
+  if (e.target.id !== "libFilter" || !page || page.kind !== "favs") return;
+  clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => { if (cur() === page) filterLibrary(page, e.target.value); }, 300);
+});
+
 view.addEventListener("keydown", (e) => {
   if ((e.key === "Enter" || e.key === " ") && e.target.matches(".row[data-i], .frow[data-fav-track], .frow[data-i], .hrow[data-hrow]")) { e.preventDefault(); e.target.click(); }
 });
@@ -125,8 +133,8 @@ $("#searchForm").addEventListener("submit", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (S.pop) return closePopover();
-    if (Suggest.keep) { closeSuggest(); topbar.classList.remove("searching"); return; } // suggest.js
-    if (!$("#queueDrawer").hidden) { $("#queueDrawer").hidden = true; return; }
+    if (Suggest.keep) { closeSuggest(); setSearching(false); return; } // suggest.js
+    if (queueOpen()) return setQueueOpen(false);
     if (!$("#nowPlaying").hidden) return closeNowPlaying();
     closeSidebar();
     return;
@@ -134,8 +142,9 @@ document.addEventListener("keydown", (e) => {
   // Media keys on keyboards that send them to the page
   const media = { MediaPlayPause: "playpause", MediaTrackNext: "next", MediaTrackPrevious: "previous", MediaStop: "stop" }[e.key];
   if (media) { e.preventDefault(); return control(media); }
+  // (A volume slider takes the arrow keys; Space and M still work as anywhere else.)
   const typing = e.target.closest("input, textarea, [contenteditable]");
-  if (typing) return;
+  if (typing && (typing.type !== "range" || /^(Arrow|Backspace)/.test(e.key))) return;
   const plainShift = e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
   if (e.key === " " && !e.target.closest("button, [role=button]")) { e.preventDefault(); control("playpause"); }
   else if (e.key === "/") { e.preventDefault(); $("#searchInput").focus(); }

@@ -191,18 +191,19 @@ sInput.addEventListener("focus", () => { if (!Suggest.open) scheduleSuggest(); }
 // and title step aside; CSS) and Cancel shows, which clears it and puts the
 // bar back. On wider screens the class changes nothing.
 const topbar = $(".topbar");
-sInput.addEventListener("focus", () => topbar.classList.add("searching"));
+function setSearching(on) { topbar.classList.toggle("searching", on); renderTabs(); }
+sInput.addEventListener("focus", () => setSearching(true));
 // Closed a moment after the box loses focus, so a tap on a row or Cancel (phones) lands first
 sInput.addEventListener("blur", () => setTimeout(() => {
   if (document.activeElement === sInput || Suggest.keep) return;
   closeSuggest();
-  topbar.classList.remove("searching");
+  setSearching(false);
 }, 150));
 // Kept open for a track's menu: a click outside the list, the box and the menu closes it
 document.addEventListener("pointerdown", (e) => {
   if (!Suggest.keep || $("#searchForm").contains(e.target) || popEl.contains(e.target)) return;
   closeSuggest();
-  if (document.activeElement !== sInput) topbar.classList.remove("searching");
+  if (document.activeElement !== sInput) setSearching(false);
 });
 const sCancel = $("#searchCancel");
 sCancel.addEventListener("mousedown", (e) => e.preventDefault()); // keep the box focused until the click
@@ -210,7 +211,7 @@ sCancel.addEventListener("click", () => {
   sInput.value = "";
   closeSuggest();
   sInput.blur();
-  topbar.classList.remove("searching");
+  setSearching(false);
 });
 sInput.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {

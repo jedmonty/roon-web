@@ -1,9 +1,9 @@
 "use strict";
-// Roon Web: Popovers: zone picker, volume and action menus.
+// Roon Web: Popovers: menus of actions, and volume. (The zones panel is in rooms.js.)
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 /* ======================================================================
-   Popovers: zones, volume, actions
+   Popovers: volume, actions
    ====================================================================== */
 
 const popEl = $("#popover");
@@ -90,7 +90,7 @@ function closePopover(handled) {
   if (!handled && p.onDismiss) p.onDismiss();
 }
 popEl.addEventListener("click", (e) => {
-  const btn = e.target.closest(".menu-item");
+  const btn = e.target.closest(".menu-item, [data-letter]"); // (letters: the A–Z panel, library.js)
   if (btn && S.pop && S.pop.onPick) S.pop.onPick(btn);
 });
 
@@ -119,52 +119,35 @@ function actionMenu(anchor, title, entries, { onDismiss, beside, at } = {}) {
     });
 }
 
-function zonesHTML() {
-  const zones = [...S.zones.values()];
-  if (!zones.length) return `<div class="pop-title">Zones</div><div class="menu-item">No zones available</div>`;
-  return `<div class="pop-title">Zones</div>` + zones.map((z) => {
-    const np = z.now_playing;
-    const sel = z.zone_id === S.zoneId;
-    return `<button class="menu-item zitem${sel ? " sel" : ""}" data-zone="${esc(z.zone_id)}">
-      ${np && np.image_key ? `<img src="${esc(img(np.image_key, 96))}" alt="">` : `<span class="ph"></span>`}
-      <div><span class="zname" title="${esc(zoneDeviceTitle(z))}">${zoneIcon(z)}${esc(z.display_name)}</span><small>${np ? esc(clean(np.one_line.line1)) : "Nothing playing"}${z.state === "playing" ? " · Playing" : ""}</small></div>
-      ${sel ? icon("check") : "<span></span>"}
-    </button>`;
-  }).join("");
-}
-function renderZonesPopover() { if (S.pop && S.pop.kind === "zones") patch(popEl, zonesHTML()); }
-function openZones(anchor) {
-  openPopover(anchor, "zones", zonesHTML(), {
-    onPick: (btn) => { setZone(btn.dataset.zone); closePopover(true); },
-  });
+// An output's volume: the speaker (mute), and a slider, or − and + for a device
+// that only goes up and down. The same wherever it's shown (here, the zones panel,
+// the player bar); the handlers below see to them all.
+const volumeText = (o) => (o.volume.value != null ? `${o.volume.value}${o.volume.type === "db" ? " dB" : ""}` : "");
+function volumeCtlHTML(o, { label = true } = {}) {
+  const v = o.volume, id = esc(o.output_id), name = esc(o.display_name);
+  const step = (by, ic, what) => `<button class="icon-btn" data-vol-step="${by}" data-out="${id}" aria-label="${what}: ${name}">${icon(ic)}</button>`;
+  return `<button class="icon-btn${v.is_muted ? " on" : ""}" data-vol-mute="${id}" aria-pressed="${!!v.is_muted}" aria-label="Mute ${name}" title="${v.is_muted ? "Unmute" : "Mute"}">${icon(v.is_muted ? "mute" : "speaker")}</button>${
+    v.type === "incremental"
+      ? `${step(-1, "minus", "Volume down")}<span class="vol-gap"></span>${step(1, "plus", "Volume up")}`
+      : `<input type="range" min="${esc(v.min)}" max="${esc(v.max)}" step="${esc(v.step || 1)}" value="${esc(v.value)}" data-vol="${id}" aria-label="Volume for ${name}">${label ? `<span class="vol-value" data-vol-label="${id}">${esc(volumeText(o))}</span>` : ""}`}`;
 }
 
 function volumeHTML() {
   const z = zone();
   if (!z) return "";
   return `<div class="pop-title">Volume · ${esc(z.display_name)}</div>` + (z.outputs || []).map((o) => {
-    const v = o.volume;
-    if (!v) return `<div class="vol-out"><div class="vol-name"><span>${esc(o.display_name)}</span><span>Fixed</span></div></div>`;
-    const unit = v.type === "db" ? " dB" : "";
-    const mute = `<button class="icon-btn${v.is_muted ? " on" : ""}" data-vol-mute="${esc(o.output_id)}" aria-label="${v.is_muted ? "Unmute" : "Mute"}">${icon(v.is_muted ? "mute" : "speaker")}</button>`;
-    const ctl = v.type === "incremental"
-      ? `<button class="icon-btn" data-vol-step="-1" data-out="${esc(o.output_id)}" aria-label="Volume down">${icon("minus")}</button>
-         <span style="flex:1"></span>
-         <button class="icon-btn" data-vol-step="1" data-out="${esc(o.output_id)}" aria-label="Volume up">${icon("plus")}</button>`
-      : `<input type="range" min="${esc(v.min)}" max="${esc(v.max)}" step="${esc(v.step || 1)}" value="${esc(v.value)}" data-vol="${esc(o.output_id)}" aria-label="Volume for ${esc(o.display_name)}">`;
+    if (!o.volume) return `<div class="vol-out"><div class="vol-name"><span>${esc(o.display_name)}</span><span>Fixed</span></div></div>`;
     return `<div class="vol-out">
-      <div class="vol-name"><span>${esc(o.display_name)}</span><span data-vol-label="${esc(o.output_id)}">${v.value != null ? esc(v.value + unit) : ""}</span></div>
-      <div class="vol-ctl">${mute}${ctl}</div>
+      <div class="vol-name"><span>${esc(o.display_name)}</span><span data-vol-label="${esc(o.output_id)}">${esc(volumeText(o))}</span></div>
+      <div class="vol-ctl">${volumeCtlHTML(o, { label: false })}</div>
     </div>`;
   }).join("");
 }
-function renderVolumePopover() { if (S.pop && S.pop.kind === "volume") patch(popEl, volumeHTML()); }
+function renderVolumePopover() { if (S.pop && S.pop.kind === "volume") patchInPlace(popEl, volumeHTML()); }
 function openVolume(anchor) { openPopover(anchor, "volume", volumeHTML()); }
 
 Object.assign(ACTIONS, {
-  "zones": (a) => (S.pop && S.pop.kind === "zones" ? closePopover() : openZones(a)),
   "volume": (a) => (S.pop && S.pop.kind === "volume" ? closePopover() : openVolume(a)),
-  "select-zone": (a) => setZone(a.dataset.id), // a zone card on Home
 });
 
 // From the keyboard (ui.js): Shift+↑ / Shift+↓ change the volume of every
@@ -194,25 +177,27 @@ function toggleMute() {
 }
 
 let volTimer = null;
-popEl.addEventListener("input", (e) => {
+document.addEventListener("input", (e) => {
   const r = e.target.closest("input[data-vol]");
   if (!r) return;
   Player.dragging = { type: "volume" };
   const out = r.dataset.vol;
-  const lbl = popEl.querySelector(`[data-vol-label="${CSS.escape(out)}"]`);
-  const o = (zone().outputs || []).find((x) => x.output_id === out);
-  if (lbl && o) lbl.textContent = r.value + (o.volume.type === "db" ? " dB" : "");
+  const o = outputById(out);
+  if (o && o.volume) {
+    o.volume.value = Number(r.value); // Roon's own report follows
+    for (const lbl of document.querySelectorAll(`[data-vol-label="${CSS.escape(out)}"]`)) lbl.textContent = volumeText(o);
+  }
   clearTimeout(volTimer);
   volTimer = setTimeout(() => api("/api/transport/volume", { output_id: out, how: "absolute", value: Number(r.value) }).catch((er) => toast(er.message)), 80);
 });
-popEl.addEventListener("change", (e) => {
-  if (e.target.closest("input[data-vol]")) setTimeout(() => { Player.dragging = null; }, 400);
+document.addEventListener("change", (e) => {
+  if (e.target.closest("input[data-vol]")) setTimeout(() => { if (Player.dragging && Player.dragging.type === "volume") Player.dragging = null; }, 400);
 });
-popEl.addEventListener("click", (e) => {
+document.addEventListener("click", (e) => {
   const m = e.target.closest("[data-vol-mute]");
   if (m) {
-    const o = (zone().outputs || []).find((x) => x.output_id === m.dataset.volMute);
-    api("/api/transport/mute", { output_id: m.dataset.volMute, how: o && o.volume.is_muted ? "unmute" : "mute" }).catch((er) => toast(er.message));
+    const o = outputById(m.dataset.volMute);
+    api("/api/transport/mute", { output_id: m.dataset.volMute, how: o && o.volume && o.volume.is_muted ? "unmute" : "mute" }).catch((er) => toast(er.message));
     return;
   }
   const s = e.target.closest("[data-vol-step]");

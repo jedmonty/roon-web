@@ -341,3 +341,20 @@ test("volume keys on a fixed-volume zone say so", async (t) => {
   assert.equal(c.text("#toast"), "This zone’s volume is fixed");
   assert.equal(c.callsTo("/api/transport/volume").length, 0);
 });
+
+test("at 125% scaling the whole progress bar is wiped before it's drawn again, so the playhead leaves no trail", async (t) => {
+  const c = await bootClient({ zones: [makeZone({ now_playing: { seek_position: 10, length: 200, one_line: { line1: "Song" } } })] });
+  t.after(c.close);
+  const wiped = c.run(`(() => {
+    Object.defineProperty(window, "devicePixelRatio", { value: 1.25, configurable: true });
+    Object.defineProperty(wave, "clientWidth", { value: 422, configurable: true });
+    Object.defineProperty(wave, "clientHeight", { value: 26, configurable: true });
+    let area = null;
+    wctx.clearRect = (x, y, w, h) => { area = [w * 1.25, h * 1.25]; };
+    drawWave();
+    return JSON.stringify({ area, size: [wave.width, wave.height] });
+  })()`);
+  const { area, size } = JSON.parse(wiped);
+  assert.deepEqual(size, [528, 33]);
+  assert.ok(area[0] >= size[0] && area[1] >= size[1], `wiped ${area} of ${size}`);
+});

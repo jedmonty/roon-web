@@ -257,6 +257,35 @@ function maybeFetchDsp(z) {
     .catch(() => {})
     .finally(() => { dspFetch.busy = false; });
 }
+// The engine's parts, in the order the sound goes through them.
+const DSP_PART_NAMES = {
+  headroom: "Headroom management", sample_rate_conversion: "Sample rate conversion", crossfeed: "Crossfeed", parametric_eq: "Parametric EQ", eq: "EQ",
+  convolution: "Convolution", speaker_setup: "Speaker setup", audeze_presets: "Audeze presets", audeze_spatializer: "Audeze Reveal",
+  sonarworks: "Sonarworks", headphone_eq: "Headphone EQ", radiance: "Radiance",
+};
+const dspPartName = (part) => DSP_PART_NAMES[part] || (part && part !== "?" ? humanize(part) : "Other");
+// A part's values in words. A number standing for a choice ("FilterType 2")
+// says nothing without Roon's list of them, so it's left out.
+function dspValuesText(values) {
+  return Object.entries(values || {}).filter(([k, v]) => !(typeof v === "number" && /(type|mode|algorithm|preset|id)$/i.test(k))).map(([k, v]) => {
+    const text = typeof v === "boolean" ? (v ? "yes" : "no")
+      : typeof v !== "number" ? v
+      : /(gain|db)$/i.test(k) ? fmtDb(v, 1)
+      : /rate$/i.test(k) && v >= 8000 ? fmtRate(v)
+      : String(Math.round(v * 100) / 100);
+    return `${humanize(k)}: ${text}`;
+  }).join(" · ");
+}
+function dspPartsHTML(d, dis) {
+  if (!d.parts || !d.parts.length) return "";
+  return `<div class="pop-title">Parts</div>` + d.parts.map((p) => {
+    const name = dspPartName(p.part), detail = dspValuesText(p.values);
+    const inner = `<span class="dsp-part">${esc(name)}${detail ? `<small>${esc(detail)}</small>` : ""}</span><span class="dsp-pill${p.on ? " on" : ""}">${p.on ? "On" : "Off"}</span>`;
+    return p.can_switch
+      ? `<button class="menu-item dsp-toggle" data-dsp-part="${esc(p.part)}" role="switch" aria-checked="${p.on}" ${dis}>${inner}</button>`
+      : `<div class="dsp-fixed dsp-toggle">${inner}</div>`;
+  }).join("") + (d.on ? "" : `<div class="dsp-note">The DSP engine is off, so none of these are in use.</div>`);
+}
 function dspPanelHTML(z, d, busy) {
   const head = `<div class="pop-title">DSP · ${esc(z.display_name)}</div>`;
   if (!d) return head + `<div class="dsp-note">Loading…</div>`;
@@ -274,7 +303,7 @@ function dspPanelHTML(z, d, busy) {
     !d.on && d.presets.length ? "Loading a preset turns DSP on in Roon if the preset has it on." : "",
     d.grouped ? `Grouped zone: this is ${esc(d.output || "the first output")}’s DSP.` : "",
   ].filter(Boolean).map((t) => `<div class="dsp-note">${t}</div>`).join("");
-  return head + toggle + presets + notes;
+  return head + toggle + presets + dspPartsHTML(d, dis) + notes;
 }
 function refreshDspPanel(z, busy) {
   if (S.pop && S.pop.kind === "dsp" && zone() === z && patch(popEl, dspPanelHTML(z, Player.dsp[z.zone_id], busy))) positionPopover(S.pop.anchor);
@@ -287,7 +316,9 @@ function openDsp(anchor) {
       const d = Player.dsp[z.zone_id];
       if (!d || !d.available || btn.disabled) return;
       let body;
-      if (btn.dataset.dspToggle) body = { zone_id: z.zone_id, enabled: !d.on };
+      const part = btn.dataset.dspPart && d.parts.find((p) => p.part === btn.dataset.dspPart);
+      if (part) body = { zone_id: z.zone_id, part: part.part, enabled: !part.on };
+      else if (btn.dataset.dspToggle) body = { zone_id: z.zone_id, enabled: !d.on };
       else if (btn.dataset.dspPreset !== undefined) {
         if (btn.dataset.dspPreset === d.preset && !d.modified && d.on) return;
         body = { zone_id: z.zone_id, preset: btn.dataset.dspPreset };
@@ -298,6 +329,7 @@ function openDsp(anchor) {
         Player.dsp[z.zone_id] = r;
         renderPlayer();
         if (r.changed === false) toast(r.note || "Roon didn’t make the change");
+        else if (part) toast(`${dspPartName(part.part)} ${body.enabled ? "on" : "off"}`);
         else toast(body.preset ? `DSP preset: ${body.preset}` : `DSP ${r.on ? "on" : "off"}`);
       } catch (e) { toast(e.message); }
       refreshDspPanel(z, false);

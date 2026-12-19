@@ -22,7 +22,7 @@ A browser remote for Roon, for desktop and phone, modelled on Roon's own app. A 
 - **Your real Roon play history**, with how much of each track was heard, sortable by any column.
 - **Full playback control**: Play Now, Add Next, Queue, Start Radio and Play From Here; a seek bar drawn from Roon's real waveform; zones with device icons and volume; a queue you can reorder, trim or clear.
 - **Now Playing** full screen, with an artist photo slideshow and a quiet mode.
-- **Signal path and DSP**: Roon's signal path for the playing track, and switching MUSE DSP presets.
+- **Signal path and DSP**: Roon's signal path for the playing track, and the zone's MUSE DSP: switch presets, or any one part (headroom, crossfeed, EQ …), and see each part's values.
 - **Light and dark mode**, keyboard shortcuts, live updates in every open browser, a layout that works on phones, and installable as an app (long lists stay light, and covers are kept by the app).
 
 Much of this needs **Deep Roon** (see below); without it, Roon Web still browses and plays. All the details are in **[FEATURES.md](FEATURES.md)**.

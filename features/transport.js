@@ -60,6 +60,18 @@ router.post("/api/transport/clear_queue", requireCore, wrap(async (req, res) => 
 // MUSE (Roon's DSP) presets for a zone, through deep-roon (the official API
 // has no DSP access). A grouped zone reports each output; Roon applies a
 // preset to the zone's first output, so that's the one shown and switched.
+// Each part (headroom, crossfeed, an EQ …) comes with its single values; Deep
+// Roon doesn't give lists, such as an EQ's bands. It switches a part by its
+// name, always the first with that name, so a second one can't be switched.
+function dspPartView(p, i, all) {
+  const { part, on, oid, filter_choices, ...rest } = p;
+  const values = Object.entries(rest).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v) && v !== "");
+  return {
+    part, on: !!on,
+    can_switch: !!part && part !== "?" && all.findIndex((x) => x.part === part) === i,
+    values: Object.fromEntries(values.map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 120) : v])),
+  };
+}
 function dspView(zone, r) {
   const rows = (r.zones || []).filter((x) => x.zone === zone.display_name);
   const row = rows[0];
@@ -69,7 +81,7 @@ function dspView(zone, r) {
     output: row.output || null, grouped: rows.length > 1,
     on: !!row.dsp_on, preset: row.preset || null, modified: !!row.preset_modified,
     presets: Array.isArray(row.presets) ? row.presets : [],
-    parts: (row.parts || []).map((p) => ({ part: p.part, on: !!p.on })),
+    parts: (row.parts || []).map(dspPartView),
   };
 }
 // Every open tab checks its zone's DSP once a minute (changes made in Roon's
@@ -100,8 +112,14 @@ router.post("/api/dsp", requireCore, wrap(async (req, res) => {
   if (!deep.ready) return res.status(503).json({ error: "DSP presets need Deep Roon, which isn’t running", ...NO_DEEP });
   const args = { zone: zone.display_name };
   if (typeof b.preset === "string" && b.preset.trim()) args.preset = b.preset.trim().slice(0, 200);
-  else if (typeof b.enabled === "boolean") args.enabled = b.enabled;
-  else return res.status(400).json({ error: "Give a preset name or enabled: true/false" });
+  else if (typeof b.enabled === "boolean") {
+    args.enabled = b.enabled;
+    // One part only. A part that can't be read is refused: without it, Deep Roon would switch the whole engine.
+    if (b.part !== undefined) {
+      if (typeof b.part !== "string" || !b.part.trim()) return res.status(400).json({ error: "Give the part's name" });
+      args.part = b.part.trim().slice(0, 100);
+    }
+  } else return res.status(400).json({ error: "Give a preset name or enabled: true/false" });
   const done = await deep.call("roon_dsp_set", args);
   deep.cache.delete(`dsp:${zone.zone_id}`);
   const view = await readDsp(zone);

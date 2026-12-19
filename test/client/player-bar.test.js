@@ -169,6 +169,35 @@ test("the DSP engine switch turns DSP off", async (t) => {
   await c.until(() => c.text("#zoneBtn .zone-dsp") === "DSP off");
 });
 
+test("the DSP popup lists each part with its values, and switches one on its own", async (t) => {
+  const parts = [
+    { part: "headroom", on: true, can_switch: true, values: { Gain: -3, ShowClipping: true } },
+    { part: "sample_rate_conversion", on: true, can_switch: true, values: { MaxRate: 192000, FilterType: 2 } },
+    { part: "NewThing", on: false, can_switch: true, values: { Label: "<b>x</b>" } },
+    { part: "headroom", on: false, can_switch: false, values: {} },
+  ];
+  const c = await boot({ dsp: { ...dspState, parts }, routes: { "POST /api/dsp": (req) => ({ ...dspState, changed: true, parts: parts.map((p, i) => (i ? p : { ...p, on: req.body.enabled })) }) } });
+  t.after(c.close);
+  c.click('[data-action="dsp"]');
+  await c.until(() => c.$("#popover [data-dsp-part]"));
+  assert.deepEqual(c.$$("#popover .dsp-part").map((x) => x.textContent), ["Headroom managementGain: -3.0dB · Show Clipping: yes", "Sample rate conversionMax Rate: 192kHz", "New ThingLabel: <b>x</b>", "Headroom management"]);
+  assert.equal(c.$$("#popover [data-dsp-part]").length, 3, "the second of two alike has no switch");
+  c.click('#popover [data-dsp-part="headroom"]');
+  await c.until(() => c.callsTo("/api/dsp", "POST").length);
+  assert.deepEqual(c.callsTo("/api/dsp", "POST")[0].body, { zone_id: "z1", part: "headroom", enabled: false });
+  await c.until(() => c.$('#popover [data-dsp-part="headroom"]').getAttribute("aria-checked") === "false");
+  assert.equal(c.text("#toast"), "Headroom management off");
+});
+
+test("the DSP popup shows parts from a connector that can't switch them, without switches", async (t) => {
+  const c = await boot({ dsp: { ...dspState, on: false, parts: [{ part: "crossfeed", on: true }] } });
+  t.after(c.close);
+  c.click('[data-action="dsp"]');
+  await c.until(() => c.$("#popover .dsp-part"));
+  assert.equal(c.$("#popover [data-dsp-part]"), null);
+  assert.match(c.text("#popover"), /none of these are in use/);
+});
+
 test("the DSP popup explains when a zone has no DSP", async (t) => {
   const c = await boot({ dsp: { available: false, reason: "This zone's device has no DSP settings in Roon" } });
   t.after(c.close);

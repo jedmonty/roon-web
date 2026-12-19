@@ -260,7 +260,7 @@ const dspRow = (over = {}) => ({ zone: "Office", dsp_on: true, preset: "Lounge",
 test("DSP: the zone's state, active preset (edited) and presets", async () => {
   stubDeep(srv.deep, { roon_dsp: () => ({ zones: [dspRow(), dspRow({ zone: "Kitchen" })] }), roon_dsp_set: () => ({}) });
   const r = await call("/api/dsp?zone_id=z1");
-  assert.deepEqual(r.body, { zone_id: "z1", available: true, output: null, grouped: false, on: true, preset: "Lounge", modified: true, presets: ["Lounge", "Night"], parts: [{ part: "eq", on: true }] });
+  assert.deepEqual(r.body, { zone_id: "z1", available: true, output: null, grouped: false, on: true, preset: "Lounge", modified: true, presets: ["Lounge", "Night"], parts: [{ part: "eq", on: true, can_switch: true, values: { gain: 3 } }] });
   assert.deepEqual(srv.deep.calls[0], { tool: "roon_dsp", args: { zone: "Office" } });
 });
 
@@ -290,6 +290,27 @@ test("DSP: loading a preset or switching DSP, then reading it back", async () =>
   assert.equal(off.body.on, false);
   assert.equal((await call("/api/dsp", { zone_id: "z1" })).status, 400, "say what to change");
   assert.equal((await call("/api/dsp", { zone_id: "z1", enabled: "yes" })).status, 400);
+});
+
+test("DSP: each part with its values; one part can be switched, by name", async () => {
+  let parts = [
+    { part: "headroom", on: true, Gain: -3, filter_choices: ["a"], Note: "" },
+    { part: "parametric_eq", on: true }, { part: "parametric_eq", on: false }, { part: "?", on: true },
+  ];
+  stubDeep(srv.deep, {
+    roon_dsp: () => ({ zones: [dspRow({ parts })] }),
+    roon_dsp_set: (a) => { parts = parts.map((p) => (p.part === a.part ? { ...p, on: a.enabled } : p)); return { ok: true }; },
+  });
+  const r = await call("/api/dsp?zone_id=z1");
+  assert.deepEqual(r.body.parts[0], { part: "headroom", on: true, can_switch: true, values: { Gain: -3 } });
+  assert.deepEqual(r.body.parts.map((p) => p.can_switch), [true, true, false, false], "Deep Roon would switch the first of two alike");
+  const off = await call("/api/dsp", { zone_id: "z1", part: "headroom", enabled: false });
+  assert.deepEqual(srv.deep.calls.find((c) => c.tool === "roon_dsp_set").args, { zone: "Office", part: "headroom", enabled: false });
+  assert.equal(off.body.parts[0].on, false);
+  assert.equal(off.body.on, true, "the engine stays on");
+  const n = srv.deep.calls.length;
+  for (const part of ["", "  ", 3, null]) assert.equal((await call("/api/dsp", { zone_id: "z1", part, enabled: false })).status, 400, "never the whole engine by mistake");
+  assert.equal(srv.deep.calls.length, n);
 });
 
 test("DSP: tabs asking within 30 s share one answer; a change reaches every tab", async () => {

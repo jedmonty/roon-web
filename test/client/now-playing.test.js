@@ -396,3 +396,32 @@ test("closing Now Playing ends quiet mode", async (t) => {
   assert.equal(c.document.body.classList.contains("np-ambient"), false);
   assert.equal(c.run("ambient.timer"), 0);
 });
+
+test("a box set's track shows the disc's cover, number and title, and keeps them on the album's next track", async (t) => {
+  const on = (title, album, n) => makeZone({ now_playing: { seek_position: 0, length: 200 + n, image_key: "boxcover",
+    one_line: { line1: title }, two_line: { line1: title, line2: "Aerosmith" }, three_line: { line1: title, line2: "Aerosmith", line3: album } } });
+  const c = await bootClient({ zones: [on("One", "The Box", 1)] });
+  t.after(c.close);
+  await openNP(c);
+  const covers = () => [c.$(".np-cover"), c.$("#npMini .thumb")].map((x) => x.getAttribute("src").replace(/\?.*/, ""));
+  const disc = (over = {}) => ({ type: "formats", formats: { z1: { format: "FLAC", disc: { album: "The Box", number: 2, of: 5, title: "Demos <1>", image_src: "/api/dimage/disc2", ...over } } } });
+  assert.deepEqual(covers(), ["/api/image/boxcover", "/api/image/boxcover"]);
+  assert.equal(c.$(".np-disc"), null);
+  c.push(disc());
+  assert.deepEqual(covers(), ["/api/dimage/disc2", "/api/dimage/disc2"]);
+  assert.equal(c.text(".np-disc"), "Disc 2 of 5 · Demos <1>");
+  c.push({ type: "zones", zones: [on("Two", "The Box", 2)] });
+  assert.equal(c.text(".np-title"), "Two");
+  assert.deepEqual(covers(), ["/api/dimage/disc2", "/api/dimage/disc2"], "no jump back to the box's cover");
+  // A disc without a cover of its own, or one that won't load: the box's
+  c.push(disc({ image_src: null, title: null }));
+  assert.deepEqual(covers(), ["/api/image/boxcover", "/api/image/boxcover"]);
+  assert.equal(c.text(".np-disc"), "Disc 2 of 5");
+  c.push(disc());
+  c.$(".np-cover").dispatchEvent(new c.window.Event("error"));
+  assert.deepEqual(covers(), ["/api/image/boxcover", "/api/image/boxcover"]);
+  assert.equal(c.text(".np-disc"), "Disc 2 of 5 · Demos <1>");
+  // Another album: the disc goes at once
+  c.push({ type: "zones", zones: [on("Three", "Other", 3)] });
+  assert.equal(c.$(".np-disc"), null);
+});

@@ -321,7 +321,7 @@ function updateSlideshow() {
     if (layers.length === 2) {
       layers[1 - slide.front].className = "np-bg layer";
       layers[slide.front].className = "np-bg layer on";
-      layers[slide.front].style.backgroundImage = np.image_key ? `url("${img(np.image_key, 400)}")` : "";
+      layers[slide.front].style.backgroundImage = coverSrc(z, 400) ? `url("${coverSrc(z, 400)}")` : "";
     }
     slide.shown = null;
     showCredit(null);
@@ -429,9 +429,10 @@ function renderNowPlaying() {
   const z = zone(), np = z && z.now_playing;
   if (!np) { closeNowPlaying(); return; }
   const tl = np.three_line || { line1: np.one_line.line1 };
-  const key = np.image_key;
+  const cover = coverSrc(z, 1000); // a box set's disc has its own (player.js)
+  const disc = discText(z);
   const fmt = formatHTML(z);
-  const sig = `${key}|${tl.line1}|${tl.line2}|${tl.line3}|${fmt}`;
+  const sig = `${cover}|${disc}|${tl.line1}|${tl.line2}|${tl.line3}|${fmt}`;
   const items = NowPlaying.queue.zoneId === S.zoneId ? NowPlaying.queue.items : null;
   // The backdrop layers are created once and kept, so redrawing the text
   // doesn't restart the slideshow.
@@ -452,10 +453,11 @@ function renderNowPlaying() {
       </div>
       <div class="np-stage">
         <div class="np-left">
-          <div class="np-cover-wrap">${key ? `<img class="np-cover" src="${esc(img(key, 1000))}" alt="">` : `<div class="np-cover"></div>`}${npCoverBtnHTML()}</div>
+          <div class="np-cover-wrap">${cover ? `<img class="np-cover" src="${esc(cover)}" alt="">` : `<div class="np-cover"></div>`}${npCoverBtnHTML()}</div>
           ${fmt ? `<div class="np-format">${fmt}</div>` : ""}
           <h1 class="np-title">${esc(clean(tl.line1))}</h1>
           ${tl.line3 ? `<p class="np-line">On <b>${albumLink(tl.line3, tl.line2)}</b></p>` : ""}
+          ${disc ? `<p class="np-line np-disc">${esc(disc)}</p>` : ""}
           ${tl.line2 ? `<p class="np-line">Performed by <b>${artistLinks(tl.line2)}</b></p>` : ""}
         </div>
         <aside class="np-side"><h3>Up next</h3><div class="list" id="npQueue"></div></aside>

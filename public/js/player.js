@@ -10,7 +10,7 @@
 const Player = {
   seek: { pos: 0, at: 0 }, // the current zone's position, and when it was reported
   dragging: null,          // a seek bar or volume slider being dragged: { type, frac }
-  formats: {},             // zone_id -> { format, channels, quality } (from the connector)
+  formats: {},             // zone_id -> { format, channels, quality, disc } (from the connector)
   signalPaths: {},         // zone_id -> Roon's signal path for the track it's on
   waveforms: {},           // zone_id -> { key, data }: Roon's waveform for the track it's on
   devices: {},             // zone_id -> { output_type, model }: what kind of device it plays on
@@ -26,6 +26,36 @@ function formatHTML(z) {
   const q = f.quality && QUALITY_LABEL[f.quality] ? f.quality : null;
   return `<span class="fmt"${q ? ` title="Signal path: ${QUALITY_LABEL[q]}"` : ""}>${q ? `<span class="qdot q-${q}"></span>` : ""}${esc(text)}</span>`;
 }
+
+// The disc of a box set a zone is on ({ number, of, title, image_src }), or null.
+// It holds for the album, not the track, so the cover doesn't jump back to the
+// box's at each new track while the connector looks the track up.
+function discFor(z) {
+  const d = ((z && Player.formats && Player.formats[z.zone_id]) || {}).disc;
+  return d && z.now_playing && d.album === (z.now_playing.three_line || {}).line3 ? d : null;
+}
+// The cover of what a zone plays: the disc's own if it has one, else the album's.
+const deadDiscCovers = new Set(); // ones that wouldn't load
+function coverSrc(z, w) {
+  const d = discFor(z);
+  if (d && d.image_src && !deadDiscCovers.has(d.image_src)) return thumb(d.image_src, w);
+  return img(z && z.now_playing && z.now_playing.image_key, w);
+}
+// "Disc 2 of 5 · Sessions and Demos"
+function discText(z) {
+  const d = discFor(z);
+  if (!d) return "";
+  const n = d.of > 1 ? `Disc ${d.number} of ${d.of}` : d.number > 1 || !d.title ? `Disc ${d.number}` : "";
+  return [n, clean(d.title || "")].filter(Boolean).join(" · ");
+}
+document.addEventListener("error", (e) => {
+  const z = zone(), d = discFor(z), el = e.target;
+  if (!d || !d.image_src || !el.matches || !el.matches("#nowPlaying .np-cover, #npMini .thumb")) return;
+  if (!(el.getAttribute("src") || "").startsWith(d.image_src)) return;
+  deadDiscCovers.add(d.image_src);
+  renderPlayer();
+  renderNowPlaying();
+}, true); // errors don't bubble
 
 /* ---------- zone device icons ---------- */
 
@@ -300,7 +330,7 @@ function renderPlayer() {
   // Each block is rewritten only when what it shows has changed (see patch).
   // The track: clicking it opens Now Playing (the cover is the button for the
   // keyboard); its artists and album are links to their pages.
-  const cover = np && np.image_key ? `<img class="thumb" src="${esc(img(np.image_key, 140))}" alt="">` : `<span class="thumb"></span>`;
+  const cover = np && coverSrc(z, 140) ? `<img class="thumb" src="${esc(coverSrc(z, 140))}" alt="">` : `<span class="thumb"></span>`;
   patch($("#npMini"), np
     ? `<button class="np-open" data-action="open-nowplaying" aria-label="Open now playing">${cover}</button><div><div class="t">${esc(l1)}</div><div class="s">${trackLinksHTML(l2, l3)}</div>${fmt ? `<div class="f">${fmt}</div>` : ""}</div>`
     : `${cover}<div><div class="t">${z ? "Nothing playing" : "No zone selected"}</div><div class="s">${z ? esc(z.display_name) : ""}</div></div>`);
@@ -547,6 +577,7 @@ Object.assign(ON_MESSAGE, {
   formats(msg) {
     Player.formats = msg.formats || {};
     renderPlayer();
+    renderNowPlaying();
   },
 });
 

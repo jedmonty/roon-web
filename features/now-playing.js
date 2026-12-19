@@ -10,7 +10,7 @@ const deep = require("../deeproon");
 const History = require("../history");
 const { state, DATA_DIR, broadcast } = require("../lib/context");
 const { requireCore, wrap } = require("../lib/http");
-const { primaryArtist } = require("../lib/text");
+const { primaryArtist, dimg } = require("../lib/text");
 const { jsonStore } = require("../lib/json-store");
 const { findArtistPhotos } = require("../lib/artist-photos");
 const { photoPrint, keepDistinct } = require("../lib/photo-compare");
@@ -114,7 +114,7 @@ router.get("/api/artist-images", wrap(async (req, res) => {
 // Roon's quality rating and channel count for zones that are playing.
 // These lookups run on every track change in any zone, so they go in Deep
 // Roon's background lane: a page someone is waiting for goes first.
-const formats = {}; // zone_id -> { format, channels, quality }
+const formats = {}; // zone_id -> { format, channels, quality, disc }
 const formatSig = new Map();
 let formatTimer = null;
 
@@ -137,15 +137,30 @@ const channelsOf = (steps) => {
   return null;
 };
 
+// The disc a box set's track is on: its number, title and own cover (the zone
+// itself only has the box's). `album` is what it belongs to: tabs keep showing
+// it from one track to the next, until the album changes.
+const albumOf = (z) => (z && z.now_playing && (z.now_playing.three_line || {}).line3) || null;
+function discView(d, album) {
+  if (!d || !album || typeof d.number !== "number") return null;
+  return { album, number: d.number, of: typeof d.of === "number" ? d.of : null, title: d.title ? String(d.title) : null, image_src: dimg(d.image) };
+}
+
 async function refreshFormats() {
   if (!deep.ready) { clearTimeout(formatTimer); formatTimer = setTimeout(refreshFormats, 5000); return; }
   try {
+    const albums = new Map([...state.zones.values()].map((z) => [z.zone_id, albumOf(z)]));
     const np = await deep.callLow("roon_now_playing", {});
     const byName = new Map([...state.zones.values()].map((z) => [z.display_name, z.zone_id]));
     const next = {};
     for (const row of np.zones || []) {
       const id = byName.get(row.zone);
-      if (id && row.format) next[id] = { format: row.format };
+      if (!id || !row.format) continue;
+      next[id] = { format: row.format };
+      // Only when the zone was on this album before and after the question
+      const album = albumOf(state.zones.get(id));
+      const disc = album === albums.get(id) ? discView(row.disc, album) : null;
+      if (disc) next[id].disc = disc;
     }
     if ((np.zones || []).some((r) => r.state === "playing")) {
       try {

@@ -232,6 +232,7 @@ test("the large cover shows only on screens wider than 16:9, half the page each 
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
   assert.match(css, /\n\.side-cover, \.side-cover-btn \{ display: none; \}/, "hidden elsewhere");
   assert.match(css, /\.side-cover-left \.side-cover \{ order: -1; \}/);
+  assert.match(css, /\n  \.side-cover-on \.hero-art-wrap \{ display: none; \}/, "the banner leaves out its small copy, on wide screens only");
   assert.match(css, /@media \(min-device-aspect-ratio: 1601\/900\) and \(min-aspect-ratio: 16\/9\) and \(min-width: 1200px\) \{\s*\.page\.side-cover-on \{ max-width: none; display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
 });
 

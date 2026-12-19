@@ -544,7 +544,7 @@ button.sr-name { text-align: left; }
     color: rgba(255,255,255,.55); background: rgba(0,0,0,.25); cursor: pointer; filter: drop-shadow(0 1px 2px rgba(0,0,0,.8)); }
   .side-cover-btn:hover, .side-cover-btn:focus-visible { color: #fff; background: rgba(0,0,0,.5); }
   .side-cover-btn svg { width: 14px; height: 14px; }
-  .side-cover-on .hero .side-cover-btn { display: none; }
+  .side-cover-on .hero-art-wrap { display: none; } /* the same picture, small: the banner keeps its blurred background */
 }
 .deep-more { margin-top: 40px; }
 .deep-loading, .deep-none { color: var(--muted); font-size: 14px; margin: 0 0 22px; }

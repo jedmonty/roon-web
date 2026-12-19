@@ -330,3 +330,69 @@ test("no heart on an artist page when Roon doesn't know them", async (t) => {
   await tick(20);
   assert.equal(c.$("#pageHeart .page-heart"), null);
 });
+
+/* ---------- opened from an artist's Appearances ---------- */
+const featRoutes = (over = {}) => {
+  const list = (title, items, subtitle) => ({ action: "list", list: { title, subtitle, count: items.length, level: 1, image_key: "k" }, items });
+  return {
+    "/api/browse": ({ body }) => {
+      if (body.item_key === "cat") return list("Albums", [{ title: "Arrival", subtitle: "ABBA", hint: "list", item_key: "al" }]);
+      if (body.item_key === "al") return list("Arrival", [{ title: "Play Album", hint: "action_list", item_key: "p" },
+        ...["Dancing Queen", "Arrival", "Tiger"].map((x, i) => ({ title: `${i + 1}. ${x}`, subtitle: "ABBA", hint: "action_list", item_key: `t${i}` }))], "ABBA");
+      return list("Search", [{ title: "Albums", subtitle: "1 Results", hint: "list", item_key: "cat" }]);
+    },
+    "/api/deep/artist": () => ({ found: true, name: "Benny Andersson", genres: [], similar: [], appearances: [{ title: "Arrival", artist: "ABBA", year: 1976 }] }),
+    "/api/deep/album": () => ({ found: true, genres: [], tracks: [1, 2, 3].map((n) => ({ key: `k${n}`, n, title: "t", length: `${n}:00`, plays: n })) }),
+    "/api/deep/featuring": () => ({ found: true, artist: "Benny Andersson", image_src: "/api/dimage/ben", tracks: [{ key: "k2", title: "Arrival" }, { key: "k3", title: "Tiger" }] }),
+    ...over,
+  };
+};
+const bennyPage = `S.stack = [{ kind: "home" }, makePage({ list: { title: "Benny Andersson", count: 1, level: 3, image_key: "b" }, items: [{ title: "Piano", hint: "list", item_key: "z", image_key: "p" }] }, { hierarchy: "browse", round: true })]; render();`;
+const rowTitles = (c, sel) => c.$$(`${sel} .row .row-title`).map((x) => x.textContent);
+async function openAppearance(t, over) {
+  const c = await bootClient({ zones: [makeZone()], routes: featRoutes(over) });
+  t.after(c.close);
+  c.run(bennyPage);
+  await c.until(() => c.$(".app-card"));
+  c.click(".app-card");
+  await c.until(() => c.text(".hero-title") === "Arrival" && c.$("#listBody .r-len") && c.text("#listBody .row .r-len"));
+  return c;
+}
+
+test("an album opened from Appearances starts with the artist and their tracks on it; the full list is unchanged", async (t) => {
+  const c = await openAppearance(t);
+  await c.until(() => rowTitles(c, "#featuring").length);
+  assert.deepEqual(c.callsTo("/api/deep/featuring")[0].query, { artist: "Benny Andersson", title: "Arrival", by: "ABBA" });
+  assert.equal(c.text("#featHead"), "Tracks featuring Benny Andersson");
+  assert.equal(c.text(".feat-head p"), "2 of 3 tracks");
+  assert.match(c.$(".feat-art img").getAttribute("src"), /dimage\/ben/);
+  assert.equal(c.$("#featHead [data-action='open-artist']").dataset.name, "Benny Andersson");
+  assert.deepEqual(rowTitles(c, "#featuring"), ["Arrival", "Tiger"]);
+  assert.equal(c.text("#featuring .row .r-len"), "2:00");
+  assert.deepEqual(rowTitles(c, "#listBody"), ["Dancing Queen", "Arrival", "Tiger"]);
+  assert.ok(c.$("#featuring").compareDocumentPosition(c.$("#listBody")) & 4, "above the tracks");
+  assert.equal(c.$("#featuring .row").dataset.i, c.$$("#listBody .row")[1].dataset.i, "the same row: same menu and play");
+  // The address brings the section back (reload, Forward)
+  const at = c.run("cur().route");
+  assert.equal(at, "/album/Arrival/ABBA~~Benny%20Andersson");
+  await c.run(`openRoute(${JSON.stringify(at)})`);
+  await c.until(() => rowTitles(c, "#featuring").length === 2);
+  // Opened any other way, there's no such section
+  await c.run('openAlbumByName("Arrival", "ABBA")');
+  assert.equal(c.text(".hero-title"), "Arrival");
+  assert.equal(c.$("#featuring"), null);
+  assert.equal(c.run("cur().route"), "/album/Arrival/ABBA");
+});
+
+test("featured tracks of another version match by title; with no track credits it says so; without Deep Roon there's no section", async (t) => {
+  const other = await openAppearance(t, { "/api/deep/featuring": () => ({ found: true, tracks: [{ key: "zz", title: "tiger" }] }) });
+  await other.until(() => rowTitles(other, "#featuring").length);
+  assert.deepEqual(rowTitles(other, "#featuring"), ["Tiger"]);
+  assert.equal(other.text(".feat-art .initials"), "BA", "no photo: initials");
+  const none = await openAppearance(t, { "/api/deep/featuring": () => ({ found: true, tracks: [] }) });
+  await none.until(() => /not on particular tracks/.test(none.text(".feat-head p")));
+  assert.equal(none.$("#featuring .row"), null);
+  const off = await openAppearance(t, { "/api/deep/featuring": () => ({ found: false }) });
+  await off.until(() => off.$("#featuring").innerHTML === "");
+  assert.equal(rowTitles(off, "#listBody").length, 3);
+});

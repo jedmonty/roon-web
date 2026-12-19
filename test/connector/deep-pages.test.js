@@ -71,3 +71,28 @@ test("a playlist Deep Roon doesn't know (or no Deep Roon) is simply not found", 
   assert.deepEqual((await api(env.base, "/api/deep/playlist?name=Road%20Trip")).body, { found: false });
   stubDeep(srv.deep, tools);
 });
+
+test("an album's tracks that credit an artist: asked in album order until the album has gone by, with their photo", async (t) => {
+  const keep = { ...tools };
+  t.after(() => { srv.deep.ready = true; for (const k of Object.keys(tools)) delete tools[k]; Object.assign(tools, keep); });
+  srv.deep.ready = true;
+  const all = [
+    ...Array.from({ length: 120 }, (_, i) => ({ key: `x${i}`, title: `Early ${i}`, artist: "ABBA", album: "Arrival" })),
+    { key: "w1", title: "One", artist: "Various Artists", album: "Wonder Woman" },
+    { key: "w2", title: "Two", artist: "Various Artists", album: "Wonder Woman" },
+    { key: "w3", title: "One", artist: "Someone Else", album: "Wonder Woman" },
+    ...Array.from({ length: 200 }, (_, i) => ({ key: `z${i}`, title: `Late ${i}`, artist: "ABBA", album: "Zzz" })),
+  ];
+  tools.roon_tracks = (a) => ({ matched: { artist: "Benny Andersson" }, total: all.length, rows: all.slice(a.offset, a.offset + a.limit) });
+  tools.roon_search = () => ({ rows: [{ kind: "artist", key: "b1", name: "Benny Andersson", image: "imgb" }] });
+  const get = async (q) => (await api(env.base, `/api/deep/featuring?${new URLSearchParams(q)}`)).body;
+  const before = srv.deep.calls.length;
+  const r = await get({ artist: "Benny Andersson", title: "Wonder Woman", by: "Various Artists" });
+  assert.deepEqual(r, { found: true, artist: "Benny Andersson", image_src: "/api/dimage/imgb", tracks: [{ key: "w1", title: "One" }, { key: "w2", title: "Two" }] });
+  const asked = srv.deep.calls.slice(before).filter((c) => c.tool === "roon_tracks");
+  assert.deepEqual(asked.map((c) => c.args.offset), [0, 100], "not the 200 tracks after it");
+  assert.deepEqual(asked[0].args, { artist: "Benny Andersson", sort: "album", ascending: true, limit: 100, offset: 0 });
+  assert.deepEqual((await get({ artist: "Benny", title: "Wonder Woman" })).found, false, "only part of a name");
+  tools.roon_tracks = () => { throw new Error("no"); };
+  assert.deepEqual(await get({ artist: "Nobody", title: "Wonder Woman" }), { found: false });
+});

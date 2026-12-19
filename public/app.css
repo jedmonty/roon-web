@@ -513,6 +513,17 @@ button.sr-name { text-align: left; }
 .deep-info { margin: 0 0 14px; }
 /* Less space between the banner's info and an artist's albums */
 #deepInfo + .list-wrap > .section-title:first-child { margin-top: 18px; }
+/* An album opened from an artist's Appearances: that artist and their tracks on it, above the full list */
+.featuring { background: var(--card); border-left: 3px solid var(--accent); border-radius: 10px; padding: 16px 18px 12px; margin: 18px 0 26px; }
+.feat-head { display: flex; align-items: center; gap: 16px; }
+.feat-art { width: 64px; height: 64px; flex: none; border-radius: 50%; overflow: hidden; background: var(--line); display: grid; place-items: center; }
+.feat-art img { width: 100%; height: 100%; object-fit: cover; }
+.feat-head h2 { font-size: 19px; font-weight: 400; margin: 0; }
+.feat-head h2 .artist-link { font-weight: 700; color: var(--accent); }
+.feat-head p { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
+.featuring .rows { margin-top: 10px; }
+.featuring .row:last-child { border-bottom: 0; }
+.featuring .row:hover { background: var(--line); }
 /* The list below the banner, with the button at its top right that puts the album cover / artist photo
    behind it: full width, top aligned, faded so the text reads, fading out towards the bottom. */
 .list-wrap { position: relative; }

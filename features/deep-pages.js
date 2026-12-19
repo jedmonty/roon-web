@@ -11,43 +11,44 @@ const { trackExtras } = require("./track-extras");
 
 const router = express.Router();
 
+// An artist's page: biography, similar artists and appearances (kept an hour).
+const artistInfo = (name) => deep.cached(`artist:${name.toLowerCase()}`, 3600000, async () => {
+  const s = await deep.call("roon_search", { query: name });
+  const artists = (s.rows || []).filter((r) => r.kind === "artist");
+  const hit = artists.find((r) => same(r.name, name)) || null;
+  if (!hit) return { found: false };
+  // No biography (or Roon couldn't give one) still leaves the rest to show.
+  let b = {};
+  try { b = await deep.call("roon_bio", { key: hit.key, max_chars: 6000 }); } catch { /* keep going */ }
+  const a = b.artist || {};
+  const t = (b.texts || [])[0] || null;
+  // Appearances: albums in the library that credit this artist (Roon's Focus
+  // "performers" covers everyone credited, e.g. Benny Andersson on ABBA's
+  // albums), except the artist's own albums, which the page already lists.
+  let appearances = [];
+  try {
+    const l = await deep.call("roon_library", { artist: name, sort: "released", ascending: false, limit: 100 });
+    if (l.matched && same(l.matched.artist || "", name)) {
+      const own = (x) => String(x || "").split(/\s*\/\s*|,\s+/).some((p) => same(p, name));
+      appearances = (l.rows || []).filter((x) => !own(x.artist))
+        .map((x) => ({ title: x.title, artist: x.artist, year: x.year || null, image_src: dimg(x.image) }));
+    }
+  } catch { /* not credited anywhere, or Roon refused: no section */ }
+  return {
+    found: true,
+    name: a.name || hit.name,
+    country: a.country, from: a.from, active_since: a.active_since,
+    genres: a.genres || [],
+    image_src: dimg(a.image || hit.image),
+    bio: t ? { text: t.text, author: t.author, source: t.source, truncated: !!t.truncated } : null,
+    similar: (b.similar || []).slice(0, 12).map((x) => ({ name: x.name, image_src: dimg(x.image) })),
+    appearances,
+  };
+});
 router.get("/api/deep/artist", wrap(async (req, res) => {
   const name = String(req.query.name || "").trim();
   if (!name || !deep.ready) return res.json({ found: false });
-  const data = await deep.cached(`artist:${name.toLowerCase()}`, 3600000, async () => {
-    const s = await deep.call("roon_search", { query: name });
-    const artists = (s.rows || []).filter((r) => r.kind === "artist");
-    const hit = artists.find((r) => same(r.name, name)) || null;
-    if (!hit) return { found: false };
-    // No biography (or Roon couldn't give one) still leaves the rest to show.
-    let b = {};
-    try { b = await deep.call("roon_bio", { key: hit.key, max_chars: 6000 }); } catch { /* keep going */ }
-    const a = b.artist || {};
-    const t = (b.texts || [])[0] || null;
-    // Appearances: albums in the library that credit this artist (Roon's Focus
-    // "performers" covers everyone credited, e.g. Benny Andersson on ABBA's
-    // albums), except the artist's own albums, which the page already lists.
-    let appearances = [];
-    try {
-      const l = await deep.call("roon_library", { artist: name, sort: "released", ascending: false, limit: 100 });
-      if (l.matched && same(l.matched.artist || "", name)) {
-        const own = (x) => String(x || "").split(/\s*\/\s*|,\s+/).some((p) => same(p, name));
-        appearances = (l.rows || []).filter((x) => !own(x.artist))
-          .map((x) => ({ title: x.title, artist: x.artist, year: x.year || null, image_src: dimg(x.image) }));
-      }
-    } catch { /* not credited anywhere, or Roon refused: no section */ }
-    return {
-      found: true,
-      name: a.name || hit.name,
-      country: a.country, from: a.from, active_since: a.active_since,
-      genres: a.genres || [],
-      image_src: dimg(a.image || hit.image),
-      bio: t ? { text: t.text, author: t.author, source: t.source, truncated: !!t.truncated } : null,
-      similar: (b.similar || []).slice(0, 12).map((x) => ({ name: x.name, image_src: dimg(x.image) })),
-      appearances,
-    };
-  });
-  res.json(data);
+  res.json(await artistInfo(name));
 }));
 
 router.get("/api/deep/album", wrap(async (req, res) => {
@@ -80,6 +81,33 @@ router.get("/api/deep/album", wrap(async (req, res) => {
   });
   // Plays and last played change as music plays: added now, not kept with the album.
   res.json(data.found ? { ...data, tracks: (data.tracks || []).map((t) => withPlays(t, data.artist)) } : data);
+}));
+
+// The tracks on an album that credit an artist, for an album opened from their
+// Appearances. Asked the way Appearances is (Roon's Focus on performers), but
+// for tracks: in album order, page by page until the album has gone by.
+const FEATURE_PAGES = 20; // of 100 tracks
+router.get("/api/deep/featuring", wrap(async (req, res) => {
+  const [artist, title, by] = ["artist", "title", "by"].map((k) => String(req.query[k] || "").trim());
+  if (!artist || !title || !deep.ready) return res.json({ found: false });
+  let data;
+  try {
+    data = await deep.cached(`featuring:${JSON.stringify([artist, title, by]).toLowerCase()}`, 3600000, async () => {
+      const onAlbum = (x) => same(x.album, title) && (!by || same(x.artist, by));
+      const tracks = [];
+      for (let p = 0; p < FEATURE_PAGES; p++) {
+        const r = await deep.call("roon_tracks", { artist, sort: "album", ascending: true, limit: 100, offset: p * 100 });
+        if (!r.matched || !same(r.matched.artist || "", artist)) return { found: false }; // a part of another name
+        const rows = r.rows || [];
+        tracks.push(...rows.filter(onAlbum).map((x) => ({ key: x.key || null, title: x.title })));
+        if (rows.length < 100 || (tracks.length && !same(rows[rows.length - 1].album, title))) break;
+      }
+      return { found: true, tracks };
+    });
+  } catch { return res.json({ found: false }); } // the album page does without
+  let image = null;
+  try { image = (await artistInfo(artist)).image_src || null; } catch { /* initials instead */ }
+  res.json({ ...data, artist, image_src: image });
 }));
 
 // Play count and last played for one track (from the connector's play stats).

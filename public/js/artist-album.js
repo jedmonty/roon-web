@@ -44,6 +44,51 @@ async function loadDeepInfo(page, kind, q, attempt = 1) {
   }
 }
 
+/* ---------- an album opened from an artist's Appearances ----------
+   Above the tracks, a section shows that artist and the album's tracks that
+   credit them (page.featuring, their name). The rows are the album's own, so
+   they play and open menus the same way; the full list below is unchanged. */
+async function loadFeaturing(page) {
+  if (!page.featuring) return;
+  if (page.featured === undefined) {
+    page.featured = null; // on its way
+    const q = { artist: page.featuring, title: clean(page.list.title), by: page.featuringBy || "" };
+    try { page.featured = await api(`/api/deep/featuring?${new URLSearchParams(q)}`); } catch { page.featured = { found: false }; }
+  }
+  renderFeaturing(page);
+}
+// The album's rows among the artist's tracks: by track when Deep Roon's
+// details are in, else (or for another version of the album) by title.
+function featuredRows(page) {
+  const { tracks } = page.featured;
+  const keys = new Set(tracks.map((t) => t.key).filter(Boolean));
+  const rows = page.items.map((item, i) => ({ item, i })).filter(({ item }) => item.hint === "action_list" && TRACK_NUM.test(clean(item.title)));
+  const byKey = rows.filter(({ i }) => { const x = page.trackInfo && page.trackInfo.get(i); return x && keys.has(x.key); });
+  if (byKey.length) return { rows: byKey, of: rows.length };
+  return { rows: rows.filter(({ item }) => tracks.some((t) => sameTitle(t.title, clean(item.title).match(TRACK_NUM)[2]))), of: rows.length };
+}
+function renderFeaturing(page) {
+  const el = $("#featuring");
+  if (!el || cur() !== page) return;
+  if (page.featured && !page.featured.found) { el.innerHTML = ""; return; }
+  const name = page.featuring;
+  let sub = "Finding their tracks…", list = "";
+  if (page.featured) {
+    const { rows, of } = featuredRows(page);
+    sub = rows.length ? `${rows.length} of ${of} tracks` : "Roon credits them on this album, but not on particular tracks.";
+    if (rows.length) list = itemsHTML("album", rows, page);
+  }
+  const src = page.featured && page.featured.image_src;
+  el.innerHTML = `<section class="featuring" aria-labelledby="featHead">
+    <div class="feat-head">
+      <span class="feat-art">${artImg(thumb(src, 256), { round: true, name })}</span>
+      <div><h2 id="featHead">Tracks featuring <button class="artist-link" data-action="open-artist" data-name="${esc(name)}" title="Go to ${esc(name)}">${esc(name)}</button></h2>
+        <p>${sub}</p></div>
+    </div>
+    ${list}
+  </section>`;
+}
+
 // Genre pills (artist and album pages): each opens that genre's page.
 const chipsHTML = (genres) => genres && genres.length
   ? `<div class="chips">${genres.map((g) => `<button class="gchip" data-action="open-genre-name" data-name="${esc(g)}" title="Go to ${esc(g)}">${esc(g)}</button>`).join("")}</div>` : "";
@@ -87,7 +132,7 @@ function artistMoreHTML(d) {
   if (!has) return "";
   return `<section class="deep-more">
     ${d.appearances && d.appearances.length ? `<h2 class="section-title">Appearances</h2>
-      <div class="appears">${d.appearances.map((a) => `<button class="app-card" data-action="open-album" data-title="${esc(a.title)}" data-artist="${esc(clean(a.artist || ""))}" title="${esc(`${a.title} · ${clean(a.artist || "")}`)}">
+      <div class="appears">${d.appearances.map((a) => `<button class="app-card" data-action="open-album" data-title="${esc(a.title)}" data-artist="${esc(clean(a.artist || ""))}" data-featuring="${esc(d.name || "")}" title="${esc(`${a.title} · ${clean(a.artist || "")}`)}">
         <span class="app-art">${artImg(thumb(a.image_src, 320))}</span>
         <span class="app-title">${esc(a.title)}</span>
         <span class="app-sub">${esc(clean(a.artist || ""))}${a.year ? ` · ${esc(a.year)}` : ""}</span></button>`).join("")}</div>` : ""}

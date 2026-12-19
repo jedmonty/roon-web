@@ -81,7 +81,8 @@ function renderList(page) {
   view.innerHTML = `<div class="page${wide ? " wide" : ""}${artKind ? sideCoverClass(artKind) : ""}">
     ${artKind ? `<div class="page-main">` : ""}
     ${header}
-    <div id="deepInfo"></div>
+    <div id="deepInfo"></div>${page.isAlbum && page.featuring ? `
+    <div id="featuring"></div>` : ""}
     <div class="list-wrap"${artKind ? listArtAttrs(artKind, heroSrc(1200)) : ""}>
       ${artistPage && hasAlbums ? `<h2 class="section-title">Main albums</h2>` : ""}
       ${showFilter ? `<div class="toolbar"><label class="filter">${icon("search")}<input id="filterInput" type="search" placeholder="Filter" value="${esc(page.filter)}" aria-label="Filter this list"></label></div>` : ""}
@@ -97,7 +98,10 @@ function renderList(page) {
   renderListBody(page);
   loadPageHeart(page);
   if (!isRoot && page.round) loadDeepInfo(page, "artist", { name: title }); // with or without a photo
-  else if (page.isAlbum) loadDeepInfo(page, "album", { title, artist: clean(list.subtitle) });
+  else if (page.isAlbum) {
+    loadDeepInfo(page, "album", { title, artist: clean(list.subtitle) });
+    if (page.featuring) { renderFeaturing(page); loadFeaturing(page); }
+  }
   else if (page.isPlaylist) loadPlaylistInfo(page);
 }
 
@@ -288,6 +292,7 @@ function applyAlbumTracks(page) {
   });
   page.trackInfo = info;
   if (cur() === page) redrawListBody(page);
+  if (page.featuring) renderFeaturing(page);
 }
 // Draw the list again where it is (new details for its rows).
 function redrawListBody(page) {

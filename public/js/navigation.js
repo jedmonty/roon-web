@@ -215,7 +215,8 @@ function openAt(route) {
      #/nav/albums                a sidebar page (albums, tracks, genres, history …)
      #/nav/genres/Pop%2FRock     …and pages opened from it, by title
      #/search/dreams[/Albums/…]  search results and pages opened from them
-     #/album/<title>/<artist>    an album opened by name (Home, History, links)
+     #/album/<title>/<artist>    an album opened by name (Home, History, links);
+                                 "~~<name>" after the artist: opened from that artist's Appearances
      #/artist/<name>             an artist opened by name
      #/composer/<name>           a composer opened by name
      #/genre/Pop%2FRock/Art%20Rock  a genre opened from a pill (and pages opened from it)
@@ -269,7 +270,7 @@ async function openRoute(route) {
     // An album, artist or composer opened by name sits on top of Home (so it shows as a page, not a top level)
     S.navId = null; renderNav();
     S.stack = [{ kind: "home" }];
-    if (kind === "album") await openAlbumByName(dec(a || ""), dec(b || ""));
+    if (kind === "album") { const [by, featuring] = (b || "").split("~~").map(dec); await openAlbumByName(dec(a || ""), by, featuring); }
     else if (kind === "composer") await openComposerByName(dec(a || ""));
     else await openArtistByName(dec(a || ""));
     // Then pages opened from it (an album on the artist's page). Not if it

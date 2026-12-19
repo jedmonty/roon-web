@@ -28,7 +28,7 @@ Object.assign(ACTIONS, {
   // Opening an album, artist or genre by name (Home, History, track lists,
   // artist pages, pills, the player bar, Now Playing). From Now Playing, the
   // page opens in its place (Back returns to the page beneath it).
-  "open-album": (a) => { closeNowPlaying({ leaving: true }); openAlbumByName(a.dataset.title, a.dataset.artist); },
+  "open-album": (a) => { closeNowPlaying({ leaving: true }); openAlbumByName(a.dataset.title, a.dataset.artist, a.dataset.featuring); },
   "open-artist": (a) => { closeNowPlaying({ leaving: true }); openArtistByName(a.dataset.name); },
   "open-genre-name": (a) => openGenreByName(a.dataset.name),
   // Home
@@ -208,14 +208,15 @@ function renderGenresForYou() {
 // Open an album page straight from a title and artist (Home shelves, History),
 // as if it had been picked from the Albums list: look it up through Roon's
 // search, step past the versions page, and push the album onto the current page.
-async function openAlbumByName(title, artist) { return openByName("albums", title, artist); }
+// featuring: the artist whose Appearances it was opened from; the page then starts with their tracks on it.
+async function openAlbumByName(title, artist, featuring) { return openByName("albums", title, artist, featuring); }
 async function openArtistByName(name) { return openByName("artists", name); }
 async function openComposerByName(name) { return openByName("composers", name); }
 
 // Find an album, artist or composer by name through Roon's search and open its page on
 // top of the current one. Runs in a session of its own (see bbase), so going
 // from similar artist to similar artist never breaks the pages behind.
-async function openByName(kind, title, artist) {
+async function openByName(kind, title, artist, featuring) {
   const from = cur();
   const t = ++S.token;
   const h = "search";
@@ -244,10 +245,11 @@ async function openByName(kind, title, artist) {
     if (r.action !== "list") throw new Error("not found");
     if (from) from.scroll = view.scrollTop;
     const page = makePage(r, { hierarchy: h, round, session, from: { title, image_key: r.list && r.list.image_key } });
+    if (featuring) { page.featuring = featuring; page.featuringBy = clean(artist || ""); }
     S.stack.push(page);
     render();
     view.scrollTop = 0;
-    navigated(page, kind === "albums" ? `/album/${enc(clean(title))}/${enc(clean(artist || ""))}` : `/${kind === "composers" ? "composer" : "artist"}/${enc(clean(title))}`);
+    navigated(page, kind === "albums" ? `/album/${enc(clean(title))}/${enc(clean(artist || ""))}${featuring ? `~~${enc(featuring)}` : ""}` : `/${kind === "composers" ? "composer" : "artist"}/${enc(clean(title))}`);
   } catch {
     if (t === S.token) { toast(`Couldn’t open “${clean(title)}” directly; showing search results`); openSearch(clean(title)); }
   } finally { setBusy(false); }

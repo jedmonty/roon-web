@@ -67,7 +67,7 @@ test("each size is made once and then read from disk", async () => {
   assert.equal(coreHits, 1);
 });
 
-test("thumbnails unused for 90 days are removed at start-up; recent ones and other files stay", async () => {
+test("thumbnails unused for 90 days are removed at start-up; recent ones and other files stay", async (t) => {
   const { pruneThumbs } = require("../../features/images");
   const dir = path.join(DATA, "thumbs");
   await get("/api/dimage/fresh1?w=128");
@@ -77,6 +77,14 @@ test("thumbnails unused for 90 days are removed at start-up; recent ones and oth
   const longAgo = new Date(Date.now() - 100 * 86400000);
   fs.utimesSync(old, longAgo, longAgo);
   fs.utimesSync(other, longAgo, longAgo);
+  // Windows notes when a file was last read, and an antivirus reads new files at
+  // once, which would make the old thumbnail look just used: report its age as set.
+  const stat = fs.promises.stat;
+  t.mock.method(fs.promises, "stat", async (f) => {
+    const st = await stat(f);
+    if (f === old) st.atimeMs = longAgo.getTime();
+    return st;
+  });
   assert.equal(await pruneThumbs(90), 1);
   assert.equal(fs.existsSync(old), false);
   assert.ok(fs.existsSync(path.join(dir, "fresh1_128.webp")));

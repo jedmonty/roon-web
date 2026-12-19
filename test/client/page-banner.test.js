@@ -179,36 +179,59 @@ test("the cover behind an album's tracks: off at first; the corner button turns 
   assert.equal(c.window.localStorage.getItem("roonweb.listart.album"), "off");
 });
 
-test("a large cover beside an album's tracks: on at first; the button in its corner turns it off, the banner cover's turns it on again, remembered", async (t) => {
+for (const [kind, html, what] of [["album", albumPage, "cover"], ["artist", artistPage, "photo"]]) {
+  test(`a large ${what} beside an ${kind}'s page: the button in its corner steps through right, left and off, remembered`, async (t) => {
+    const c = await bootClient({ zones: [makeZone()], routes });
+    t.after(c.close);
+    c.run(html);
+    await c.until(() => c.$(".side-cover"));
+    const state = () => { const l = c.$(".page").classList; return !l.contains("side-cover-on") ? "off" : l.contains("side-cover-left") ? "left" : "right"; };
+    const big = ".side-cover .side-cover-btn", small = ".hero .side-cover-btn";
+    const saved = () => c.window.localStorage.getItem(`roonweb.sidecover.${kind}`);
+    assert.equal(state(), "right", "on the right at first");
+    const main = c.$(".page-main");
+    for (const s of [".hero", "#deepInfo", "#listBody"]) assert.ok(main.contains(c.$(s)), `${s} in the other half`);
+    if (kind === "artist") assert.ok(main.contains(c.$("#deepMore")), "Appearances and Similar artists too");
+    assert.match(c.$(".side-cover img").getAttribute("src"), /\/api\/image\/[rb]\?w=1500/);
+    assert.equal(c.$(big).title, `Move the large ${what} to the left`);
+    c.click(big);
+    assert.equal(state(), "left");
+    assert.equal(saved(), "left");
+    assert.equal(c.$(big).title, `Hide the large ${what}`);
+    assert.equal(c.document.activeElement, c.$(big));
+    c.run("render()");
+    assert.equal(state(), "left", "remembered");
+    c.click(big);
+    assert.equal(state(), "off");
+    assert.equal(saved(), "off");
+    assert.equal(c.$(small).title, `Show a large ${what} on the right`);
+    assert.equal(c.document.activeElement, c.$(small), "focus moves to the button that brings it back");
+    c.run(kind === "album" ? artistPage : albumPage);
+    assert.equal(state(), "right", "the other kind of page keeps its own setting");
+    c.run(html);
+    assert.equal(state(), "off");
+    c.click(small);
+    assert.equal(state(), "right");
+  });
+}
+
+test("the large picture's frame takes the picture's own shape; a page without a picture has none", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes });
   t.after(c.close);
-  c.run(albumPage);
-  await c.until(() => c.$(".side-cover"));
-  const on = () => c.$(".page").classList.contains("side-cover-on");
-  assert.ok(on());
-  assert.ok(c.$(".page-main").contains(c.$(".hero")) && c.$(".page-main").contains(c.$("#listBody")), "banner and tracks in the left half");
-  assert.match(c.$(".side-cover img").getAttribute("src"), /\/api\/image\/r\?w=1500/);
-  assert.equal(c.$(".side-cover .side-cover-btn").title, "Hide the large cover");
-  c.click(".side-cover .side-cover-btn");
-  assert.equal(on(), false);
-  assert.equal(c.window.localStorage.getItem("roonweb.sidecover"), "off");
-  assert.equal(c.$(".hero .side-cover-btn").title, "Show a large cover beside the tracks");
-  assert.equal(c.document.activeElement, c.$(".hero .side-cover-btn"), "focus moves to the button that brings it back");
-  c.run("render()");
-  assert.equal(on(), false, "remembered");
-  c.click(".hero .side-cover-btn");
-  assert.ok(on());
-  assert.equal(c.window.localStorage.getItem("roonweb.sidecover"), "on");
-  // Albums only
   c.run(artistPage);
+  c.run(`{ const im = document.querySelector(".side-cover img");
+    Object.defineProperty(im, "naturalWidth", { value: 1500 }); Object.defineProperty(im, "naturalHeight", { value: 1000 });
+    im.dispatchEvent(new Event("load")); }`);
+  assert.equal(c.$(".side-cover-box").style.getPropertyValue("--ar"), "1.5000");
+  c.run(artistPage.replace('image_key: "b"', "image_key: null"));
   assert.equal(c.$(".side-cover"), null);
   assert.equal(c.$(".side-cover-btn"), null);
-  assert.equal(on(), false);
 });
 
 test("the large cover shows only on screens wider than 16:9, half the page each (CSS)", () => {
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
   assert.match(css, /\n\.side-cover, \.side-cover-btn \{ display: none; \}/, "hidden elsewhere");
+  assert.match(css, /\.side-cover-left \.side-cover \{ order: -1; \}/);
   assert.match(css, /@media \(min-device-aspect-ratio: 1601\/900\) and \(min-aspect-ratio: 16\/9\) and \(min-width: 1200px\) \{\s*\.page\.side-cover-on \{ max-width: none; display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
 });
 

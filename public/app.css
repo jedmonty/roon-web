@@ -526,17 +526,19 @@ button.sr-name { text-align: left; }
 .list-wrap[data-art-on]::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: var(--list-art) center top / 100% auto no-repeat; opacity: .16;
   -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
-/* An album on a screen wider than 16:9 (and in a window as wide): the banner and tracks take the left
-   half, a large cover the right half. The cover fits the visible height and stays put while the tracks
-   scroll. The button in its corner turns it off; the same button on the banner's cover brings it back. */
+/* An album or artist on a screen wider than 16:9 (and in a window as wide): the banner and list take the
+   left half, a large cover or photo the right half (or the other way round: side-cover-left). The picture
+   fits the visible height and stays put while the list scrolls. The button in its corner steps through
+   right, left and off; the same button on the banner's picture brings it back. */
 .hero-art-wrap { position: relative; flex: none; align-self: center; }
 .side-cover, .side-cover-btn { display: none; }
 @media (min-device-aspect-ratio: 1601/900) and (min-aspect-ratio: 16/9) and (min-width: 1200px) {
   .page.side-cover-on { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; }
   .page-main { min-width: 0; }
   .side-cover-on .side-cover { display: block; }
-  .side-cover-box { position: sticky; top: 24px; display: block; margin: 0 auto; aspect-ratio: 1;
-    width: min(100%, calc(100dvh - 56px - var(--player-h) - 48px)); } /* the height left by the top bar, player and gaps */
+  .side-cover-left .side-cover { order: -1; }
+  .side-cover-box { position: sticky; top: 24px; display: block; margin: 0 auto; aspect-ratio: var(--ar, 1); /* --ar: the picture's own shape, set once it loads */
+    width: min(100%, calc((100dvh - 56px - var(--player-h) - 48px) * var(--ar, 1))); } /* the height left by the top bar, player and gaps */
   .side-cover img { width: 100%; height: 100%; object-fit: contain; }
   .side-cover-btn { position: absolute; right: 6px; bottom: 6px; width: 26px; height: 26px; padding: 0; border-radius: 6px; display: grid; place-items: center;
     color: rgba(255,255,255,.55); background: rgba(0,0,0,.25); cursor: pointer; filter: drop-shadow(0 1px 2px rgba(0,0,0,.8)); }

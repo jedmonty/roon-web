@@ -8,13 +8,12 @@
 const fs = require("fs");
 const path = require("path");
 const express = require("express");
-const { DATA_DIR, ROOT, broadcast } = require("../lib/context");
+const { ROOT, broadcast } = require("../lib/context");
 const { wrap, HttpError } = require("../lib/http");
-const { jsonStore } = require("../lib/json-store");
+const store = require("../lib/shared-settings");
 const external = require("../lib/external");
 
 const router = express.Router();
-const store = jsonStore(path.join(DATA_DIR, "settings.json"), { delay: 100, pretty: true });
 external.set(store.data.external !== false);
 
 const message = () => ({ type: "external", on: external.isOn() });

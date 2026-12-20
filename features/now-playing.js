@@ -17,6 +17,7 @@ const { findArtistPhotos } = require("../lib/artist-photos");
 const { keepDistinct, sameImage } = require("../lib/photo-compare");
 const { roonPrint } = require("../lib/roon-prints");
 const { Lookups } = require("../lib/lookups");
+const { address, addLinks } = require("./outside-images");
 
 const router = express.Router();
 
@@ -30,6 +31,7 @@ const ARTIST_IMG_NONE_TTL = 86400000;       // nothing found, or a source couldn
 const ARTIST_IMG_VERSION = 5;               // older entries (no fingerprints, so repeats kept) are looked up again
 const artistStore = jsonStore(path.join(DATA_DIR, "artist-images.json"));
 const artistImages = artistStore.data;
+addLinks(() => Object.values(artistImages).flatMap((a) => a.images || []));
 // One artist at a time, spaced out: TheAudioDB allows ~30 requests a minute.
 const artistLookups = new Lookups();
 
@@ -73,12 +75,13 @@ function lookUpArtist(name, key, saved) { // never rejects
 // the same picture. Each one's fingerprint (taken at up to 2000 px) is kept for
 // a day; then of a Roon image and a web photo showing the same picture only the
 // bigger stays: `hideKeys` names the Roon images to leave out. The fingerprints
-// stay here; the tabs get the rest.
+// stay here; the tabs get the rest, with each photo's address on the connector.
+const byAddress = (o) => Object.fromEntries(Object.entries(o || {}).map(([url, v]) => [address(url), v]));
 async function forTabs(found, keys = []) {
   const { prints = {}, ...rest } = found;
   const roon = (await Promise.all(keys.map(roonPrint))).map((p, i) => ({ ...(p || {}), id: `roon:${keys[i]}` }));
   const kept = new Set(keepDistinct([...roon, ...found.images.map((u) => ({ ...(prints[u] || {}), id: u }))]).map((p) => p.id));
-  return { ...rest, images: found.images.filter((u) => kept.has(u)), hideKeys: keys.filter((k) => !kept.has(`roon:${k}`)) };
+  return { ...rest, images: found.images.filter((u) => kept.has(u)).map(address), credits: byAddress(rest.credits), pages: byAddress(rest.pages), sizes: byAddress(rest.sizes), hideKeys: keys.filter((k) => !kept.has(`roon:${k}`)) };
 }
 const roonKeys = (list) => [...new Set((list || []).filter((k) => /^[a-z0-9]+$/i.test(k)))].slice(0, 10);
 
@@ -118,7 +121,7 @@ router.get("/api/artist-images/largest", wrap(async (req, res) => {
   const name = primaryArtist(req.query.name);
   const [key] = roonKeys([String(req.query.key || "")]);
   if (name && key) roonPrint(key); // ready by the time the others are found
-  res.json({ artist: name || null, photos: name ? await largestPhotos(await fetchArtistImages(name, { first: true }), key) : [] });
+  res.json({ artist: name || null, photos: name ? (await largestPhotos(await fetchArtistImages(name, { first: true }), key)).map((p) => ({ ...p, url: address(p.url) })) : [] });
 }));
 
 /* ---------- technical details of what's playing ---------- */

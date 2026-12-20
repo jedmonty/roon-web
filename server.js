@@ -35,6 +35,7 @@ const images = require("./features/images");
 const historyPages = require("./features/history");
 const genres = require("./features/genres");
 const nowPlaying = require("./features/now-playing");
+const outsideImages = require("./features/outside-images");
 const albumPictures = require("./features/album-pictures");
 const deepPages = require("./features/deep-pages");
 const extras = require("./features/track-extras");
@@ -143,7 +144,7 @@ app.use(compression());
 app.use(express.json());
 app.use(external.page);
 app.use(staticFiles(path.join(ROOT, "public")));
-for (const f of [system, external, browse, search, images, historyPages, genres, nowPlaying, albumPictures, deepPages, extras, library, hearts, folders, transport, rooms, queue, queueEarlier, undo, playlists, mixes, discover, lyrics]) {
+for (const f of [system, external, browse, search, images, historyPages, genres, nowPlaying, outsideImages, albumPictures, deepPages, extras, library, hearts, folders, transport, rooms, queue, queueEarlier, undo, playlists, mixes, discover, lyrics]) {
   app.use(f.router);
 }
 

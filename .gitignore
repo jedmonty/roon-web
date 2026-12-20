@@ -11,6 +11,7 @@ album-cache.json
 lyrics.json
 settings.json
 thumbs/
+outside-images/
 lib/build.json
 *.log
 *.pem

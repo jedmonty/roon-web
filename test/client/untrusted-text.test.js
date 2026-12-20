@@ -76,7 +76,7 @@ test("the page only runs its own script files: a strict Content-Security-Policy,
   assert.deepEqual(rules["script-src"], ["'self'"], "no inline script, no eval, no other sites");
   assert.deepEqual(rules["base-uri"], ["'none'"]);
   assert.deepEqual(rules["connect-src"], ["'self'", "ws:", "wss:"], "data only from the connector that served the page");
-  assert.deepEqual(rules["img-src"], ["'self'", "data:", "https:"], "…and the artist photos from https sites");
+  assert.deepEqual(rules["img-src"], ["'self'", "data:"], "…and so do pictures, from outside services too");
   assert.ok(page.indexOf(csp[0]) < page.search(/<(script|link)\b/), "the policy comes before anything is loaded");
   // Nothing the policy would block: no script written into the page, no on…="" handlers, no javascript: links
   assert.equal([...page.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>/g)].length, 0, "every <script> is a file");

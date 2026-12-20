@@ -88,11 +88,11 @@ test("against Roon's own artist images: the bigger copy stays, a smaller Roon im
   const found = { images: ["https://w/one", "https://w/two", "https://w/three"], credits: {}, pages: {}, sizes: {}, prints: {} };
   for (const [n, buf] of Object.entries(web)) found.prints[`https://w/${n}`] = await photoPrint(buf);
   const r = await forTabs(found, ["big", "small", "own", "missing"]);
-  assert.deepEqual(r.images, ["https://w/two", "https://w/three"], "the web copy of Roon's bigger image goes");
+  assert.deepEqual(r.images, ["https://w/two", "https://w/three"].map(require("../../features/outside-images").address), "the web copy of Roon's bigger image goes");
   assert.deepEqual(r.hideKeys, ["small"], "Roon's smaller copy is hidden");
   assert.equal(r.prints, undefined);
   const none = await forTabs(found);
-  assert.deepEqual(none.images, found.images);
+  assert.deepEqual(none.images, found.images.map(require("../../features/outside-images").address));
   assert.deepEqual(none.hideKeys, []);
 });
 

@@ -22,6 +22,25 @@ function applyExternal(on) {
   try { last = Number(sessionStorage.getItem(RELOADED_KEY)) || 0; sessionStorage.setItem(RELOADED_KEY, String(Date.now())); } catch { /* no storage */ }
   if (Date.now() - last > 5000) External.reload();
 }
+// The images the connector has saved from outside services: the most they may take, in MB, and
+// what they take now. Asked when Settings opens.
+const ImageCache = { most: 100000, limit: null, used: 0, images: 0 };
+function noteImageCache(r) {
+  Object.assign(ImageCache, { limit: r.limit_mb, used: r.used_mb, images: r.images });
+  showChoices();
+}
+async function loadImageCache() {
+  try { noteImageCache(await api("/api/image-cache")); } catch { /* the field stays empty */ }
+}
+async function setImageCache(text) {
+  const was = ImageCache.limit, n = Math.max(0, Math.min(ImageCache.most, Math.round(Number(text)) || 0));
+  ImageCache.limit = n; // shown at once
+  try { noteImageCache(await api("/api/image-cache", { limit_mb: n })); }
+  catch (e) { ImageCache.limit = was; showChoices(); toast(`Couldn’t change it: ${e.message}`); }
+}
+const imageCacheUse = () => (ImageCache.limit === null ? ""
+  : ImageCache.images ? `Now ${fmtNum(ImageCache.used)} MB, for ${fmtNum(ImageCache.images)} image${ImageCache.images === 1 ? "" : "s"}` : "None saved now");
+
 ON_MESSAGE.external = (msg) => applyExternal(!!msg.on);
 
 async function setExternal(on) {

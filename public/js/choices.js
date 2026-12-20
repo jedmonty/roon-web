@@ -40,6 +40,7 @@ const listChoices = (id) => {
 };
 
 // options: shown side by side; list: a drop-down (its options can change);
+// number: a field to type one in;
 // needs: the choice is greyed out while this is false; button: an action instead.
 // A group is everything about one part of the app; `head` starts a part of its own in it.
 const CHOICES = [
@@ -75,6 +76,9 @@ const SHARED = [
   { id: "external", name: "Enable external sources", options: ON_OFF,
     note: "Photos of artists and more pictures of albums, lyrics, the page’s fonts, and the check for a newer Deep Roon. Off, Roon Web uses only what Roon has, and works without the internet. The page loads again when you change this.",
     get: () => onOff(External.asked ?? External.on), set: (v) => setExternal(v === "on") },
+  { id: "imagecache", name: "Space for saved images", number: { min: 0, max: ImageCache.most, step: 10, unit: "MB" }, needs: () => External.on, useId: "setImageUse",
+    note: "Images from external sources are saved as they’re shown, so they come up again quickly, on every device. When the space is full, the ones not shown for longest go. 0 saves none.",
+    get: () => (ImageCache.limit === null ? "" : String(ImageCache.limit)), set: setImageCache },
 ];
 const choiceById = (id) => SHARED.find((r) => r.id === id) || CHOICES.flatMap((g) => g.rows).find((r) => r.id === id);
 
@@ -83,11 +87,13 @@ function choiceRowHTML(c, group) {
   if (c.head) return `<h4>${esc(c.head)}</h4>`;
   const id = `set-${c.id}`, named = `aria-labelledby="${group} ${id}"`; // "Albums, Sort by"
   const note = c.note || c.noteId ? `<small${c.noteId ? ` id="${c.noteId}"` : ""}>${esc(c.note || "")}</small>` : "";
+  const use = c.useId ? `<small id="${c.useId}"></small>` : "";
   const control = c.button ? `<button class="set-btn" data-action="${c.button[0]}">${esc(c.button[1])}</button>`
     : c.list ? `<select data-choice="${c.id}" ${named}></select>`
+    : c.number ? `<label class="num-field"><input type="number" inputmode="numeric" min="${c.number.min}" max="${c.number.max}" step="${c.number.step}" data-choice="${c.id}" aria-labelledby="${id}"><span>${esc(c.number.unit)}</span></label>`
     : `<div class="seg" role="radiogroup" ${named}>${c.options.map(([v, text]) =>
       `<label><input type="radio" name="${id}" value="${v}" data-choice="${c.id}"><span>${esc(text)}</span></label>`).join("")}</div>`;
-  return `<div class="choice"><div class="choice-name"><span id="${id}">${esc(c.name)}</span>${note}</div>${control}</div>`;
+  return `<div class="choice"><div class="choice-name"><span id="${id}">${esc(c.name)}</span>${note}${use}</div>${control}</div>`;
 }
 function choicesHTML() {
   return `<h2 class="section-title" id="set-shared">For every device</h2>
@@ -113,18 +119,22 @@ function showChoices() {
   }
   for (const el of view.querySelectorAll("input[data-choice]")) {
     const c = choiceById(el.dataset.choice);
-    el.checked = c.get() === el.value;
+    if (c.number) { if (!el.dataset.typing) el.value = c.get(); }
+    else el.checked = c.get() === el.value;
     el.disabled = !!c.needs && !c.needs();
   }
+  $("#setImageUse").textContent = imageCacheUse();
   const n = recentSearches().length;
   $("#setRecent").textContent = n ? `${n} remembered` : "None remembered";
   view.querySelector('[data-action="clear-recent"]').disabled = !n;
 }
 
+view.addEventListener("input", (e) => { if (e.target.matches('input[type="number"][data-choice]')) e.target.dataset.typing = "1"; });
 view.addEventListener("change", (e) => {
   const id = e.target.dataset && e.target.dataset.choice;
   const c = id && choiceById(id);
   if (!c) return;
+  delete e.target.dataset.typing;
   if (e.target.value && e.target.value !== c.get()) c.set(e.target.value);
   showChoices();
 });

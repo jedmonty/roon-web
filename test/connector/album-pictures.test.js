@@ -126,7 +126,7 @@ test("/api/album-images: without copies of Roon's own cover, kept for next time,
     assert.equal(asked.length, 0);
     delete process.env.ALBUM_IMAGES;
     const r = await ask({ title: "Tides", artist: "X", key: "c1" });
-    assert.deepEqual(r.map((p) => p.url), ["https://db/back.jpg"]);
+    assert.deepEqual(r.map((p) => p.url), [require("../../features/outside-images").address("https://db/back.jpg")]);
     assert.equal(r[0].hash, undefined);
     const before = asked.length;
     assert.equal((await ask({ title: "Tides", artist: "X" })).length, 2, "without Roon's cover to compare with, both");

@@ -9,6 +9,7 @@ const { WebSocket } = require("ws");
 const { startServer, stopServer, api } = require("../helpers/server");
 const external = require("../../lib/external");
 const { withoutInternet } = require("../../features/external");
+const { address } = require("../../features/outside-images");
 const { forget } = require("../../lib/updates");
 
 const realFetch = globalThis.fetch;
@@ -47,9 +48,9 @@ const everything = async () => Object.fromEntries(await Promise.all(Object.entri
 test("on until it's turned off; then nobody is asked, what was found before isn't used, and on again it's back", async () => {
   assert.deepEqual(await get("/api/external"), { on: true });
   const was = await everything();
-  assert.equal(was.artist.photos[0].url, "https://img.example/fan.jpg");
-  assert.deepEqual(was.slideshow.images, ["https://img.example/fan.jpg"]);
-  assert.equal(was.album.photos[0].url, "https://img.example/back.jpg");
+  assert.equal(was.artist.photos[0].url, address("https://img.example/fan.jpg"));
+  assert.deepEqual(was.slideshow.images, [address("https://img.example/fan.jpg")]);
+  assert.equal(was.album.photos[0].url, address("https://img.example/back.jpg"));
   assert.equal(was.lyrics.found, true);
   assert.equal(was.updates.deep_roon.state, "newer");
   assert.ok(asked.length > 5);

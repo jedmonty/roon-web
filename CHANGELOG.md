@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Added
+- **Images from external sources are saved**, so they come up again quickly, on every device, and still show when the service or the internet is down. The connector fetches each artist photo or album picture the first time it's shown and keeps it in `outside-images`. *Space for saved images* on the Settings page sets how much they may take: 100 MB at first, 0 for none. When it's full, the ones that haven't been shown for longest go. Browsers now get every picture from the connector and never contact those services themselves.
 - **Enable external sources**, on the Settings page: on at first. Turn it off and Roon Web asks nothing of the internet: no artist photos or extra album pictures (Now Playing's slideshow and the artist pages use Roon's own), no lyrics, no check for a newer Deep Roon, and no Google Fonts (the page uses your device's). Pictures and lyrics found earlier aren't used either, and the page is served with a policy that stops the browser loading anything from other sites. It's one setting for every browser, kept by the connector in `settings.json`; open pages load again when it changes. What was found before is kept for when you turn it back on.
 
 ### Changed

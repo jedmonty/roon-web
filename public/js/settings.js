@@ -19,6 +19,7 @@ function openSettings() {
 }
 
 async function loadSettings(page) {
+  loadImageCache();
   try { page.data = await api("/api/versions"); }
   catch (e) { page.error = e.message; }
   if (cur() === page) render();

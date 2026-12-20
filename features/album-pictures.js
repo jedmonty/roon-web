@@ -14,6 +14,7 @@ const external = require("../lib/external");
 const { findAlbumPictures } = require("../lib/album-pictures");
 const { sameImage } = require("../lib/photo-compare");
 const { roonPrint } = require("../lib/roon-prints");
+const { address, addLinks } = require("./outside-images");
 const { norm, primaryArtist } = require("../lib/text");
 
 const router = express.Router();
@@ -27,6 +28,7 @@ const MOST_ALBUMS = 2000;   // the ones looked up longest ago go first
 
 const store = jsonStore(path.join(DATA_DIR, "album-pictures.json"));
 const albums = store.data;
+addLinks(() => Object.values(albums).flatMap((a) => (a.pictures || []).map((p) => p.url)));
 const lookups = new Lookups({ pause: 500, most: 4 });
 
 async function picturesOf(title, artist) {
@@ -60,7 +62,7 @@ router.get("/api/album-images", wrap(async (req, res) => {
   try { found = await picturesOf(title, artist); }
   catch (e) { throw e instanceof Dropped ? new HttpError(503, e.message) : e; }
   const own = await cover;
-  res.json({ photos: found.filter((p) => !sameImage(p, own)).map(({ hash, ...p }) => p) });
+  res.json({ photos: found.filter((p) => !sameImage(p, own)).map(({ hash, ...p }) => ({ ...p, url: address(p.url) })) });
 }));
 
 module.exports = { router, picturesOf };

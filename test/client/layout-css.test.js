@@ -147,6 +147,6 @@ test("phones: the slim bar keeps play, next and the zone; the rest shows with No
 });
 
 test("touch screens always show the … on a cover (they can't hover), big enough for a finger", () => {
-  assert.match(css, /@media \(hover: none\) \{\s*\.card \.hover-play \{ display: none; \}\s*\.cover-more \{[^}]*opacity: 1;/);
+  assert.match(css, /@media \(hover: none\) \{\s*:is\(\.card, \.dt\) \.hover-play \{ display: none; \}\s*\.cover-more \{[^}]*opacity: 1;/);
   assert.match(css, /\n\.cover-more \{[^}]*width: 44px; height: 44px;/);
 });

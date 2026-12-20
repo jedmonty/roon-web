@@ -219,14 +219,14 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 .card.round { text-align: center; }
 .card-title { font-size: 14px; margin-top: 10px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .card-sub { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .hover-play {
+:is(.card, .dt) .hover-play {
   position: absolute; right: 10px; bottom: 10px; width: 44px; height: 44px; border-radius: 50%;
   background: var(--accent-fill); color: var(--accent-ink); display: grid; place-items: center;
   opacity: 0; transform: translateY(6px); transition: .18s; box-shadow: var(--shadow);
 }
 .card.round .hover-play { right: 50%; margin-right: -22px; bottom: 12px; }
-.card .hover-play svg { width: 18px; height: 18px; }
-.card:hover .hover-play, .card:focus-within .hover-play { opacity: 1; transform: none; }
+:is(.card, .dt) .hover-play svg { width: 18px; height: 18px; }
+:is(.card, .dt):hover .hover-play, :is(.card, .dt):focus-within .hover-play { opacity: 1; transform: none; }
 /* The … on an album's or playlist's cover: a menu of ways to play it. It shows with
    the play button; a touch screen, which can't hover, shows it all the time instead of
    that one. The button is 44px for fingers; the disc drawn in it is smaller. */
@@ -234,9 +234,9 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 .cover-more::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--raise); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
 .cover-more:hover::before { background: var(--card); }
 .cover-more svg { position: relative; width: 20px; height: 20px; }
-.card:hover .cover-more, .card:focus-within .cover-more { opacity: 1; transform: none; }
+:is(.card, .dt):hover .cover-more, :is(.card, .dt):focus-within .cover-more { opacity: 1; transform: none; }
 @media (hover: none) {
-  .card .hover-play { display: none; }
+  :is(.card, .dt) .hover-play { display: none; }
   .cover-more { left: auto; right: 2px; bottom: 2px; opacity: 1; transform: none; }
   .cover-more::before { inset: 6px; }
 }
@@ -280,6 +280,60 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 .tile::before { background: var(--gp-tint); mix-blend-mode: var(--gp-blend); }
 .tile span { position: relative; z-index: 2; font: 500 clamp(20px, 2.4vw, 34px)/1.1 var(--serif); text-shadow: var(--gp-ink); }
 .tile:hover img { transform: scale(1.03); transition: transform .4s; }
+
+/* ---------- Discover ---------- */
+/* A mosaic of square columns: --n of them (discover.js says how many fit), in bands two squares
+   high. A large tile is 2 × 2 squares, a tall one 1 × 2, a small one a single square. */
+.discover .page-sub { margin-bottom: 18px; }
+.mosaic { --g: 24px; --n: 4; container-type: inline-size; display: grid; gap: var(--g); }
+.mband {
+  --sq: calc((100cqi - (var(--n) - 1) * var(--g)) / var(--n)); /* one square's side */
+  display: grid; gap: var(--g); grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  grid-template-rows: repeat(2, var(--sq)); grid-auto-flow: column;
+}
+.mband.last { grid-template-rows: none; grid-auto-rows: var(--sq); grid-auto-flow: row; } /* what was left over */
+.dt { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--card); animation: fadeIn .35s ease; }
+.dt.big { grid-area: span 2 / span 2; }
+.dt.tall { grid-row: span 2; }
+.dt-pic { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.dt.tall .dt-pic { flex: none; aspect-ratio: 1; }
+.dt-art { display: block; width: 100%; height: 100%; background: var(--line); }
+.dt-art img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .4s; }
+:is(.k-artist, .k-musician, .k-work) .dt-art img { object-position: center 25%; } /* people: the face rather than the middle */
+.dt:hover .dt-art img { transform: scale(1.03); }
+.dt:has(.dt-art:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; } /* on the tile: it would cut off one around the picture */
+.dt-text { padding: 16px 18px 18px; min-height: 0; overflow: hidden; }
+.dt.tall .dt-text { flex: 1; }
+.dt-kicker { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.dt-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; font-size: 17px; font-weight: 700; line-height: 1.3; text-align: left; }
+.dt.tall .dt-title { -webkit-line-clamp: 4; }
+button.dt-title:hover { text-decoration: underline; text-underline-offset: 2px; }
+.dt-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 4px; font-size: 14px; line-height: 1.35; }
+.dt-sub > span:first-child:not(.sep) { color: var(--muted); }
+/* A small tile: the words on the picture, which is darkened under them */
+.dt.small .dt-text { position: absolute; inset: auto 0 0; padding: 34px 14px 13px; color: #fff; pointer-events: none; background: linear-gradient(transparent, rgba(0, 0, 0, .62) 45%, rgba(0, 0, 0, .8)); }
+.dt.small .dt-kicker { color: rgba(255, 255, 255, .86); font-size: 11px; margin-bottom: 2px; }
+.dt.small .dt-title { font-size: 16px; }
+.dt.small .dt-sub { -webkit-line-clamp: 1; margin-top: 1px; font-size: 13px; }
+/* …a genre, label or decade has its name in the middle */
+.dt.small:is(.k-genre, .k-label, .k-decade) .dt-text { inset: 0; display: grid; align-content: center; justify-items: center; padding: 12px; text-align: center; background: rgba(0, 0, 0, .56); }
+.dt.small:is(.k-genre, .k-label, .k-decade) .dt-title { text-align: center; -webkit-line-clamp: 3; }
+/* Its … goes to the top, clear of the words */
+.dt.small .cover-more { top: 2px; bottom: auto; }
+.dt.small .hover-play { top: 10px; bottom: auto; }
+#mosaicEnd .empty { padding: 56px 20px 40px; }
+#mosaicEnd .chip { min-height: 36px; padding: 6px 18px; border-radius: 18px; color: var(--text); border-color: var(--line); opacity: 1; }
+@media (max-width: 820px) {
+  .mosaic { --g: 12px; }
+  .dt-text { padding: 12px 13px 14px; }
+  .dt-title { font-size: 16px; }
+  .dt.tall .dt-title, .dt.small .dt-title { font-size: 15px; }
+  .dt-sub { font-size: 13px; }
+  /* A tall tile is narrow here: fewer lines, so the last one isn't cut off */
+  .dt.tall .dt-title { -webkit-line-clamp: 3; }
+  .dt.tall:is(.k-collab, .k-track) .dt-title { -webkit-line-clamp: 2; }
+  .dt.tall .dt-sub { -webkit-line-clamp: 1; }
+}
 
 /* ---------- rows (tracks / generic lists) ---------- */
 .rows { display: flex; flex-direction: column; }

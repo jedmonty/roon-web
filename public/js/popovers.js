@@ -11,7 +11,7 @@ const popEl = $("#popover");
 // no meaningful point). Track menus opened by clicking the row itself open at
 // that spot; menus opened from a "…" button keep hanging off the button.
 let lastClick = null;
-const MENU_BUTTONS = "[data-more], [data-hmore], [data-fav-more], [data-action='page-play-menu']";
+const MENU_BUTTONS = "[data-more], [data-hmore], [data-fav-more], [data-action='page-play-menu'], [data-action='disc-more']";
 function clickPointIn(anchor) {
   if (!lastClick || !anchor || anchor.matches(MENU_BUTTONS)) return null;
   if (!anchor.contains(lastClick.target) || lastClick.target.closest(MENU_BUTTONS)) return null;

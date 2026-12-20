@@ -42,6 +42,7 @@ const folders = require("./features/folders");
 const transport = require("./features/transport");
 const rooms = require("./features/rooms");
 const mixes = require("./features/mixes");
+const discover = require("./features/discover");
 const lyrics = require("./features/lyrics");
 const queue = require("./features/queue");
 const queueEarlier = require("./features/queue-earlier");
@@ -139,7 +140,7 @@ app.use(system.guard);
 app.use(compression());
 app.use(express.json());
 app.use(staticFiles(path.join(ROOT, "public")));
-for (const f of [system, browse, search, images, historyPages, genres, nowPlaying, deepPages, extras, library, hearts, folders, transport, rooms, queue, queueEarlier, undo, playlists, mixes, lyrics]) {
+for (const f of [system, browse, search, images, historyPages, genres, nowPlaying, deepPages, extras, library, hearts, folders, transport, rooms, queue, queueEarlier, undo, playlists, mixes, discover, lyrics]) {
   app.use(f.router);
 }
 

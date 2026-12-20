@@ -44,6 +44,7 @@ const ALLOWED = new Set([
   "roon_playlists", "roon_playlist_snapshot", "roon_playlist_add_tracks", // Add to playlist (features/playlists.js)
   "roon_sleep", // a zone's sleep timer (features/rooms.js)
   "roon_mixes", "roon_play_mix", // Roon's Daily Mixes on Home (features/mixes.js)
+  "roon_discover", // the Discover page: Roon Web's own addition, read-only (lib/deep-roon-patch.js, features/discover.js)
 ]);
 const ENABLED = !/^(off|false|0|no)$/i.test(process.env.DEEP_ROON || "");
 
@@ -85,7 +86,7 @@ class DeepRoon {
     if (!script) {
       try {
         script = path.join(path.dirname(require.resolve("deep-roon-mcp/package.json")), "dist", "deep-roon-mcp.js");
-        const r = require("./lib/deep-roon-patch").patchDeepRoon(script); // artist favourites, hearts, the earlier queue
+        const r = require("./lib/deep-roon-patch").patchDeepRoon(script); // artist favourites, hearts, the earlier queue, Discover
         if (/unrecognised|failed/.test(r)) console.warn(`[deep-roon] Roon Web’s additions: ${r}`);
       } catch {
         this.lastError = "deep-roon-mcp is not installed (run npm install)";

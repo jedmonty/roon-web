@@ -102,7 +102,7 @@ const pager = {
     }
     if (s.getBoundingClientRect().top - view.getBoundingClientRect().bottom < parseInt(LIST_AHEAD, 10)) {
       setTimeout(() => { if (cur() === page) load(); }, 0);
-    }
+    } else this.watch(page, sel, load); // afresh: someone quick is back at the end before the browser saw the marker leave, and it wouldn't say so
   },
   stop() { if (this.observer) this.observer.disconnect(); this.observer = null; },
 };

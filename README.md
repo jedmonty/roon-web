@@ -16,7 +16,7 @@ A browser remote for Roon, for desktop and phone, modelled on Roon's own app. A 
 
 ## What it does
 
-- **Browse your library** like Roon's own app: Home with recent activity, Roon's *Daily Mixes* and *Genres for you* (arranged as you like), Albums, Artists, Tracks, Composers, Genres, Folders, Live Radio, Playlists and Search (with results as you type), with artist and album links throughout.
+- **Browse your library** like Roon's own app: Home with recent activity, Roon's *Daily Mixes* and *Genres for you* (arranged as you like), *Discover* with a random selection from your library, Albums, Artists, Tracks, Composers, Genres, Folders, Live Radio, Playlists and Search (with results as you type), with artist and album links throughout.
 - **Album, artist, composer and genre pages** with Roon's reviews and biographies, credits, appearances and similar artists, and a heart to add an album, artist, composer or the playing track to your Roon favourites.
 - **Sortable tables** for Tracks, History and playlists, with play counts, last played, year and format (headings stay pinned as you scroll, and a click on a row opens its menu), plus a favourites filter on Albums, Artists, Composers and Tracks, and an A–Z jump and a filter box for long lists.
 - **Your real Roon play history**, with how much of each track was heard, sortable by any column.
@@ -80,7 +80,7 @@ or download the ZIP from the GitHub page (*Code → Download ZIP*), unpack it, a
 npm install
 ```
 
-This takes a minute or two and needs the internet. Near the end it applies a small patch to Deep Roon (`lib/deep-roon-patch.js`, for favourite artists, hearts and the queue's *Played earlier*) and prints `deep-roon-mcp patch: artist filter patched, hearts patched, earlier queue patched`. Warnings are harmless: about deprecated packages, `npm audit` vulnerabilities in packages the tests use, or (npm 12) *install scripts blocked* for sharp, which comes ready-built. If npm stops with `EALLOWREMOTE`, the hidden `.npmrc` file didn't come with the code: see [Installing](TROUBLESHOOTING.md#npm-error-eallowremote). (On Windows, if PowerShell says *running scripts is disabled*, type `npm.cmd install` and `npm.cmd start` instead: see [Installing](TROUBLESHOOTING.md#windows-running-scripts-is-disabled).)
+This takes a minute or two and needs the internet. Near the end it applies a small patch to Deep Roon (`lib/deep-roon-patch.js`, for favourite artists, hearts, the queue's *Played earlier* and the Discover page) and prints `deep-roon-mcp patch: artist filter patched, hearts patched, earlier queue patched, discover patched`. Warnings are harmless: about deprecated packages, `npm audit` vulnerabilities in packages the tests use, or (npm 12) *install scripts blocked* for sharp, which comes ready-built. If npm stops with `EALLOWREMOTE`, the hidden `.npmrc` file didn't come with the code: see [Installing](TROUBLESHOOTING.md#npm-error-eallowremote). (On Windows, if PowerShell says *running scripts is disabled*, type `npm.cmd install` and `npm.cmd start` instead: see [Installing](TROUBLESHOOTING.md#windows-running-scripts-is-disabled).)
 
 **4. Start the connector:**
 
@@ -268,7 +268,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | Path | What |
 |---|---|
 | `server.js` | The connector's entry point: Roon pairing, and wiring the API and live updates together |
-| `features/` | The connector's API, one area per file: `browse` (with the classical-composers filter), `search`, `genres`, `history`, `library`, `folders`, `hearts` (the heart on album, artist and composer pages, and for the playing track), `rooms` (moving music, grouping, sleep timer), `mixes` (Daily Mixes, random album), `lyrics`, `playlists` (Add to playlist), `track-extras`, `now-playing` (formats, signal path, devices, waveforms, artist photos), `deep-pages` (bios, reviews), `transport` (with DSP), `images`, `system` (access, status, diagnostics) |
+| `features/` | The connector's API, one area per file: `browse` (with the classical-composers filter), `search`, `genres`, `history`, `library`, `folders`, `hearts` (the heart on album, artist and composer pages, and for the playing track), `rooms` (moving music, grouping, sleep timer), `mixes` (Daily Mixes, random album), `discover`, `lyrics`, `playlists` (Add to playlist), `track-extras`, `now-playing` (formats, signal path, devices, waveforms, artist photos), `deep-pages` (bios, reviews), `transport` (with DSP), `images`, `system` (access, status, diagnostics) |
 | `lib/` | What those share: settings and Roon state (`context`), Roon browse helpers (`browse`), errors (`http`), who may use the connector (`access`), JSON data files (`json-store`), artist photo sources (`artist-photos`), lyrics from LRCLIB (`lyrics`), finding a letter in a long list (`jump`) or a track in the library (`find-track`), the one cache (`memo`) and the named events that clear it (`freshness`), a start-up patch to the installed Deep Roon for artist hearts (`deep-roon-patch`), the build number (`build`), the WebSocket (`live`), text helpers (`text`), the website's files with their caching (`static-files`) |
 | `deeproon.js` | Starts deep-roon and calls its tools |
 | `history.js` | Fallback play history |

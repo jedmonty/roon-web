@@ -11,6 +11,7 @@ const { dimg } = require("../lib/text");
 const { trackExtras } = require("./track-extras");
 const { LETTERS, findLetter } = require("../lib/jump");
 const { undoable } = require("./undo");
+const { isDecade } = require("./discover");
 
 const router = express.Router();
 
@@ -22,6 +23,14 @@ const LIB_SORTS = {
   albums: ["title", "artist", "released", "added", "most_played"], artists: ["name", "albums"],
   tracks: ["title", "artist", "album", "released", "most_played", "last_played"],
 };
+// Albums narrowed to a genre, a label and/or a decade, as opened from Discover: Deep Roon's
+// names for what was asked (none for a list that isn't narrowed, and only albums can be).
+function narrowing(query, kind) {
+  if (kind !== "albums") return {};
+  const name = (v) => (typeof v === "string" ? v.trim().slice(0, 100) : "");
+  const genre = name(query.genre), label = name(query.label), decade = Number(query.decade);
+  return { ...(genre ? { genre } : {}), ...(label ? { label } : {}), ...(isDecade(decade) ? { year_from: decade, year_to: decade + 9 } : {}) };
+}
 // The list a request is about: what's in it and in which order, and how to read 100 rows of it.
 function listOf(query) {
   const kind = LIB_SORTS[query.kind] ? query.kind : "albums";
@@ -30,8 +39,9 @@ function listOf(query) {
   const asc = query.asc !== "0";
   const text = typeof query.q === "string" ? query.q.replace(/\s+/g, " ").trim().slice(0, 100) : "";
   const tool = { albums: "roon_library", artists: "roon_artists", tracks: "roon_tracks" }[kind];
-  const args = { ...(all ? {} : { favorites: true }), ...(text ? { text } : {}), sort, ascending: asc, limit: 100 };
-  const fetchPage = (offset, background) => deep.cached(`lib:${kind}:${all}:${sort}:${asc}:${offset}:${text.toLowerCase()}`, 60000,
+  const narrow = narrowing(query, kind);
+  const args = { ...(all ? {} : { favorites: true }), ...(text ? { text } : {}), ...narrow, sort, ascending: asc, limit: 100 };
+  const fetchPage = (offset, background) => deep.cached(`lib:${kind}:${all}:${sort}:${asc}:${offset}:${text.toLowerCase()}:${JSON.stringify(narrow)}`, 60000,
     () => deep.call(tool, { ...args, offset }, { background }),
     { background });
   return { kind, all, sort, asc, fetchPage };

@@ -61,6 +61,7 @@ function render() {
     case "folders": renderFolders(page); break;
     case "settings": renderSettings(page); break;
     case "library": renderLibraryPage(); break;
+    case "discover": renderDiscover(page); break;
   }
   renderTabs();
   onScroll();
@@ -133,6 +134,7 @@ function renderHome() {
       <div>
         <p>Dig into your library, tune in to live radio, or search for anything.</p>
         <div class="actions-row">
+          <button class="chip" data-action="nav" data-id="discover">Discover</button>
           <button class="chip" data-action="nav" data-id="genres">Genres</button>
           <button class="chip" data-action="nav" data-id="radio">Live Radio</button>
           <button class="chip" data-action="nav" data-id="playlists">Playlists</button>

@@ -67,7 +67,7 @@ function libSort(kind) {
 function sortLibrary(page, by) {
   if (!LIB_SORTS[page.favKind] || !LIB_SORTS[page.favKind][by]) return;
   page.sort = page.sort && page.sort.by === by ? { by, asc: !page.sort.asc } : { by, asc: !mostFirst(page.favKind, by) };
-  lsSet(`roonweb.sort.${page.favKind}`, JSON.stringify(page.sort));
+  if (!page.only) lsSet(`roonweb.sort.${page.favKind}`, JSON.stringify(page.sort));
   page.items = null;
   page.total = 0;
   page.start = 0;
@@ -95,8 +95,33 @@ function listQuery(page, extra) {
   if (page.all) q.set("all", "1");
   if (page.sort) { q.set("sort", page.sort.by); q.set("asc", page.sort.asc ? "1" : "0"); }
   if (page.q) q.set("q", page.q);
-  for (const [k, v] of Object.entries(extra)) q.set(k, v);
+  for (const [k, v] of Object.entries({ ...page.only, ...extra })) q.set(k, v);
   return q;
+}
+
+/* The albums of one genre, label and/or decade ({ genre, label, decade }), as opened from Discover:
+   the Albums page, with only those. */
+function narrowName({ genre, label, decade }) {
+  if (genre) return `${decade ? `${decade}s ` : ""}${genre}`;
+  if (label) return decade ? `${label} in the ${decade}s` : label;
+  return `The ${decade}s`;
+}
+const narrowRoute = ({ genre, label, decade }) => `/only/${[...(genre ? ["genre", genre] : label ? ["label", label] : ["decade"]), ...(decade ? [decade] : [])].map(enc).join("/")}`;
+// …and back from an address: ["genre", "Art Rock", "1970"] (null if it makes no sense)
+function narrowFrom([what, ...rest]) {
+  const decade = (d) => (/^\d{3}0$/.test(d || "") ? { decade: Number(d) } : {});
+  if (what === "decade") return /^\d{3}0$/.test(rest[0] || "") ? decade(rest[0]) : null;
+  return (what === "genre" || what === "label") && rest[0] ? { [what]: rest[0], ...decade(rest[1]) } : null;
+}
+function openNarrowed(only) {
+  const from = cur();
+  ++S.token;
+  if (from) from.scroll = view.scrollTop;
+  S.stack.push({ kind: "favs", nav: NAV.find((n) => n.id === "albums"), favKind: "albums", all: true, only, sort: libSort("albums"), items: null, total: 0, start: 0, q: "" });
+  render();
+  view.scrollTop = 0;
+  navigated(cur(), narrowRoute(only));
+  return loadFavourites(cur(), true);
 }
 
 /* A–Z: a letter's place in a long list sorted by name. The list then starts there,
@@ -167,7 +192,7 @@ async function loadFavourites(page, reset) {
   } catch (e) {
     if (cur() !== page || gen !== (page.gen || 0)) return;
     // The whole list without Deep Roon: fall back to Roon's own (unsortable) list.
-    if (page.all && !(page.items && page.items.length)) { page.loading = false; S.replaceNext = true; return openNav(page.favKind, { browse: true }); }
+    if (page.all && !page.only && !(page.items && page.items.length)) { page.loading = false; S.replaceNext = true; return openNav(page.favKind, { browse: true }); }
     page.error = e.message;
     if (!page.items) page.items = [];
   } finally { if (gen === (page.gen || 0)) page.loading = false; }
@@ -209,7 +234,7 @@ function favTrackRowHTML(t, i) {
 }
 function renderFavourites(page) {
   const nav = page.nav;
-  const title = nav.pageTitle || nav.title;
+  const title = page.only ? narrowName(page.only) : nav.pageTitle || nav.title;
   setTitle(title);
   const items = page.items;
   const unit = { albums: "album", artists: "artist", tracks: "track" }[page.favKind];
@@ -235,7 +260,7 @@ function renderFavourites(page) {
   // The title and the filter box are drawn once and stay, so typing in the box is never interrupted.
   if (!Library.frame || Library.frame.page !== page || !Library.frame.el.isConnected) {
     view.innerHTML = `<div class="page wide">
-      <div class="title-row"><h1 class="page-title">${esc(title)}</h1>${FAV_PAGES[page.favKind] ? favToggleHTML(page.favKind) : ""}
+      <div class="title-row"><h1 class="page-title">${esc(title)}</h1>${FAV_PAGES[page.favKind] && !page.only ? favToggleHTML(page.favKind) : ""}
         <label class="lib-filter">${icon("search")}<input id="libFilter" type="search" placeholder="Filter ${unit}s" aria-label="Filter ${unit}s" value="${esc(page.q)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label></div>
       <p class="page-sub" role="status"></p>
       <div class="fav-body"></div>
@@ -257,11 +282,12 @@ async function playFavourites(body, done) {
   } catch (e) { toast(e.message); }
   finally { setBusy(false); }
 }
-// The … on an album's cover. Deep Roon plays it by its key; it has no radio for
-// an album, so that goes through Roon's own list (home.js).
 function showFavAlbumActions(page, i, anchor) {
-  const al = page.items[i];
-  if (!al) return;
+  if (page.items[i]) albumMenu(anchor, page.items[i]);
+}
+// The … on an album's cover ({ key, title, artist }). Deep Roon plays it by its key; it has no
+// radio for an album, so that goes through Roon's own list (home.js).
+function albumMenu(anchor, al) {
   const play = (mode, done) => () => playFavourites({ kind: "album", key: al.key, mode }, done);
   actionMenu(anchor, al.title, [
     { title: "Play Now", run: play("now", `Playing ${al.title}`) },

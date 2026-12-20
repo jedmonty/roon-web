@@ -18,7 +18,7 @@ A browser remote for Roon, for desktop and phone, modelled on Roon's own app. A 
 
 - **Browse your library** like Roon's own app: Home with recent activity, Roon's *Daily Mixes* and *Genres for you* (arranged as you like), *Discover* with a random selection from your library, Albums, Artists, Tracks, Composers, Genres, Folders, Live Radio, Playlists and Search (with results as you type), with artist and album links throughout.
 - **Album, artist, composer and genre pages** with Roon's reviews and biographies, credits, appearances and similar artists, and a heart to add an album, artist, composer or the playing track to your Roon favourites.
-- **Sortable tables** for Tracks, History and playlists, with play counts, last played, year and format (headings stay pinned as you scroll, and a click on a row opens its menu), plus a favourites filter on Albums, Artists, Composers and Tracks, and an A–Z jump and a filter box for long lists.
+- **Sortable tables** for Tracks, History and playlists, with play counts, last played, year and format (headings stay pinned as you scroll, and a click on a row opens its menu), plus a favourites filter on Albums, Artists, Composers and Tracks, an A–Z jump and a filter box for long lists, and an **image wall** for Albums, Artists and Composers.
 - **Your real Roon play history**, with how much of each track was heard, sortable by any column.
 - **Full playback control**: Play Now, Add Next, Queue, Start Radio and Play From Here; *Add to playlist* in a track's menu; a seek bar drawn from Roon's real waveform; a queue you can reorder, trim or clear, with what was played or skipped earlier; and *Undo* when Play Now has replaced it.
 - **Every zone in one panel**: play/pause and volume for each, move the music from one to another, group them, and a sleep timer.
@@ -134,6 +134,7 @@ Every one of these is remembered **per browser** (each phone or computer keeps i
 | **Lyrics** on Now Playing | Lyrics button at the top right of Now Playing | Shown or not (off at first). While shown, each track is looked up on LRCLIB: see [Outside services](#configuration) |
 | **Home's sections** | Button beside *Random album* on Home | Which sections show, and in what order |
 | **Favourites only** | Heart beside the title on Albums, Artists, Composers and Tracks | Everything, or only what you've hearted in Roon; each page keeps its own |
+| **Image wall** | Mosaic button beside the title on Albums, Artists and Composers | Covers or photos with their names (at first), or a mosaic of pictures without text; each page keeps its own |
 | **Sort order** | *Sort by* bar on Albums and Artists; column headings on Tracks | Albums by album, artist, year, recently added or most played; artists by name or album count; tracks by any sortable column; each page keeps its own |
 | **Recent searches** | Click into the empty search box | The last 8; *Clear* empties the list |
 

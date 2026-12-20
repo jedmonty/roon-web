@@ -45,22 +45,30 @@ function seededRandom(seed) {
   };
 }
 
-// n tiles that fill cols × rows exactly, in reading order: [{ r, c, w, h }], or null when that can't be done.
-function arrangeTiles(n, cols, rows, random) {
+// Larger tiles that make n of them fill cols × rows, as [w, h]: different ones each time, or null when that can't be done.
+function largerTiles(n, cols, rows, random) {
   const extra = cols * rows - n; // a large tile uses up three of these, a wide or tall one a single one
   const most = cols > 1 && rows > 1 ? Math.floor(extra / 3) : 0, least = Math.max(0, Math.ceil((extra - n) / 2));
   if (extra < 0 || least > most) return null;
+  const from = Math.max(least, Math.min(1, most)), large = from + Math.floor(random() * (most - from + 1));
+  return [...Array(large).fill([2, 2]), ...Array(extra - 3 * large).fill([2, 1])];
+}
+// n tiles that fill cols × rows exactly, in reading order: [{ r, c, w, h }], or null when that can't be done.
+// (The image wall, wall.js, has its own larger ones.)
+function arrangeTiles(n, cols, rows, random, { larger = largerTiles, tries = GTILES.tries } = {}) {
   let best = null;
-  for (let t = 0; t < GTILES.tries; t++) {
-    const from = Math.max(least, Math.min(1, most)), large = from + Math.floor(random() * (most - from + 1));
-    const tiles = placeTiles(cols, rows, large, extra - 3 * large, random);
+  for (let t = 0; t < tries; t++) {
+    const sizes = larger(n, cols, rows, random);
+    if (!sizes) return null;
+    const tiles = placeTiles(cols, rows, sizes, random);
     if (!tiles) continue;
     const dull = dullness(tiles, cols, rows);
     if (!best || dull < best.dull) best = { tiles, dull };
   }
   return best && best.tiles.sort((a, b) => a.r - b.r || a.c - b.c);
 }
-function placeTiles(cols, rows, large, long, random) {
+// The larger ones at random places, biggest first (an oblong one lying or standing), and single squares in the rest.
+function placeTiles(cols, rows, larger, random) {
   const taken = Array.from({ length: rows }, () => Array(cols).fill(false)), tiles = [];
   const free = (r, c, w, h) => {
     for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (taken[y][x]) return false;
@@ -77,10 +85,9 @@ function placeTiles(cols, rows, large, long, random) {
     put(...spots[Math.floor(random() * spots.length)], w, h);
     return true;
   };
-  for (let i = 0; i < large; i++) if (!somewhere(2, 2)) return null;
-  for (let i = 0; i < long; i++) {
-    const wide = random() < .5;
-    if (!somewhere(wide ? 2 : 1, wide ? 1 : 2) && !somewhere(wide ? 1 : 2, wide ? 2 : 1)) return null;
+  for (const [a, b] of larger) {
+    const turn = a !== b && random() < .5;
+    if (!somewhere(turn ? b : a, turn ? a : b) && !(a !== b && somewhere(turn ? a : b, turn ? b : a))) return null;
   }
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (!taken[r][c]) put(r, c, 1, 1);
   return tiles;

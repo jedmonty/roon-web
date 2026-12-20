@@ -92,6 +92,7 @@ const ICONS = {
   moon: '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>',
   dim: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/>',
   images: '<rect x="2.5" y="6.5" width="15" height="13" rx="2"/><path d="M6.5 3.5h12a2.5 2.5 0 0 1 2.5 2.5v10"/><path d="M2.5 16l4.2-4.2 3.8 3.8 2.2-2.2 4.8 4.8"/><circle cx="13.5" cy="10.5" r="1.4"/>',
+  wall: '<rect x="3" y="3" width="11" height="11" rx="1.2"/><rect x="17" y="3" width="4" height="4" rx=".8"/><rect x="17" y="10" width="4" height="4" rx=".8"/><rect x="3" y="17" width="4" height="4" rx=".8"/><rect x="10" y="17" width="11" height="4" rx=".8"/>',
   heart: '<path d="M12 20.5s-7.5-4.6-9.2-9.3C1.6 7.9 3.8 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.4 0 5.6 3.4 4.4 6.7-1.7 4.7-9.2 9.3-9.2 9.3z"/>',
   eq: '<path d="M5 4v16M12 4v16M19 4v16"/><rect x="3" y="13" width="4" height="3" rx="1" fill="currentColor"/><rect x="10" y="7" width="4" height="3" rx="1" fill="currentColor"/><rect x="17" y="11" width="4" height="3" rx="1" fill="currentColor"/>',
 };

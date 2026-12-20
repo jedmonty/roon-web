@@ -1,0 +1,227 @@
+"use strict";
+// Roon Web: the image wall: Albums, Artists and Composers as a mosaic of pictures without any text.
+// Plain script sharing one global scope with the others; index.html loads them in order.
+
+/* Each of these pages shows either covers with their names (library.js, lists.js) or an image wall,
+   as chosen with the button beside its title or in Settings; remembered per page. A wall has the same
+   list in the same order, left to right and down, as pictures of different sizes; one opens what it
+   shows, as its cover does. What has no picture isn't on it (a line at the end says how many). */
+const WALL = {
+  square: 150, share: .052,  // how wide a square is, about: this, or on a very wide page this share of it
+  phone: 108, narrow: 600,   // …and on a page narrower than `narrow`
+  largest: 320,              // a short list has larger pictures, up to this much per square
+  mix: 1.8,                  // squares per picture, about
+  tries: 16,                 // arrangements of a block to choose the best from
+  swap: 12,                  // a wall of this many blocks has the far-off ones taken out of the page (windowing.js)
+};
+const Wall = {
+  on: Object.fromEntries([...FULL_WIDTH].map((id) => [id, lsGet(`roonweb.wall.${id}`) === "on"])),
+  sizes: null, // watches its width
+};
+// The page's name if it's one that can be a wall (not the albums of one genre or decade, opened from Discover).
+const wallId = (page) => {
+  const id = !page ? null : page.kind === "favs" ? !page.only && page.favKind : page.kind === "list" && S.stack[0] === page && page.nav && page.nav.id;
+  return FULL_WIDTH.has(id) ? id : null;
+};
+const isWall = (page) => !!Wall.on[wallId(page)];
+function setWall(id, on) { Wall.on[id] = on; lsSet(`roonweb.wall.${id}`, onOff(on)); }
+
+function wallToggleHTML(id) {
+  const on = !!Wall.on[id], label = on ? "Image wall; show the names again" : "Show as an image wall";
+  return `<button class="fav-toggle wall-toggle${on ? " on" : ""}" data-action="wall-toggle" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon("wall")}</button>`;
+}
+// The other way to show the same list, at the same place in it.
+ACTIONS["wall-toggle"] = () => {
+  const page = cur(), id = wallId(page);
+  if (!id) return;
+  keepPlace(page, barHeight());
+  setWall(id, !Wall.on[id]);
+  Library.frame = null; // the title row too, for its button
+  render();
+  returnToPlace(page);
+  const btn = view.querySelector(".wall-toggle");
+  if (btn) btn.focus({ preventScroll: true });
+};
+
+/* ---------- the mosaic ----------
+   The wall is a stack of blocks a few squares high and as wide as the page. A block is arranged as the
+   Genres page is (genre-tiles.js): some larger pictures at random places, single squares around them, no
+   holes; then the pictures go in, in the list's order. How many a block takes follows from its
+   arrangement, so it always comes out even. More of the list adds blocks; the ones there stay as they are. */
+
+// The squares across for a wall this wide. A short list (`few` pictures, all there are) that
+// wouldn't fill a window this high has fewer, larger ones.
+function wallColumns(width, height, gap, few) {
+  const wanted = width < WALL.narrow ? WALL.phone : Math.max(WALL.square, width * WALL.share);
+  const cols = Math.max(3, Math.round((width + gap) / (wanted + gap)));
+  if (!few || !(height > 0)) return cols;
+  const least = Math.max(3, Math.ceil((width + gap) / (WALL.largest + gap)));
+  return Math.min(cols, Math.max(least, Math.round(Math.sqrt(few * WALL.mix * width / height))));
+}
+// Larger pictures that use up exactly `extra` squares more than one each, or null. Covers are square
+// and stay whole, so theirs are 2 × 2 and 3 × 3; people can also be twice as wide or as high.
+function wallSizes(extra, huge, people) {
+  const left = extra - 8 * huge, large = Math.floor(left / (people ? 3.6 : 3)), long = left - 3 * large;
+  if (left < 0 || (long && !people)) return null;
+  return [...Array(huge).fill([3, 3]), ...Array(large).fill([2, 2]), ...Array(long).fill([2, 1])];
+}
+// A block of this many squares across: as many pictures as suit it. { rows, tiles }
+function wallBlock(cols, people, random) {
+  const rows = (cols < 6 ? 6 : 4) + Math.floor(random() * 3), squares = cols * rows;
+  const huge = random() < (cols < 6 ? .2 : .65) ? 1 + (cols > 13) : 0;
+  let n = Math.round(squares / WALL.mix);
+  if (!people) n += (squares - n - 8 * huge) % 3; // what 2 × 2 covers can use up
+  const tiles = arrangeTiles(n, cols, rows, random, { larger: () => wallSizes(squares - n, huge, people), tries: WALL.tries });
+  return tiles ? { rows, tiles } : wallBlock(cols, people, random);
+}
+// The last block: exactly n pictures. Where that can't come out even, the last places stay empty.
+function lastWallBlock(n, cols, people, random) {
+  for (let empty = 0; ; empty++) {
+    const all = n + empty, ideal = all * WALL.mix / cols;
+    const rows = Array.from({ length: Math.ceil(ideal * 1.5) + 1 }, (_, i) => i + 1).filter((r) => r * cols >= all).sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal));
+    for (const r of rows) {
+      if (Math.abs(r - ideal) > Math.max(1, ideal * .4) && empty < cols) continue; // rather another empty place than all small or all large
+      for (const huge of [0, 1, 2]) { // (two: the only way for some numbers on a phone, three squares across)
+        const larger = wallSizes(r * cols - all, huge, people);
+        const tiles = larger && larger.length <= all && arrangeTiles(all, cols, r, random, { larger: () => larger, tries: WALL.tries });
+        if (tiles && tiles.slice(n).every((t) => t.r === r - 1 && t.w === 1)) return { rows: r, tiles: tiles.slice(0, n), empty };
+      }
+    }
+  }
+}
+// Blocks for these places in the list, one after the other. More to come (`more`): the last ones
+// wait for it, so that there's always enough left for a good last block.
+function wallBlocks(places, cols, people, seed, more) {
+  const blocks = [];
+  for (let from = 0; from < places.length;) {
+    const random = seededRandom(seed + places[from] * 7919), left = places.length - from;
+    let block = wallBlock(cols, people, random);
+    if (left - block.tiles.length < cols * 2) {
+      if (more) break;
+      block = lastWallBlock(left, cols, people, random);
+    }
+    block.tiles.forEach((t, i) => { t.place = places[from + i]; });
+    from += block.tiles.length;
+    blocks.push(block);
+  }
+  return blocks;
+}
+
+/* ---------- a page's wall ----------
+   page.wall: { cols, side, gap, width, filter, first, next, blocks }. Places count from the start of the
+   whole list: it can start further on (A–Z) and have earlier ones added later. first…next is what the
+   blocks cover. Where it gets other rows (another order, a filter), library.js sets it to null. */
+
+const wallPicture = (x) => x.image_src || x.image_key;
+// What the page lists, in order: { x: the album, artist or Roon's item, i: its place in page.items }.
+const wallEntries = (page) => (page.kind === "favs" ? page.items.map((x, i) => ({ x, i })) : sectionsOf(page).flatMap((s) => s.items).map(({ item, i }) => ({ x: item, i })));
+const wallMore = (page) => (page.kind === "favs" ? moreBelow(page) : hasMore(page));
+
+const wallWidth = (el) => el.getBoundingClientRect().width; // not rounded: thousands of rows down, that adds up
+
+// Arrange what isn't yet, for the width the page has now. Returns the blocks added at the end, or null if it's all to be drawn again.
+function layWall(page, el, entries) {
+  const people = wallId(page) !== "albums", more = wallMore(page), start = page.start || 0, end = start + entries.length;
+  const places = (from, to) => Array.from({ length: to - from }, (_, k) => from + k).filter((p) => wallPicture(entries[p - start].x));
+  const gap = parseFloat(getComputedStyle(el).rowGap) || 8, width = wallWidth(el) || 1200;
+  const cols = wallColumns(width, roomBelow(el).height, gap, !more && !start ? places(start, end).length : 0);
+  const size = { width, gap, side: (width - (cols - 1) * gap) / cols };
+  page.seed = page.seed || 1 + Math.floor(Math.random() * 1e9); // another arrangement each time the page is opened; the same one on the way back
+  let wall = page.wall, again = false;
+  if (!wall || wall.cols !== cols || wall.filter !== page.filter || wall.next > end) {
+    wall = page.wall = { cols, filter: page.filter, first: start, next: start, blocks: [] };
+    again = true;
+  }
+  Object.assign(wall, size);
+  if (start < wall.first) { // Show earlier: blocks of their own, above the others
+    const above = wallBlocks(places(start, wall.first), cols, people, page.seed, false);
+    if (above.some((b) => b.empty)) { page.wall = null; return layWall(page, el, entries); } // a hole halfway: all of it again
+    wall.blocks.unshift(...above);
+    wall.first = start;
+    again = true;
+  }
+  const added = wallBlocks(places(wall.next, end), cols, people, page.seed, more);
+  wall.blocks.push(...added);
+  if (added.length) wall.next = added[added.length - 1].tiles.slice(-1)[0].place + 1;
+  if (!more) wall.next = end;
+  return again ? null : added;
+}
+
+function wallTileHTML(page, t, { x, i }) {
+  const id = wallId(page), album = id === "albums", name = clean(x.title || x.name), by = album ? clean(x.artist || x.subtitle || "") : "";
+  const open = page.kind === "list" ? `data-i="${i}"${album ? "" : ' data-round="1"'}` : album ? `data-fav-open="${i}"` : `data-lib-artist="${i}"`;
+  const src = (w) => (x.image_key ? img(x.image_key, w) : thumb(x.image_src, w));
+  const across = Math.ceil((page.wall.side + page.wall.gap) * Math.max(t.w, t.h) * (album ? 1 : 1.35)); // a photo that isn't square covers more
+  return `<button class="wt" ${open} style="grid-area:${t.r + 1} / ${t.c + 1} / span ${t.h} / span ${t.w}" aria-label="${esc(by ? `${name} by ${by}` : name)}" title="${esc(by ? `${name} · ${by}` : name)}">`
+    + `<img loading="lazy" decoding="async" data-optional alt="" src="${esc(src(400))}" srcset="${esc([256, 400, 640, 1280].map((w) => `${src(w)} ${w}w`).join(", "))}" sizes="${across}px"></button>`;
+}
+// (Its height is said outright: what's further down keeps its place while a block isn't drawn.)
+const wallBlockHTML = (page, entries, b) => `<div class="wblock" style="height:calc(${b.rows} * (var(--sq) + var(--g)) - var(--g))">${
+  b.tiles.map((t) => wallTileHTML(page, t, entries[t.place - (page.start || 0)])).join("")}</div>`;
+
+const wallBoxHTML = `<div class="wall"></div><p class="wall-end" hidden></p>`;
+// Into the wall's box on the page: all of it…
+function drawWall(page) { fillWall(page, true); }
+// …or what was loaded since, at the end.
+function growWall(page) { fillWall(page, false); }
+function fillWall(page, all) {
+  const el = view.querySelector(".wall");
+  if (!el) return;
+  const entries = wallEntries(page), added = layWall(page, el, entries), redraw = all || !added;
+  const html = (redraw ? page.wall.blocks : added).map((b) => wallBlockHTML(page, entries, b)).join("");
+  if (redraw) {
+    windowing.reset();
+    el.style.setProperty("--n", page.wall.cols);
+    el.innerHTML = html;
+    if (Wall.sizes) Wall.sizes.disconnect();
+    Wall.sizes = new ResizeObserver(() => fitWall(page));
+    Wall.sizes.observe(el);
+  } else el.insertAdjacentHTML("beforeend", html);
+  windowing.watch(el, WALL.swap);
+  sayWithout(page, entries);
+}
+// At the end: how many have no picture, so aren't on the wall.
+function sayWithout(page, entries) {
+  const end = view.querySelector(".wall-end"), n = wallMore(page) ? 0 : entries.filter(({ x }) => !wallPicture(x)).length;
+  const what = wallId(page).slice(0, -1);
+  end.hidden = !n;
+  end.textContent = n ? `${fmtNum(n)} ${what}${n === 1 ? "" : "s"} without a picture ${n === 1 ? "isn’t" : "aren’t"} on the wall.` : "";
+}
+
+/* ---------- where you are on it ----------
+   Every row is as high as a square is wide, so places are worked out rather than measured. */
+const wallTop = () => view.querySelector(".wall").getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
+// Each picture with the row it starts on, counted from the top of the wall; stops at the first that `is` the one.
+function findOnWall(wall, is) {
+  let row = 0;
+  for (const b of wall.blocks) {
+    const t = b.tiles.find((x) => is(x, row + x.r));
+    if (t) return { t, row: row + t.r };
+    row += b.rows;
+  }
+  return null;
+}
+// The bar that stays at the top while you scroll: pictures behind it can't be seen.
+const barHeight = () => { const bar = view.querySelector(".fsortbar"); return bar ? bar.offsetHeight : 0; };
+// The first picture in view: its place in what's loaded, and how far it is from the top of the screen.
+// `under`: rather the first that starts at least this far down.
+function wallPlace(page, under) {
+  const wall = page.wall, step = wall.side + wall.gap, y = view.scrollTop - wallTop();
+  const at = findOnWall(wall, (t, row) => (under ? row * step >= y + under - 1 : (row + t.h) * step - wall.gap > y));
+  return at && { n: at.t.place - (page.start || 0), top: at.row * step - y, cols: wall.cols };
+}
+function returnToWall(page, { n, top, cols }) {
+  const wall = page.wall, step = wall.side + wall.gap, at = findOnWall(wall, (t) => t.place >= n + (page.start || 0));
+  if (!at) return;
+  if (cols !== wall.cols) top = Math.max(top, barHeight() - (at.t.h - .5) * step); // it may be smaller here: then not quite as far up, to stay in view
+  view.scrollTop = wallTop() + at.row * step - top;
+}
+// Another width: larger or smaller squares, or more or fewer of them, with the picture at the top staying there.
+function fitWall(page) {
+  const el = view.querySelector(".wall");
+  if (cur() !== page || !el || !page.wall || !wallWidth(el) || wallWidth(el) === page.wall.width) return;
+  const place = view.scrollTop > 0 ? wallPlace(page) : null; // with the old sizes: where it was
+  const added = layWall(page, el, wallEntries(page));
+  if (!added || added.length) drawWall(page);
+  if (place) returnToWall(page, place);
+}

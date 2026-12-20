@@ -147,7 +147,7 @@ async function jumpToLetter(page, letter) {
     const r = await api(`/api/favourites?${listQuery(page, { offset })}`);
     if (!wanted()) return;
     // (gen: rows still on their way for the old place are dropped)
-    Object.assign(page, { items: r.rows, total: r.total, start: offset, error: null, loading: false, gen: gen + 1 });
+    Object.assign(page, { items: r.rows, total: r.total, start: offset, error: null, loading: false, gen: gen + 1, wall: null });
     renderFavourites(page);
     showListStart();
   } catch (e) { if (wanted()) toast(e.message); }
@@ -187,7 +187,8 @@ async function loadFavourites(page, reset) {
     const r = await api(`/api/favourites?${listQuery(page, { offset: page.start + had, ...(refresh ? { refresh: "1" } : {}) })}`);
     if (cur() !== page || gen !== (page.gen || 0)) return;
     page.total = r.total;
-    page.items = reset || !page.items ? r.rows : page.items.concat(r.rows);
+    if (reset || !page.items) Object.assign(page, { items: r.rows, wall: null });
+    else page.items = page.items.concat(r.rows);
     page.error = null;
   } catch (e) {
     if (cur() !== page || gen !== (page.gen || 0)) return;
@@ -204,11 +205,14 @@ async function loadFavourites(page, reset) {
   view.scrollTop = top;
 }
 function appendFavourites(page, from) {
-  const box = page.favKind === "tracks" ? view.querySelector(".ftable") : view.querySelector(".fgrid .grid");
+  const box = view.querySelector(page.favKind === "tracks" ? ".ftable" : isWall(page) ? ".wall" : ".fgrid .grid");
   if (!box) return false;
-  const rowHTML = { tracks: favTrackRowHTML, albums: favAlbumCardHTML, artists: libArtistCardHTML }[page.favKind];
-  box.insertAdjacentHTML("beforeend", page.items.slice(from).map((x, k) => rowHTML(x, from + k)).join(""));
-  windowing.watch(box);
+  if (isWall(page)) growWall(page);
+  else {
+    const rowHTML = { tracks: favTrackRowHTML, albums: favAlbumCardHTML, artists: libArtistCardHTML }[page.favKind];
+    box.insertAdjacentHTML("beforeend", page.items.slice(from).map((x, k) => rowHTML(x, from + k)).join(""));
+    windowing.watch(box);
+  }
   pager.added(page, "#fSentinel", () => loadFavourites(page, false), moreBelow(page));
   return true;
 }
@@ -253,6 +257,7 @@ function renderFavourites(page) {
   else if (page.error && !items.length) body = `<div class="empty"><div><h2>Couldn’t load ${page.all ? `${unit}s` : "favourites"}</h2><p>${esc(page.error)}</p></div></div>`;
   else if (!items.length && page.q) body = `<div class="empty"><div><h2>Nothing matches “${esc(page.q)}”</h2><p>The filter looks for words in ${page.favKind === "artists" ? "the artist’s name" : "the title and the artist"}.</p></div></div>`;
   else if (!items.length) body = page.all ? `<div class="empty"><p>No ${unit}s.</p></div>` : `<div class="empty"><div><h2>No favourite ${unit}s yet</h2><p>Heart ${unit}s in Roon and they’ll show up here.</p></div></div>`;
+  else if (isWall(page)) body = `<div class="fgrid">${head}${earlier}${wallBoxHTML}</div>`;
   else if (page.favKind === "albums") body = `<div class="fgrid">${head}${earlier}<div class="grid">${items.map(favAlbumCardHTML).join("")}</div></div>`;
   else if (page.favKind === "artists") body = `<div class="fgrid">${head}${earlier}<div class="grid">${items.map(libArtistCardHTML).join("")}</div></div>`;
   else body = `<div class="ftable">${head}${earlier}${items.map(favTrackRowHTML).join("")}</div>`;
@@ -260,7 +265,7 @@ function renderFavourites(page) {
   // The title and the filter box are drawn once and stay, so typing in the box is never interrupted.
   if (!Library.frame || Library.frame.page !== page || !Library.frame.el.isConnected) {
     view.innerHTML = `<div class="page wide${FULL_WIDTH.has(page.favKind) ? " full" : ""}">
-      <div class="title-row"><h1 class="page-title">${esc(title)}</h1>${FAV_PAGES[page.favKind] && !page.only ? favToggleHTML(page.favKind) : ""}
+      <div class="title-row"><h1 class="page-title">${esc(title)}</h1>${FAV_PAGES[page.favKind] && !page.only ? favToggleHTML(page.favKind) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) : ""}
         <label class="lib-filter">${icon("search")}<input id="libFilter" type="search" placeholder="Filter ${unit}s" aria-label="Filter ${unit}s" value="${esc(page.q)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label></div>
       <p class="page-sub" role="status"></p>
       <div class="fav-body"></div>
@@ -270,7 +275,8 @@ function renderFavourites(page) {
   const frame = Library.frame.el, bodyEl = frame.querySelector(".fav-body");
   frame.querySelector(".page-sub").textContent = items ? `${fmtNum(page.total)} ${what}${page.total === 1 ? "" : "s"}${page.q ? ` matching “${page.q}”` : ""}` : page.all ? "" : "Favourites";
   keepFocus(bodyEl, () => { bodyEl.innerHTML = body + (items && moreBelow(page) ? sentinelHTML("fSentinel") : ""); });
-  windowing.watch(view.querySelector(".ftable, .fgrid .grid"));
+  if (view.querySelector(".wall")) drawWall(page);
+  else windowing.watch(view.querySelector(".ftable, .fgrid .grid"));
   pager.watch(page, "#fSentinel", () => loadFavourites(page, false));
 }
 async function playFavourites(body, done) {
@@ -353,6 +359,10 @@ async function loadMore(page) {
     const fresh = r.items || [];
     if (!fresh.length) { page.list.count = page.items.length; }
     page.items = page.items.concat(fresh);
+    if (isWall(page)) {
+      growWall(page);
+      return pager.added(page, "#sentinel", () => loadMore(page), hasMore(page));
+    }
     const hasHeaders = fresh.some((i) => i.hint === "header");
     const containers = $("#listBody").querySelectorAll(".grid, .rows, .tiles, .ftable");
     const last = containers[containers.length - 1];

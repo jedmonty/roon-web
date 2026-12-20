@@ -110,16 +110,18 @@ function makePage(r, ctx) {
    screen. In a long list the position alone isn't enough: the browser only guesses the height of what it
    hasn't drawn (content-visibility in app.css), and after Back that's all of it, so the same position
    can be rows away from where you were. */
-const longList = () => view.querySelector(".fgrid .grid, .ftable, .htable");
-function keepPlace(page) {
+const longList = () => view.querySelector(".fgrid .grid, .ftable, .htable, .page.full #listBody > .grid");
+function keepPlace(page, under = 0) { // under: rather the first that starts at least this far down the screen
   if (!page) return;
   page.scroll = view.scrollTop;
+  if (page.scroll && view.querySelector(".wall")) { page.place = wallPlace(page, under); return; } // wall.js
   const list = page.scroll ? longList() : null, top = view.getBoundingClientRect().top;
-  const n = list ? [...list.children].findIndex((el) => el.matches(".card, .frow, .hrow, .wph") && el.getBoundingClientRect().bottom > top) : -1;
+  const n = list ? [...list.children].findIndex((el) => el.matches(".card, .frow, .hrow, .wph") && (under ? el.getBoundingClientRect().top >= top + under - 1 : el.getBoundingClientRect().bottom > top)) : -1;
   page.place = n < 0 ? null : { n, top: list.children[n].getBoundingClientRect().top - top };
 }
 function returnToPlace(page) {
   view.scrollTop = page.scroll || 0;
+  if (page.place && view.querySelector(".wall")) return returnToWall(page, page.place);
   const list = page.place && longList(), el = list && list.children[page.place.n];
   if (!el) return;
   const { top, bottom, height } = view.getBoundingClientRect();
@@ -490,6 +492,7 @@ function applyFresh(page, res) {
   const same = res.items.length === page.items.length && res.items.every((it, i) => it.title === page.items[i].title);
   const playTitle = page.playItem && page.playItem.title;
   page.items = res.items;
+  if (!same) page.wall = null;
   if (res.list) page.list = { ...page.list, ...res.list };
   if (playTitle) page.playItem = page.items.find((i) => i.title === playTitle) || null;
   if (!same && cur() === page) {

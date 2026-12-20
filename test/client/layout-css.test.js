@@ -56,6 +56,15 @@ test("the Genres mosaic has the columns and rows genre-tiles.js picks, and names
   assert.match(css, /\.genre-grid \.tile span \{[^}]*font-size: clamp\(16px, 12cqmin, 64px\);/);
 });
 
+test("the image wall: squares as wide as --n of them fit, and blocks whose height is known before they're drawn", () => {
+  assert.match(css, /\.wall \{ --g: 8px; container-type: inline-size; [^}]*overflow-anchor: none; \}/, "wall.js keeps your place itself");
+  assert.match(css, /\.wall > \* \{ --sq: calc\(\(100cqi - \(var\(--n\) - 1\) \* var\(--g\)\) \/ var\(--n\)\); \}/);
+  assert.match(css, /\.wblock \{[^}]*grid-template-columns: repeat\(var\(--n\), minmax\(0, 1fr\)\); grid-auto-rows: var\(--sq\); content-visibility: auto; \}/);
+  assert.match(css, /\.view:has\(\.wall\) \{ scrollbar-gutter: stable; \}/, "the same width, and so the same wall, while it's redrawn");
+  assert.match(css, /@media \(max-width: 820px\) \{ \.wall \{ --g: 4px; \} \}/);
+  assert.match(css, /:is\(\.gh-pic, \.wt\):focus-visible::after \{[^}]*inset: 0; border: 3px solid #fff;/, "the keyboard's place shows inside the picture: around it, it would be cut off");
+});
+
 test("genre photos: every look offered in Settings has its styles, and only Violet and Warm colour them", () => {
   const offered = [...fs.readFileSync(path.join(__dirname, "..", "..", "public", "js", "choices.js"), "utf8").match(/id: "genrephotos"[\s\S]*?list: \(\) => (\[\[.*?\]\])/)[1].matchAll(/\["(\w+)",/g)].map((m) => m[1]);
   const looks = Object.fromEntries([...css.matchAll(/:root\[data-genre-photos="(\w+)"\] :is\(\.gfy-grid, \.genre-hero, \.k-genre\) \{([^}]*)\}/g)].map((m) => [m[1], m[2]]));

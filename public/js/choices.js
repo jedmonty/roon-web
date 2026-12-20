@@ -25,6 +25,10 @@ const favChoice = (id) => ({
   id: `fav-${id}`, name: FAV_PAGES[id][0].toUpperCase() + FAV_PAGES[id].slice(1), options: [["off", "All"], ["on", "Favourites only"]],
   get: () => onOff(Library.favOn[id]), set: (v) => { Library.favOn[id] = v === "on"; lsSet(`roonweb.fav.${id}`, v); },
 });
+const wallChoice = (id) => ({
+  id: `wall-${id}`, name: `${FAV_PAGES[id][0].toUpperCase()}${FAV_PAGES[id].slice(1)} shown as`, options: [["off", id === "albums" ? "Covers and names" : "Photos and names"], ["on", "Image wall"]],
+  get: () => onOff(Wall.on[id]), set: (v) => setWall(id, v === "on"),
+});
 const sortChoices = (kind, name) => {
   const save = (over) => lsSet(`roonweb.sort.${kind}`, JSON.stringify({ ...libSort(kind), ...over }));
   return [
@@ -57,7 +61,7 @@ const CHOICES = [
     { id: "quiet", name: "Quiet mode", note: "Dims everything but the photos after 30 seconds", options: ON_OFF, get: () => onOff(NowPlaying.quietOn), set: () => toggleQuiet() },
   ] },
   { title: "Library lists", rows: [
-    ...Object.keys(FAV_PAGES).map(favChoice),
+    ...Object.keys(FAV_PAGES).map(favChoice), ...[...FULL_WIDTH].map(wallChoice),
     ...sortChoices("albums", "albums"), ...sortChoices("artists", "artists"), ...sortChoices("tracks", "tracks"),
   ] },
 ];

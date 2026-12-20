@@ -62,7 +62,7 @@ function renderList(page) {
     const sub = page.subOverride || (isRoot && page.nav && page.nav.unit
       ? `${fmtNum(list.count)} ${page.nav.unit}`
       : clean(list.subtitle) || (list.count ? `${fmtNum(list.count)} items` : ""));
-    const heart = isRoot && page.nav && FAV_PAGES[page.nav.id] ? favToggleHTML(page.nav.id) : "";
+    const heart = (isRoot && page.nav && FAV_PAGES[page.nav.id] ? favToggleHTML(page.nav.id) : "") + (wallId(page) ? wallToggleHTML(wallId(page)) : "");
     header = `<div class="title-row"><h1 class="page-title">${esc(title)}</h1>${heart}<span id="pageHeart"></span></div>
       ${sub ? `<p class="page-sub">${esc(sub)}</p>` : ""}
       ${playItem ? `<div class="actions-row">${playButtonsHTML()}</div>` : ""}`;
@@ -200,6 +200,12 @@ function renderListBody(page) {
   windowing.reset();
   if (!sections.length) {
     body.innerHTML = `<div class="empty"><p>${page.filter ? "Nothing matches that filter." : page.list.note ? esc(page.list.note) : (page.nav && Library.favOn[page.nav.id] ? `No favourite ${page.nav.unit} yet. Heart some in Roon.` : "Nothing here.")}</p></div>`;
+    return;
+  }
+  if (isWall(page)) {
+    body.innerHTML = wallBoxHTML + (hasMore(page) ? sentinelHTML("sentinel") : "");
+    drawWall(page);
+    pager.watch(page, "#sentinel", () => loadMore(page));
     return;
   }
   body.innerHTML = sections.map((sec, idx) => {

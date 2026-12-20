@@ -12,7 +12,7 @@
 
 const WINDOW_MIN = 300;
 const WINDOW_MARGIN = "3000px 0px";
-const WINDOW_ITEM = ".frow, .row, .card"; // what a list is made of (not its header, nor its end marker)
+const WINDOW_ITEM = ".frow, .row, .card, .wblock"; // what a list is made of (not its header, nor its end marker); an image wall: blocks of pictures
 
 const windowing = {
   observer: null,
@@ -26,8 +26,8 @@ const windowing = {
   },
 
   // After rows were drawn or added in `container`: watch the ones not watched yet.
-  watch(container) {
-    if (!container || container.children.length < WINDOW_MIN || typeof IntersectionObserver === "undefined") return;
+  watch(container, min = WINDOW_MIN) {
+    if (!container || container.children.length < min || typeof IntersectionObserver === "undefined") return;
     if (!this.observer) this.observer = new IntersectionObserver((en) => this.changed(en), { root: view, rootMargin: WINDOW_MARGIN });
     for (const el of container.children) if (el.matches(WINDOW_ITEM)) this.track(el);
   },
@@ -52,7 +52,7 @@ const windowing = {
     const ph = document.createElement("div");
     ph.className = "wph";
     ph.setAttribute("aria-hidden", "true");
-    ph.style.height = `${height}px`;
+    ph.style.height = el.style.height || `${height}px`; // (a block of a wall says how high it is, also at another width)
     ph.dataset.wh = el.outerHTML;
     this.observer.unobserve(el);
     el.replaceWith(ph);

@@ -90,7 +90,7 @@ function renderList(page) {
     <div id="featuring"></div>` : ""}
     <div class="list-wrap"${artKind ? listArtAttrs(artKind, heroSrc(1200)) : ""}>
       ${artistPage && hasAlbums ? `<h2 class="section-title">Main albums</h2>` : ""}
-      ${showFilter ? `<div class="toolbar"><label class="filter">${icon("search")}<input id="filterInput" type="search" placeholder="Filter" value="${esc(page.filter)}" aria-label="Filter this list"></label></div>` : ""}
+      ${showFilter ? `<div class="toolbar"><label class="filter">${icon("search")}<input id="filterInput" type="search" placeholder="Filter" value="${esc(page.filter)}" aria-label="Filter this list"></label>${canJumpInList(page) ? azButtonHTML() : ""}</div>` : ""}
       ${page.tracksInstead ? `<div id="tracksHead"></div>` : ""}
       <div id="listBody"></div>
       ${artistPage && hasAlbums && page.hierarchy !== "composers" ? `<section id="topTracks"></section>` : ""}

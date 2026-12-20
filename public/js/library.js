@@ -141,18 +141,39 @@ function openNarrowed(only, kind = "albums") {
   return loadFavourites(cur(), true);
 }
 
-/* A–Z: a letter's place in a long list sorted by name. The list then starts there,
-   with a button to show what comes before it. */
+/* A–Z: a letter's place in a long list sorted by name. Albums, Artists and Tracks then start there,
+   and what's before it loads as you scroll back. Composers is Roon's own list, all of it on the page
+   (sorted by surname, features/browse.js): there A–Z scrolls to the letter. */
 const LETTERS = ["#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 const canJump = (page) => page.total > 100 && !!page.sort && BY_NAME[page.favKind].includes(page.sort.by);
+const COMPOSERS_AZ = 40; // composers on the page before it has an A–Z button: more than a screenful or so
+const canJumpInList = (page) => page.kind === "list" && page.hierarchy === "composers" && S.stack.length === 1
+  && page.items.length > COMPOSERS_AZ && !page.items.some((x) => x.hint === "header");
+const azButtonHTML = () => `<button class="az-btn" data-action="letters" aria-haspopup="true" title="Jump to a letter">A–Z</button>`;
 ACTIONS.letters = (a) => {
   const page = cur();
   if (S.pop && S.pop.kind === "letters") return closePopover();
   openPopover(a, "letters", `<div class="pop-title">Jump to</div><div class="az-grid">${LETTERS.map((l) =>
     `<button data-letter="${l}" aria-label="${l === "#" ? "Numbers and symbols" : l}">${l}</button>`).join("")}</div>`, {
-    onPick: (b) => { closePopover(true); jumpToLetter(page, b.dataset.letter); },
+    onPick: (b) => { closePopover(true); (page.kind === "list" ? jumpInList : jumpToLetter)(page, b.dataset.letter); },
   });
 };
+// Composers: the first one under the letter (or after it, when none is) comes to the top of the
+// screen, or the start of the strip scrolling across; with the filter box, among those it shows.
+// Which letter a composer is under is worked out as on the image wall (sort-letters.js): by surname. From
+// the whole list, not only what the filter shows: filtered to "Johann", the names alone can't say that.
+function jumpInList(page, letter) {
+  if (cur() !== page) return;
+  const shown = sectionsOf(page).flatMap((s) => s.items);
+  if (!shown.length) return;
+  const ranks = SortLetters.ranks(page.items.map((x) => SortLetters.plain(clean(x.title))), true), want = LETTERS.indexOf(letter);
+  let n = shown.findIndex(({ i }) => ranks[i] !== null && ranks[i] >= want);
+  if (n < 0) n = shown.length - 1; // after the last one: the end of the list
+  if (view.querySelector(".wall")) return wallToLetter(page, want, n);
+  const strip = stripOf();
+  Object.assign(page, { scroll: view.scrollTop, side: strip ? strip.scrollLeft : 0, place: { n, top: 0 } });
+  returnToPlace(page);
+}
 // The rows on screen stay until the letter's are in. If another letter is picked meanwhile, that one counts.
 async function jumpToLetter(page, letter) {
   const gen = page.gen || 0, turn = page.jumps = (page.jumps || 0) + 1;
@@ -305,7 +326,7 @@ function renderFavourites(page) {
   // sort), a bar of the same buttons above the grid on Albums / Artists.
   const names = LIB_SORTS[page.favKind] || {};
   const sortHead = (by) => sortButtonHTML(names, by, page.sort, "data-fav-sort");
-  const az = items && canJump(page) ? `<button class="az-btn" data-action="letters" aria-haspopup="true" title="Jump to a letter">A–Z</button>` : "";
+  const az = items && canJump(page) ? azButtonHTML() : "";
   const head = page.favKind === "tracks"
     ? `<div class="fhead">${az || "<span></span>"}${sortHead("title")}${sortHead("artist")}${sortHead("album")}<span class="f-x f-year">${sortHead("released")}</span><span class="f-x f-plays">${sortHead("most_played")}</span><span class="f-x f-last">${sortHead("last_played")}</span><span class="f-x f-format">Format</span><span class="f-x f-size">Size</span><span class="f-len-head">Length</span><span></span></div>`
     : `<div class="fsortbar"><span class="fsortbar-label">Sort by</span>${Object.keys(names).map(sortHead).join("")}${az}</div>`;

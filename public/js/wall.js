@@ -318,6 +318,23 @@ function findOnWall(wall, is) {
   }
   return null;
 }
+// A–Z on Composers (library.js jumpInList): the letter's own tile to the top (or the start of the strip), or
+// the next letter's when it has none. In a mosaic a later picture can sit a row above an earlier one, and the
+// first composer under the letter may have no picture: the tile is where the letter starts on the wall.
+// Without letter tiles: the first picture from place n on.
+function wallToLetter(page, want, n) {
+  const wall = page.wall;
+  if (!wall) return;
+  let row = 0, at = null;
+  for (const b of wall.blocks) {
+    const t = b.tiles.find((x) => x.letter && SortLetters.LETTERS.indexOf(x.letter) >= want);
+    if (t) { at = row + t.r; break; }
+    row += b.rows;
+  }
+  if (at === null) { const p = findOnWall(wall, (t) => t.place >= n); if (!p) return; at = p.row; }
+  const along = wallAlong();
+  along.set(along.start + at * (wall.side + wall.gap));
+}
 // The bar that stays at the top while you scroll: pictures behind it can't be seen.
 const barHeight = () => { const bar = view.querySelector(".fsortbar"); return bar ? bar.offsetHeight : 0; };
 // The first picture in view: its place in what's loaded, and how far it is from the top of the screen.

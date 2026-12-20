@@ -186,6 +186,7 @@ function defaultRoutes(o = {}) {
     "/api/deep-state": () => ({ ok: true }),
     "/api/diagnostics": () => ({ deep_roon: { running: true } }),
     "/api/artist-images": () => ({ images: [] }),
+    "/api/album-images": () => ({ photos: [] }),
     "/api/dsp": () => ({ available: false, reason: "No DSP" }),
   };
 }

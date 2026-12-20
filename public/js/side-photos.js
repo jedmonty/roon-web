@@ -1,19 +1,21 @@
 "use strict";
-/* ---------- the artist's large photo, in the wide screen layout ---------- */
-// It starts with Roon's own photo. After 10 seconds it changes to a mosaic of photos
-// from the sources Now Playing's slideshow uses (the connector finds and measures them),
-// about the size and shape of Roon's, and back again; each mosaic is a new pick.
+/* ---------- the large photo or cover, in the wide screen layout ---------- */
+// An artist's or album's page starts with Roon's own picture. After 10 seconds it changes to
+// a mosaic of others, about the size and shape of Roon's, and back again; each mosaic is a
+// new pick. The connector finds and measures them: for an artist, photos from the sources Now
+// Playing's slideshow uses; for an album, scans of its editions (other covers, the back, discs,
+// posters, some of the booklet).
 // The 10 seconds count from when a picture appears. One that isn't ready by then comes as
 // soon as it is, and still gets its full time.
-// Photos are only looked up while the large photo is showing. Point at one in the mosaic
+// They're only looked up while the large picture is showing. Point at one in the mosaic
 // (or tab to it) to see its credit, and click it to open where it came from; the mosaic
 // stays while you do.
-//   page.roonSrc: Roon's photo. page.photos: the others, undefined until asked, null
+//   page.roonSrc: Roon's picture. page.photos: the others, undefined until asked, null
 //   while on their way. page.mosaic: the next mosaic, being got ready.
 const SidePhotos = {
-  on: lsGet("roonweb.artistphotos") !== "off", // the Settings page
+  on: { artist: lsGet("roonweb.artistphotos") !== "off", album: lsGet("roonweb.albumpictures") !== "off" }, // the Settings page
   every: 10000,   // how long each shows
-  after: 400,     // pages only passed through don't ask
+  after: { artist: 400, album: 1200 }, // pages only passed through don't ask (an album takes longer to look up)
   patience: 4000, // then a mosaic does without the photos still loading, if it has a few
   linger: 3000,   // how long a mosaic stays once you stop pointing at it, if its time is up
   most: 7,        // photos in a mosaic
@@ -21,19 +23,24 @@ const SidePhotos = {
   timer: null,
   heldAt: -1e9,
 };
+const sideKind = (page) => (!page || page.kind !== "list" ? null : page.isAlbum ? "album" : page.round ? "artist" : null);
+const otherPictures = (page, kind) => (kind === "album"
+  ? `/api/album-images?${new URLSearchParams({ title: pageTitle(page), artist: clean(page.list.subtitle), key: photoKeyOf(page) })}`
+  : `/api/artist-images/largest?${new URLSearchParams({ name: pageTitle(page), key: photoKeyOf(page) })}`);
 const photoKeyOf = (page) => page.list.image_key || (page.from && page.from.image_key) || "";
 const sideCoverShows = () => { const el = view.querySelector(".side-cover"); return !!el && getComputedStyle(el).display !== "none"; };
 
 async function rotatePhotos(page) {
   clearTimeout(SidePhotos.timer);
-  if (!SidePhotos.on || !page || page.kind !== "list" || !page.round || cur() !== page || !sideCoverShows()) return;
+  const kind = sideKind(page);
+  if (!kind || !SidePhotos.on[kind] || cur() !== page || !sideCoverShows()) return;
   if (page.photos === null) return;
   if (!page.photos) {
     page.photos = null;
     let found;
-    await new Promise((done) => setTimeout(done, SidePhotos.after));
+    await new Promise((done) => setTimeout(done, SidePhotos.after[kind]));
     if (cur() === page) {
-      try { found = (await api(`/api/artist-images/largest?${new URLSearchParams({ name: pageTitle(page), key: photoKeyOf(page) })}`)).photos; } catch { /* asked again next time */ }
+      try { found = (await api(otherPictures(page, kind))).photos; } catch { /* asked again next time */ }
     }
     page.photos = found && found.filter((p) => p.url);
     if (!found || cur() !== page) return;
@@ -87,7 +94,7 @@ function showPhoto(stack, content, shape) {
   const box = document.createElement("span");
   box.className = "side-cover-box off";
   if (shape) box.style.setProperty("--ar", shape.toFixed(4));
-  box.innerHTML = sideCoverBtnHTML("artist");
+  box.innerHTML = sideCoverBtnHTML(sideKind(cur()));
   box.prepend(content);
   const old = [...stack.children];
   stack.append(box);
@@ -184,7 +191,7 @@ function mosaicElement({ tiles }) {
   for (const { photo, x, y, w, h } of tiles) {
     const a = document.createElement("a");
     Object.assign(a.style, { left: pct(x), top: pct(y), width: pct(w), height: pct(h) });
-    const credit = [photo.credit, `${photo.width}×${photo.height}`].filter(Boolean).join(" · ");
+    const credit = [photo.credit, photo.im.naturalWidth && `${photo.im.naturalWidth}×${photo.im.naturalHeight}`].filter(Boolean).join(" · ");
     a.title = credit;
     if (/^https:\/\//.test(photo.page || "")) { a.href = photo.page; a.target = "_blank"; a.rel = "noopener noreferrer"; a.setAttribute("aria-label", `${credit}: open the original`); }
     a.append(photo.im);

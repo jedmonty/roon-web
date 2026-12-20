@@ -1,0 +1,62 @@
+"use strict";
+// More pictures of an album, for the mosaic its large cover takes turns with
+// (lib/album-pictures.js finds them). Only asked for while a browser shows the
+// large cover. Finding them takes some seconds, so the links are kept on disk.
+// ALBUM_IMAGES=off stops it.
+
+const path = require("path");
+const express = require("express");
+const { DATA_DIR } = require("../lib/context");
+const { wrap, HttpError } = require("../lib/http");
+const { jsonStore } = require("../lib/json-store");
+const { Lookups, Dropped } = require("../lib/lookups");
+const { findAlbumPictures } = require("../lib/album-pictures");
+const { sameImage } = require("../lib/photo-compare");
+const { roonPrint } = require("../lib/roon-prints");
+const { norm, primaryArtist } = require("../lib/text");
+
+const router = express.Router();
+
+const DAY = 86400000;
+const TTL = 90 * DAY;       // editions and scans are rarely added
+const NONE_TTL = 14 * DAY;  // nothing found
+const PARTIAL_TTL = DAY / 24; // a service couldn't be asked (MusicBrainz is often busy for a while)
+const VERSION = 1;
+const MOST_ALBUMS = 2000;   // the ones looked up longest ago go first
+
+const store = jsonStore(path.join(DATA_DIR, "album-pictures.json"));
+const albums = store.data;
+const lookups = new Lookups({ pause: 500, most: 4 });
+
+async function picturesOf(title, artist) {
+  const key = `${norm(primaryArtist(artist))}|${norm(title)}`;
+  const hit = albums[key];
+  const ttl = hit && (hit.partial ? PARTIAL_TTL : hit.pictures.length ? TTL : NONE_TTL);
+  if (hit && hit.v === VERSION && Date.now() - hit.at < ttl) return hit.pictures;
+  if (/^(off|false|0|no)$/i.test(process.env.ALBUM_IMAGES || "")) return [];
+  return lookups.ask(key, async () => {
+    const { pictures, failed } = await findAlbumPictures(title, artist);
+    if (failed.length) console.warn(`[album pictures] ${failed.join("; ")}`);
+    // What was found before is better than what's left when a service can't be asked.
+    const keep = failed.length && hit && hit.pictures.length > pictures.length ? hit.pictures : pictures;
+    albums[key] = { v: VERSION, at: Date.now(), pictures: keep, ...(failed.length ? { partial: true } : {}) };
+    const keys = Object.keys(albums);
+    if (keys.length > MOST_ALBUMS) for (const k of keys.sort((a, b) => albums[a].at - albums[b].at).slice(0, keys.length - MOST_ALBUMS)) delete albums[k];
+    store.save();
+    return keep;
+  }, { first: true });
+}
+
+// Without Roon's own cover (`key`) and other copies of it.
+router.get("/api/album-images", wrap(async (req, res) => {
+  const [title, artist, key] = ["title", "artist", "key"].map((k) => String(req.query[k] || "").slice(0, 300).trim());
+  if (!title || !artist) return res.json({ photos: [] });
+  const cover = key ? roonPrint(key) : null; // ready by the time the others are found
+  let found;
+  try { found = await picturesOf(title, artist); }
+  catch (e) { throw e instanceof Dropped ? new HttpError(503, e.message) : e; }
+  const own = await cover;
+  res.json({ photos: found.filter((p) => !sameImage(p, own)).map(({ hash, ...p }) => p) });
+}));
+
+module.exports = { router, picturesOf };

@@ -278,7 +278,7 @@ const loadPictures = `window.Image = function () {
   Object.defineProperty(im, "naturalWidth", { value: 1600 }); Object.defineProperty(im, "naturalHeight", { get: () => (im.src.includes("wide") ? 800 : 1600) });
   setTimeout(() => im.src && setTimeout(() => im.dispatchEvent(new Event(im.src.includes("dead") ? "error" : "load")), Number((/slow([0-9]+)/.exec(im.src) || [])[1]) || 0));
   return im;
-}; SidePhotos.after = 0; SidePhotos.every = 1e6;`; // the tests take the turns themselves
+}; SidePhotos.after = { artist: 0, album: 0 }; SidePhotos.every = 1e6;`; // the tests take the turns themselves
 const others = { photos: [
   { url: "https://p/one.jpg", credit: "Photo: Ann <b> · CC BY 4.0 · Wikimedia Commons", page: "https://p/about", width: 3000, height: 2000 },
   { url: "https://p/dead.jpg", credit: "TheAudioDB", page: null, width: 2500, height: 2000 },
@@ -394,17 +394,37 @@ test("the mosaic is about the shape of Roon's photo, its pictures hardly trimmed
   assert.deepEqual([one.tiles.length, one.shape.toFixed(3)], [1, "1.778"], "only one: whole, in its own shape");
 });
 
-test("the large photo stays put on albums, with the setting off, and when no others are found", async (t) => {
-  const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/artist-images/largest": () => ({ photos: [] }) } });
+test("an album's large cover takes turns with a mosaic of its other pictures", async (t) => {
+  let asked;
+  const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/album-images": (req) => { asked = { ...req.query }; return { photos: [
+    { url: "https://p/back.jpg", credit: "Back · 2011 JP · Cover Art Archive", page: "https://p/release", width: 250, height: 200 }, { url: "https://p/disc.jpg", credit: "Disc · TheAudioDB", page: null, width: 250, height: 250 }] }; } } });
   t.after(c.close);
   c.run(loadPictures);
   c.run(albumPage);
-  c.run("SidePhotos.on = false");
+  await c.until(() => c.run("!!cur().mosaic"));
+  assert.deepEqual(asked, { title: "Rumours", artist: "Fleetwood Mac", key: "r" });
+  assert.equal(asksFor(c).length, 0, "not the artist's photos");
+  await turn(c);
+  assert.equal(tiles(c).length, 2);
+  const back = tiles(c).find((a) => a.innerHTML.includes("back"));
+  assert.equal(back.getAttribute("href"), "https://p/release");
+  assert.match(back.title, /^Back · 2011 JP · Cover Art Archive · 1600×1600$/, "the size of the picture itself, not of the copy that was measured");
+  assert.equal(box(c).querySelector(".side-cover-btn").title, "Move the large cover to the left");
+  await turn(c);
+  assert.match(box(c).querySelector("img").getAttribute("src"), /^\/api\/image\/r\?/);
+});
+
+test("the large picture stays put with the setting off, and when no others are found", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/artist-images/largest": () => ({ photos: [] }) } });
+  t.after(c.close);
+  c.run(loadPictures);
+  c.run("SidePhotos.on = { artist: false, album: false }");
+  c.run(albumPage);
   c.run(artistPage);
-  c.run('lsSet("roonweb.sidecover.artist", "off"); lsSet("roonweb.wide", "off"); SidePhotos.on = true');
+  c.run('lsSet("roonweb.sidecover.artist", "off"); lsSet("roonweb.wide", "off"); SidePhotos.on = { artist: true, album: true }');
   c.run(artistPage); // no large photo at all
   await new Promise((r) => setTimeout(r, 50));
-  assert.equal(asksFor(c).length, 0, "nothing is looked up for any of them");
+  assert.equal(asksFor(c).length + c.callsTo("/api/album-images").length, 0, "nothing is looked up for any of them");
   c.run('lsSet("roonweb.wide", "on")');
   c.run(artistPage);
   await c.until(() => c.run("!!cur().photos"));

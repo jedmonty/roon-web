@@ -242,7 +242,7 @@ const sideCoverHTML = (kind, src) => (wideLayouts() ? `<aside class="side-cover"
 // own shape, so all of it shows and the button sits on its corner.
 view.addEventListener("load", (e) => {
   const box = e.target.closest && e.target.closest(".side-cover-box");
-  if (box) box.shownAt = box.shownAt || performance.now(); // an artist's photo takes turns from then (artist-photos.js)
+  if (box) box.shownAt = box.shownAt || performance.now(); // it takes turns with others from then (side-photos.js)
   if (box && e.target.naturalWidth) box.style.setProperty("--ar", (e.target.naturalWidth / e.target.naturalHeight).toFixed(4));
 }, true); // load doesn't bubble
 
@@ -256,7 +256,7 @@ Object.assign(ACTIONS, {
     page.classList.toggle("side-cover-left", next === "left");
     for (const b of page.querySelectorAll(".side-cover-btn")) b.outerHTML = sideCoverBtnHTML(kind);
     fitHeroArt(); // the banner's width changed
-    if (kind === "artist") rotatePhotos(cur());
+    rotatePhotos(cur());
     // Keep the keyboard on the button that's showing now.
     const btn = page.querySelector(next === "off" ? ".hero .side-cover-btn" : ".side-cover-box:not(.off) .side-cover-btn");
     if (btn) btn.focus({ preventScroll: true });

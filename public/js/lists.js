@@ -97,7 +97,7 @@ function renderList(page) {
   </div>`;
   setTitle(title);
   if (hasHero) fitHeroArt();
-  if (artKind === "artist") { page.roonSrc = heroSrc(1500); rotatePhotos(page); }
+  if (artKind) { page.roonSrc = heroSrc(1500); rotatePhotos(page); }
   page.playItem = playItem;
   renderListBody(page);
   loadPageHeart(page);

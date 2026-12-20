@@ -13,8 +13,9 @@ const { requireCore, wrap } = require("../lib/http");
 const { primaryArtist, dimg } = require("../lib/text");
 const { jsonStore } = require("../lib/json-store");
 const { findArtistPhotos } = require("../lib/artist-photos");
-const { photoPrint, keepDistinct, sameImage } = require("../lib/photo-compare");
-const { Memo } = require("../lib/memo");
+const { keepDistinct, sameImage } = require("../lib/photo-compare");
+const { roonPrint } = require("../lib/roon-prints");
+const { Lookups } = require("../lib/lookups");
 
 const router = express.Router();
 
@@ -28,19 +29,8 @@ const ARTIST_IMG_NONE_TTL = 86400000;       // nothing found, or a source couldn
 const ARTIST_IMG_VERSION = 5;               // older entries (no fingerprints, so repeats kept) are looked up again
 const artistStore = jsonStore(path.join(DATA_DIR, "artist-images.json"));
 const artistImages = artistStore.data;
-const artistImgPending = new Map(); // artist -> { answer, run }
 // One artist at a time, spaced out: TheAudioDB allows ~30 requests a minute.
-const artistQueue = [];
-let artistBusy = false;
-async function runArtistQueue() {
-  if (artistBusy) return;
-  artistBusy = true;
-  while (artistQueue.length) {
-    await artistQueue.shift()();
-    await new Promise((res) => setTimeout(res, 2100));
-  }
-  artistBusy = false;
-}
+const artistLookups = new Lookups();
 
 // `first`: someone is looking at this artist's page, so it goes ahead of tracks' artists.
 function fetchArtistImages(name, { first = false } = {}) {
@@ -51,18 +41,7 @@ function fetchArtistImages(name, { first = false } = {}) {
   const saved = () => ({ images: hit ? hit.images : [], credits: (hit && hit.credits) || {}, pages: (hit && hit.pages) || {}, sizes: (hit && hit.sizes) || {}, prints: (hit && hit.prints) || {} });
   if (fresh) return Promise.resolve(saved());
   if (/^(off|false|0|no)$/i.test(process.env.ARTIST_IMAGES || "")) return Promise.resolve({ images: [], credits: {}, pages: {}, sizes: {}, prints: {} });
-  const asked = artistImgPending.get(key);
-  if (asked) {
-    const at = artistQueue.indexOf(asked.run);
-    if (first && at > 0) artistQueue.unshift(...artistQueue.splice(at, 1));
-    return asked.answer;
-  }
-  let run;
-  const answer = new Promise((done) => { run = () => { const p = lookUpArtist(name, key, saved); done(p); return p; }; });
-  artistImgPending.set(key, { answer, run });
-  if (first) artistQueue.unshift(run); else artistQueue.push(run);
-  runArtistQueue();
-  return answer;
+  return artistLookups.ask(key, () => lookUpArtist(name, key, saved), { first });
 }
 function lookUpArtist(name, key, saved) { // never rejects
   return findArtistPhotos(name).then(({ images, credits, pages, sizes, prints, failed, merged }) => {
@@ -80,7 +59,7 @@ function lookUpArtist(name, key, saved) { // never rejects
   }).catch((e) => {
     console.warn(`[artist images] ${name}: ${e.message}`);
     return saved();
-  }).finally(() => artistImgPending.delete(key));
+  });
 }
 
 // Roon's own artist images go first in the slideshow, and the web often has
@@ -88,17 +67,6 @@ function lookUpArtist(name, key, saved) { // never rejects
 // a day; then of a Roon image and a web photo showing the same picture only the
 // bigger stays: `hideKeys` names the Roon images to leave out. The fingerprints
 // stay here; the tabs get the rest.
-const roonPrints = new Memo({ max: 500 });
-function roonPrint(key) {
-  if (!state.image || !/^[a-z0-9]+$/i.test(key)) return Promise.resolve(null);
-  return roonPrints.get(key, 86400000, () => new Promise((resolve, reject) => { // a failure isn't kept
-    const t = setTimeout(() => reject(new Error("timeout")), 15000);
-    state.image.get_image(key, { scale: "fit", width: 2000, height: 2000, format: "image/jpeg" }, (err, type, body) => {
-      clearTimeout(t);
-      if (err) reject(new Error(String(err))); else resolve(photoPrint(body));
-    });
-  })).catch(() => null);
-}
 async function forTabs(found, keys = []) {
   const { prints = {}, ...rest } = found;
   const roon = (await Promise.all(keys.map(roonPrint))).map((p, i) => ({ ...(p || {}), id: `roon:${keys[i]}` }));

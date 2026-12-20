@@ -7,6 +7,8 @@
    ====================================================================== */
 
 const GRID_ROOTS = new Set(["albums", "artists", "composers", "playlists"]);
+// These pages go from edge to edge at any width.
+const FULL_WIDTH = new Set(["albums", "artists", "composers"]);
 
 function pageTitle(page) {
   if (page.titleOverride) return page.titleOverride;
@@ -67,8 +69,9 @@ function renderList(page) {
   }
 
   const showFilter = items.length > 24;
-  // Albums, Artists, Composers, Genres and Playlists use the full width like Home (more covers / tiles per row).
-  // A single artist's page (its albums) and a playlist (its track table) get the same width.
+  // Genres and Playlists are wide (more covers / tiles per row), and so are a single artist's page
+  // (its albums) and a playlist (its track table). Albums, Artists and Composers have no limit at all.
+  const full = isRoot && page.nav && FULL_WIDTH.has(page.nav.id);
   const wide = (isRoot && page.nav && ["albums", "artists", "composers", "genres", "playlists"].includes(page.nav.id))
     || (!isRoot && page.round) || page.isPlaylist;
   // An artist's page: biography, then "Main albums" (their own), then
@@ -78,7 +81,7 @@ function renderList(page) {
   // The album's cover (or the artist's photo) can show faded behind the list (artist-album.js).
   const artKind = hasHero ? (page.isAlbum ? "album" : artistPage ? "artist" : null) : null;
   // On a wide screen the cover or photo can also show large beside everything else (artist-album.js).
-  view.innerHTML = `<div class="page${wide ? " wide" : ""}${isRoot && page.hierarchy === "genres" ? " genres" : ""}${artKind ? sideCoverClass(artKind) : ""}">
+  view.innerHTML = `<div class="page${wide ? " wide" : ""}${full ? " full" : ""}${isRoot && page.hierarchy === "genres" ? " genres" : ""}${artKind ? sideCoverClass(artKind) : ""}">
     ${artKind ? `<div class="page-main">` : ""}
     ${header}
     <div id="deepInfo"></div>${page.isAlbum && page.featuring ? `

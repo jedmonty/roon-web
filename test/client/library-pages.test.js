@@ -32,6 +32,33 @@ test("My Albums is a grid sorted by album title, A to Z, by default", async (t) 
   assert.deepEqual(lastDeep("roon_library"), { sort: "title", ascending: true, limit: 100, offset: 0 });
 });
 
+test("Albums, Artists and Composers go from edge to edge, also while loading; Tracks and Playlists keep their limit", async (t) => {
+  let answer;
+  const c = await bootClient({ server: env.base, zones: [makeZone()], routes: { "/api/browse": async () => {
+    await new Promise((done) => { answer = done; });
+    return { action: "list", list: { title: "L", count: 1, level: 0 }, items: [{ title: "Bach", hint: "list", item_key: "1" }] };
+  } } });
+  t.after(c.close);
+  const full = () => c.$(".page").classList.contains("full");
+  for (const [id, want] of [["albums", true], ["artists", true], ["tracks", false]]) { await open(c, id); assert.equal(full(), want, id); }
+  for (const [id, want] of [["composers", true], ["playlists", false]]) {
+    c.click(`[data-action="nav"][data-id="${id}"]`);
+    await c.until(() => answer);
+    assert.deepEqual([!!c.$(".page .spinner"), full()], [true, want], `${id}, still loading: its heading doesn't move when the list comes`);
+    answer(); answer = null;
+    await c.until(() => c.$(".grid .card"));
+    assert.equal(full(), want, id);
+  }
+  // Without Deep Roon, Albums and Artists are Roon's own lists
+  for (const id of ["albums", "artists"]) {
+    c.run(`openNav("${id}", { browse: true }); 0`);
+    await c.until(() => answer);
+    answer(); answer = null;
+    await c.until(() => c.run("cur().kind") === "list");
+    assert.equal(full(), true, `${id}, from Roon`);
+  }
+});
+
 test("My Albums sorts by Year; a second click reverses; the order is remembered", async (t) => {
   const c = await bootClient({ server: env.base, zones: [makeZone()] });
   t.after(c.close);
@@ -94,12 +121,13 @@ test("the … on an album's cover offers Play Now, Add Next, Queue and Start Rad
   menu();
   assert.equal(c.text("#popover .pop-title"), "Rumours");
   assert.deepEqual(titles(c, "#popover .menu-item"), ["Play Now", "Add Next", "Queue", "Start Radio"]);
-  for (const [title, mode] of [["Add Next", "next"], ["Queue", "queue"], ["Play Now", "now"]]) {
+  for (const [title, mode, said] of [["Add Next", "next", "Add Next: Rumours"], ["Queue", "queue", "Queued Rumours"], ["Play Now", "now", "Playing Rumours"]]) {
     const before = env.deep.calls.filter((x) => x.tool === "roon_play").length;
     if (c.$("#popover").hidden) menu();
     pick(title);
     await c.until(() => env.deep.calls.filter((x) => x.tool === "roon_play").length === before + 1);
     assert.deepEqual(lastDeep("roon_play"), { key: "101", zone: "Office", mode });
+    await c.until(() => c.text("#toast").startsWith(said)); // its answer is in: a late one would replace the next message
   }
   // Deep Roon has no radio for an album: that goes through Roon's own list, for the same artist's album
   menu(); pick("Start Radio");

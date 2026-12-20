@@ -54,7 +54,7 @@ function render() {
   switch (page.kind) {
     case "home": renderHome(); break;
     case "history": renderHistory(page); break;
-    case "loading": view.innerHTML = `<div class="page"><h1 class="page-title">${esc(page.title)}</h1><div class="spinner"></div></div>`; setTitle(page.title); break;
+    case "loading": view.innerHTML = `<div class="page${page.full ? " wide full" : ""}"><h1 class="page-title">${esc(page.title)}</h1><div class="spinner"></div></div>`; setTitle(page.title); break;
     case "error": view.innerHTML = `<div class="page"><div class="empty"><div><h2>Couldn’t load that</h2><p>${esc(page.message)}</p></div></div></div>`; break;
     case "list": renderList(page); break;
     case "favs": renderFavourites(page); break;
@@ -294,7 +294,7 @@ async function openByName(kind, title, artist, featuring) {
   try {
     const r = await findByName(session, kind, title, artist);
     if (t !== S.token || cur() !== from) return;
-    if (from) from.scroll = view.scrollTop;
+    keepPlace(from);
     const page = makePage(r, { hierarchy: h, round, session, from: { title, image_key: r.list && r.list.image_key } });
     if (featuring) { page.featuring = featuring; page.featuringBy = clean(artist || ""); }
     S.stack.push(page);
@@ -343,7 +343,7 @@ async function openGenrePath(steps) {
     r = await call({ item_key: it.item_key });
   }
   if (t !== S.token || cur() !== from || r.action !== "list") return;
-  if (from) from.scroll = view.scrollTop;
+  keepPlace(from);
   const page = makePage(r, { hierarchy: "genres", session, round });
   page.genrePath = path;
   S.stack.push(page);

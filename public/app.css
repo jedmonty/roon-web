@@ -516,8 +516,11 @@ button.dt-title:hover { text-decoration: underline; text-underline-offset: 2px; 
 @media (min-width: 2090px) { .home .strip, .genre-page .strip { --n: 10; } }
 @media (min-width: 2260px) { .home .strip, .genre-page .strip { --n: 11; } }
 
-/* Home and a genre's page go from edge to edge at any width, and their sections fill their rows. */
-.page.home, .page.genre-page { max-width: none; padding-left: 24px; padding-right: 24px; }
+/* Home, a genre's page, Albums, Artists and Composers go from edge to edge at any width, and their
+   sections fill their rows. */
+.page.home, .page.genre-page, .page.full { max-width: none; padding-left: 24px; padding-right: 24px; }
+/* More covers in a row, and on very wide screens slowly bigger ones (as many as Home's strips have) */
+.page.full .grid { grid-template-columns: repeat(auto-fill, minmax(max(150px, 5.2vw), 1fr)); }
 /* Strips: more covers still, and slowly bigger ones. With fewer than would fit (--count, set by
    the scripts: Daily Mixes are about seven) those share the row, up to 300px each. */
 @media (min-width: 2460px) { .home .strip, .genre-page .strip { --n: 12; } }
@@ -714,7 +717,7 @@ button.sr-name { text-align: left; }
   .genre-hero { margin-top: -18px; }
 }
 @media (max-width: 820px) {
-  .page.genre-page { padding-left: 16px; padding-right: 16px; }
+  .page.genre-page, .page.full { padding-left: 16px; padding-right: 16px; }
   .genre-hero { margin: -10px -16px 0; min-height: 260px; }
   .gh-inner { padding: 40px 16px 16px; }
   .gh-inner .split button { padding: 0 14px; white-space: nowrap; } /* on one line beside a narrow photo too */

@@ -102,6 +102,44 @@ test("the letter is scrolled to the top of the page, under the sort bar, whereve
   await c.until(() => titles(c)[0] === "Tlbum 0950" && view.scrollTop === 300);
 });
 
+// A list as a browser lays it out: a card that has been drawn (or is told to be) has its own height,
+// 210 px or 230 with a long name; any other is guessed at 240. One card to a row, 200 px below the top.
+function layOutCards(c) {
+  const view = c.$("#view"), H = c.window.HTMLElement.prototype, drawn = new WeakSet();
+  let top = 0;
+  Object.defineProperty(view, "scrollTop", { configurable: true, get: () => top, set: (v) => { top = Math.max(0, v); } });
+  const high = (el, i) => (drawn.has(el) || el.style.contentVisibility === "visible" ? (i % 3 ? 210 : 230) : 240);
+  H.getBoundingClientRect = function () {
+    const box = (y, height) => ({ top: y, bottom: y + height, left: 0, right: 0, width: 0, height });
+    if (this === view) return box(50, 700);
+    if (!this.matches(".fgrid .grid > *")) return box(0, 0);
+    const all = [...this.parentNode.children], i = all.indexOf(this);
+    return box(all.slice(0, i).reduce((y, el, k) => y + high(el, k), 250 - top), high(this, i));
+  };
+  return { view, draw: () => c.$$(".fgrid .grid > *").forEach((el) => drawn.add(el)) };
+}
+test("Back from a page opened deep in a long list returns to the same album, at the same place on the screen", async (t) => {
+  const c = await open(t);
+  await c.run("loadFavourites(cur(), false)");
+  const { view, draw } = layOutCards(c);
+  const card = (title) => c.$$(".grid .card").find((el) => el.querySelector(".card-title").textContent === title);
+  const at = (title) => card(title).getBoundingClientRect().top;
+  for (const [title, off] of [["Clbum 0120", 130], ["Dlbum 0151", -40]]) { // whole, and partly above the screen
+    draw(); // scrolled through
+    view.scrollTop += at(title) - 50 - off;
+    assert.equal(at(title), 50 + off);
+    c.run("openNarrowed({ decade: 2000 }); 0");
+    await c.until(() => c.text(".page-title") !== "Albums" && c.$(".grid .card"));
+    c.window.history.back();
+    await c.until(() => c.text(".page-title") === "Albums" && card(title));
+    assert.equal(at(title), 50 + off, title);
+    // What the browser draws next, around the screen, is at its real height already: nothing moves
+    const cards = c.$$(".grid .card"), n = cards.indexOf(card(title));
+    assert.ok(cards.slice(n - 5, n + 8).every((el) => el.style.contentVisibility === "visible"));
+    assert.notEqual(cards[0].style.contentVisibility, "visible", "the rest waits, as before");
+  }
+});
+
 test("if the letter's rows can't be read, the list stays as it was", async (t) => {
   const c = await open(t, "albums", { routes: { "/api/favourites/jump": () => ({ offset: 1250, total: 1300 }) } });
   stubDeep(env.deep, { ...bigTools(), roon_library: (a) => { if (a.offset >= 1200) throw new Error("Roon is busy"); return bigTools().roon_library(a); } });

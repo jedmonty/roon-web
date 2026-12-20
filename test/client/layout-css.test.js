@@ -37,9 +37,12 @@ test("extra columns are hidden until there's room, and on phones", () => {
   assert.match(css, /\.h-when, \.h-pct, \.h-len, \.h-artist, \.h-album, \.hrow \.f-x \{ display: none; \}/);
 });
 
-test("the library pages and History use widths up to 2200px; Home, Discover, Genres and a genre's page any width", () => {
+test("Tracks, Playlists, Folders and History use widths up to 2200px; Home, Discover, Genres, a genre's page, Albums, Artists and Composers any width", () => {
   assert.match(css, /\.page\.wide \{ max-width: 2200px; \}/);
-  assert.match(css, /\.page\.home, \.page\.genre-page \{ max-width: none; padding-left: 24px; padding-right: 24px; \}/);
+  assert.match(css, /\.page\.home, \.page\.genre-page, \.page\.full \{ max-width: none; padding-left: 24px; padding-right: 24px; \}/);
+  assert.match(css, /\.page\.genre-page, \.page\.full \{ padding-left: 16px; padding-right: 16px; \}/, "phones");
+  assert.match(css, /\.page\.full \.grid \{ grid-template-columns: repeat\(auto-fill, minmax\(max\(150px, 5\.2vw\), 1fr\)\); \}/, "more covers, and slowly bigger ones from about 2900px");
+  assert.ok(css.indexOf(".page.full .grid {") > css.indexOf(".page.wide .grid {"), "a full page is also a wide one: the later rule counts");
   assert.match(css, /\.genre-hero \{[^}]*margin: -24px -24px 10px;/, "its banner goes to both edges");
   assert.match(css, /\.page\.wide\.discover \{ --g: 24px; max-width: none; padding: 4px var\(--g\) 48px; \}/);
   assert.match(css, /\.page\.wide\.genres \{ --g: 24px; max-width: none; padding: 4px var\(--g\) var\(--g\); \}/);

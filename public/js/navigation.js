@@ -45,7 +45,7 @@ async function openNav(id, opts = {}) {
     loadFavourites(cur(), true);
     return;
   }
-  S.stack = [{ kind: "loading", title: nav.pageTitle || nav.title }];
+  S.stack = [{ kind: "loading", title: nav.pageTitle || nav.title, full: FULL_WIDTH.has(id) }];
   render();
   if (!S.paired) return render();
   try {
@@ -106,6 +106,31 @@ function makePage(r, ctx) {
   };
 }
 
+/* Where you were on a page, for Back: the scroll position, and which row or cover was at the top of the
+   screen. In a long list the position alone isn't enough: the browser only guesses the height of what it
+   hasn't drawn (content-visibility in app.css), and after Back that's all of it, so the same position
+   can be rows away from where you were. */
+const longList = () => view.querySelector(".fgrid .grid, .ftable, .htable");
+function keepPlace(page) {
+  if (!page) return;
+  page.scroll = view.scrollTop;
+  const list = page.scroll ? longList() : null, top = view.getBoundingClientRect().top;
+  const n = list ? [...list.children].findIndex((el) => el.matches(".card, .frow, .hrow, .wph") && el.getBoundingClientRect().bottom > top) : -1;
+  page.place = n < 0 ? null : { n, top: list.children[n].getBoundingClientRect().top - top };
+}
+function returnToPlace(page) {
+  view.scrollTop = page.scroll || 0;
+  const list = page.place && longList(), el = list && list.children[page.place.n];
+  if (!el) return;
+  const { top, bottom, height } = view.getBoundingClientRect();
+  const land = () => { view.scrollTop += el.getBoundingClientRect().top - top - page.place.top; };
+  land();
+  // What's there and two screens around it is drawn now, at its real height; drawn a moment later, it would push the rest away
+  const near = [...list.children].filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > top - 2 * height && r.top < bottom + 2 * height; });
+  for (const x of near) x.style.contentVisibility = "visible";
+  land();
+}
+
 async function openItem(item, anchor, opts = {}) {
   const page = cur();
   if (!page || page.kind !== "list") return;
@@ -120,7 +145,7 @@ async function openItem(item, anchor, opts = {}) {
     body.input = v;
   }
   const t = ++S.token;
-  page.scroll = view.scrollTop;
+  keepPlace(page);
   setBusy(true);
   try {
     const r = await api("/api/browse", body);
@@ -179,7 +204,7 @@ async function popTo(i) {
   const prev = cur();
   ++S.token;
   render();
-  view.scrollTop = prev.scroll || 0;
+  returnToPlace(prev);
   if (prev.kind !== "list") return; // Home, History, library pages hold no Roon position
   try {
     const r = await api("/api/action", { ...bbase(prev.hierarchy, prev), restore_level: prev.list.level, reload: prev.items.length });

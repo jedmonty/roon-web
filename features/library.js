@@ -7,7 +7,7 @@ const express = require("express");
 const deep = require("../deeproon");
 const { libraryChanged } = require("../lib/freshness");
 const { requireCore, wrap, NO_DEEP, zoneOf } = require("../lib/http");
-const { dimg } = require("../lib/text");
+const { dimg, same } = require("../lib/text");
 const { playKeys } = require("../lib/play-keys");
 const { trackRow } = require("./track-extras");
 const { LETTERS, findLetter } = require("../lib/jump");
@@ -25,11 +25,12 @@ const LIB_SORTS = {
   tracks: ["title", "artist", "album", "released", "most_played", "last_played"],
 };
 // Albums narrowed to a genre, a label and/or a decade, or artists to a genre, as opened from Discover
-// or a genre's page: Deep Roon's names for what was asked (none for a list that isn't narrowed).
+// or a genre's page, or tracks to an artist they credit, from the artist's page: Deep Roon's names for what was asked (none for a list that isn't narrowed).
 function narrowing(query, kind) {
   const name = (v) => (typeof v === "string" ? v.trim().slice(0, 100) : "");
   const genre = name(query.genre), label = name(query.label), decade = Number(query.decade);
   if (kind === "artists") return genre ? { genre } : {};
+  if (kind === "tracks") { const artist = name(query.artist); return artist ? { artist } : {}; }
   if (kind !== "albums") return {};
   return { ...(genre ? { genre } : {}), ...(label ? { label } : {}), ...(isDecade(decade) ? { year_from: decade, year_to: decade + 9 } : {}) };
 }
@@ -44,7 +45,11 @@ function listOf(query) {
   const narrow = narrowing(query, kind);
   const args = { ...(all ? {} : { favorites: true }), ...(text ? { text } : {}), ...narrow, sort, ascending: asc, limit: 100 };
   const fetchPage = (offset, background) => deep.cached(`lib:${kind}:${all}:${sort}:${asc}:${offset}:${text.toLowerCase()}:${JSON.stringify(narrow)}`, 60000,
-    () => deep.call(tool, { ...args, offset }, { background }),
+    async () => {
+      const r = await deep.call(tool, { ...args, offset }, { background });
+      // It settles for an artist with a name like the one asked for: those aren't the tracks wanted
+      return narrow.artist && !same((r.matched || {}).artist || "", narrow.artist) ? { total: 0, rows: [] } : r;
+    },
     { background });
   return { kind, all, sort, asc, fetchPage };
 }

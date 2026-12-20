@@ -750,6 +750,8 @@ button.sr-name { text-align: left; }
 .at-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 12px; color: var(--muted); font-size: 14px; }
 .at-bar .filter { margin-left: auto; }
 /* An artist's top tracks, folded up below Main albums: the heading is the button */
+#topTracks .section-title { flex: 1; min-width: 0; border: 0; padding: 0; }
+#topTracks .more-btn { flex: none; }
 .fold-btn { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .fold-btn svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .2s; }
 .fold-btn[aria-expanded="true"] svg { transform: rotate(180deg); }

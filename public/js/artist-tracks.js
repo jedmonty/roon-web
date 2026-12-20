@@ -79,7 +79,8 @@ function drawTopTracks(page) {
         <span class="at-count">${esc(topByText(top.by))}</span>
       </div>
       <div class="ftable ptable">${TOP_HEAD}${top.rows.map(favTrackRowHTML).join("")}</div>`;
-  el.innerHTML = `<h2 class="section-title"><button class="fold-btn" data-action="top-tracks" aria-expanded="${open}" aria-controls="topBody">${icon("down")}<span>Tracks</span> <span class="fold-note">${n && n < 10 ? `${n} track${n === 1 ? "" : "s"}` : "Top 10"}</span></button></h2>
+  el.innerHTML = `<div class="shelf-head"><h2 class="section-title"><button class="fold-btn" data-action="top-tracks" aria-expanded="${open}" aria-controls="topBody">${icon("down")}<span>Tracks</span> <span class="fold-note">${n && n < 10 ? `${n} track${n === 1 ? "" : "s"}` : "Top 10"}</span></button></h2>
+      <button class="more-btn" data-action="all-artist-tracks">All tracks</button></div>
     <div id="topBody"${open ? "" : " hidden"}>${body}</div>`;
 }
 const TOP_HEAD = `<div class="fhead plain"><span></span><span>Title</span><span>Artist</span><span>Album</span>`
@@ -94,6 +95,8 @@ async function loadTopTracks(page) {
   page.topTracks = { by: d.by || [], rows: d.rows || [] };
   if (cur() === page) drawTopTracks(page);
 }
+// Every track of theirs: the Tracks page, narrowed to this artist (library.js).
+ACTIONS["all-artist-tracks"] = () => { const page = cur(); if (page && page.kind === "list") openNarrowed({ artist: pageTitle(page) }, "tracks"); };
 ACTIONS["top-tracks"] = () => {
   const page = cur();
   if (!page || page.kind !== "list") return;

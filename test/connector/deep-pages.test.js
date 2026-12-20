@@ -201,3 +201,20 @@ test("the same song on different albums has one key; parts of a work keep their 
   assert.equal(songKey("Live and Let Live"), "live and let live");
   assert.ok(songKey("(Remix)"));
 });
+
+test("the Tracks page narrowed to an artist: only theirs, sorted and filtered as usual, and never a similar name's", async (t) => {
+  const kept = tools.roon_tracks;
+  t.after(() => { tools.roon_tracks = kept; });
+  srv.deep.ready = true;
+  let who = "Kate Example";
+  tools.roon_tracks = (a) => ({ matched: a.artist ? { artist: who } : undefined, total: 1, rows: [{ key: "k1", title: "One", artist: "Kate Example", album: "A" }] });
+  const get = async (q) => (await api(env.base, `/api/favourites?${new URLSearchParams({ kind: "tracks", all: "1", ...q })}`)).body;
+  const before = srv.deep.calls.length;
+  assert.deepEqual((await get({ artist: "Kate Example", sort: "album", asc: "0", q: "one" })).rows.map((x) => x.key), ["k1"]);
+  assert.deepEqual(srv.deep.calls[before].args, { text: "one", artist: "Kate Example", sort: "album", ascending: false, limit: 100, offset: 0 });
+  assert.equal((await api(env.base, `/api/favourites/jump?${new URLSearchParams({ kind: "tracks", all: "1", artist: "Kate Example", letter: "O" })}`)).body.total, 1);
+  who = "Kate Example & Friends";
+  const other = await get({ artist: "Kate" });
+  assert.deepEqual([other.total, other.rows], [0, []]);
+  assert.equal((await get({})).total, 1, "the whole list isn't narrowed");
+});

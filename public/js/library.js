@@ -109,15 +109,18 @@ function listQuery(page, extra) {
 }
 
 /* The albums of one genre, label and/or decade ({ genre, label, decade }), or the artists of a genre, as
-   opened from Discover or with More on a genre's page: the Albums or Artists page, with only those. */
-function narrowName({ genre, label, decade }, kind) {
+   opened from Discover or with More on a genre's page: the Albums or Artists page, with only those.
+   The same for the tracks that credit an artist ({ artist }), from their page: the Tracks page. */
+function narrowName({ genre, label, decade, artist }, kind) {
+  if (artist) return `${artist} Tracks`;
   if (genre) return `${decade ? `${decade}s ` : ""}${genre} ${kind === "artists" ? "Artists" : "Albums"}`;
   if (label) return decade ? `${label} in the ${decade}s` : label;
   return `The ${decade}s`;
 }
-const narrowRoute = ({ genre, label, decade }, kind) => `/only/${kind === "artists" ? "artists/" : ""}${[...(genre ? ["genre", genre] : label ? ["label", label] : ["decade"]), ...(decade ? [decade] : [])].map(enc).join("/")}`;
+const narrowRoute = ({ genre, label, decade, artist }, kind) => artist ? `/only/tracks/artist/${enc(artist)}` : `/only/${kind === "artists" ? "artists/" : ""}${[...(genre ? ["genre", genre] : label ? ["label", label] : ["decade"]), ...(decade ? [decade] : [])].map(enc).join("/")}`;
 // …and back from an address: ["genre", "Art Rock", "1970"] (null if it makes no sense)
 function narrowFrom([what, ...rest]) {
+  if (what === "tracks") return rest[0] === "artist" && rest[1] ? { artist: rest[1] } : null;
   if (what === "artists") return rest[0] === "genre" && rest[1] ? { genre: rest[1] } : null;
   const decade = (d) => (/^\d{3}0$/.test(d || "") ? { decade: Number(d) } : {});
   if (what === "decade") return /^\d{3}0$/.test(rest[0] || "") ? decade(rest[0]) : null;

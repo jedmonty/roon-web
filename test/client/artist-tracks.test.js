@@ -139,6 +139,30 @@ test("with albums of their own: the top 10 is folded up below them, asked for wh
   assert.equal(c.callsTo("/api/deep/artist-top").length, 1);
 });
 
+test("All tracks opens the Tracks page with only that artist's: its columns, filter and heart, a title that says so, and an address", async (t) => {
+  const asked = [];
+  const c = await boot(t, null, { "/api/favourites": ({ query: q }) => { asked.push(q); return { kind: "tracks", total: 3, offset: 0, rows: ROWS }; } });
+  c.run(page(ALBUMS));
+  assert.equal(c.text("#topTracks .more-btn"), "All tracks", "also while it's folded up");
+  c.click(c.$('[data-action="all-artist-tracks"]'));
+  await c.until(() => c.$$(".ftable .frow").length === 3);
+  assert.equal(c.text(".page-title"), "Benny Andersson Tracks");
+  assert.equal(c.text(".page-sub"), "3 tracks");
+  assert.deepEqual([asked[0].kind, asked[0].artist, asked[0].all, asked[0].sort], ["tracks", "Benny Andersson", "1", "title"]);
+  assert.equal(c.window.location.hash, "#/only/tracks/artist/Benny%20Andersson");
+  c.click(c.$('[data-fav-sort="album"]'));
+  await c.until(() => asked.at(-1).sort === "album");
+  assert.equal(asked.at(-1).artist, "Benny Andersson");
+  c.click(c.$('[data-action="fav-toggle"]'));
+  await c.until(() => c.text(".page-sub") === "3 favourite tracks");
+  assert.deepEqual([asked.at(-1).artist, asked.at(-1).all], ["Benny Andersson", undefined]);
+  assert.equal(c.run("Library.favOn.tracks"), false, "the Tracks page keeps its own");
+  c.click(c.$$(".ftable .frow")[1]);
+  await c.until(() => menu(c, "Play From Here"));
+  c.run('S.stack = [{ kind: "home" }]; render(); openRoute("/only/tracks/artist/Benny%20Andersson"); 0');
+  await c.until(() => c.text(".page-title") === "Benny Andersson Tracks" && c.$$(".ftable .frow").length === 3);
+});
+
 test("nothing found says so and is asked for again; composers and artists with no albums have no top 10", async (t) => {
   let rows = null;
   const c = await boot(t, ROWS, { "/api/deep/artist-top": () => (rows ? { found: true, by: ["title"], rows } : { found: false }) });

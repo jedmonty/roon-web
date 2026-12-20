@@ -67,6 +67,12 @@ test("the image wall: squares as wide as --n of them fit, and blocks whose heigh
   assert.match(css, /:is\(\.gh-pic, \.wt\):focus-visible::after \{[^}]*inset: 0; border: 3px solid #fff;/, "the keyboard's place shows inside the picture: around it, it would be cut off");
 });
 
+test("Settings: the groups in as many columns as fit, none split over two; the versions side by side", () => {
+  assert.match(css, /\.choice-groups \{ columns: 400px; /);
+  assert.match(css, /\.choice-group \{ break-inside: avoid; /);
+  assert.match(css, /\.set-list \{[^}]*grid-template-columns: repeat\(auto-fit, minmax\(280px, 1fr\)\);/);
+});
+
 test("genre photos: every look offered in Settings has its styles, and only Violet and Warm colour them", () => {
   const offered = [...fs.readFileSync(path.join(__dirname, "..", "..", "public", "js", "choices.js"), "utf8").match(/id: "genrephotos"[\s\S]*?list: \(\) => (\[\[.*?\]\])/)[1].matchAll(/\["(\w+)",/g)].map((m) => m[1]);
   const looks = Object.fromEntries([...css.matchAll(/:root\[data-genre-photos="(\w+)"\] :is\(\.gfy-grid, \.genre-hero, \.k-genre\) \{([^}]*)\}/g)].map((m) => [m[1], m[2]]));

@@ -147,9 +147,9 @@ svg { display: block; flex: none; }
 .section-title { font-size: 19px; font-weight: 400; margin: 40px 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 
 /* settings */
-.set-list { margin: 0; max-width: 620px; }
-.set-row { display: flex; gap: 24px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-.set-row dt { flex: 0 0 120px; color: var(--muted); }
+.set-list { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 24px; } /* side by side where there's room */
+.set-row { display: flex; gap: 24px; padding: 10px 0; }
+.set-row dt { flex: 0 0 92px; color: var(--muted); }
 .set-row dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .set-row small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
 .set-row .set-update { color: var(--text); }
@@ -157,10 +157,14 @@ svg { display: block; flex: none; }
 
 /* Your choices */
 .set-intro { margin: 0 0 8px; color: var(--muted); }
-.choice-group { max-width: 760px; }
-.choice-group h3 { margin: 28px 0 4px; font-size: 16px; font-weight: 600; }
-.choice { display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap; min-height: 56px; padding: 9px 0; border-bottom: 1px solid var(--line); }
-.choice-name { min-width: 200px; max-width: 440px; }
+/* As many columns as fit, filled one after the other; a group is never split */
+.choice-groups { columns: 400px; column-gap: 24px; margin-top: 18px; }
+.choice-group { break-inside: avoid; margin-bottom: 24px; padding: 16px 20px 8px; border: 1px solid var(--line); border-radius: 12px; }
+.choice-group h3 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+.choice-group h4 { margin: 14px 0 0; font-size: 13px; font-weight: 400; color: var(--accent); }
+.choice { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; min-height: 54px; padding: 7px 0; }
+.choice + .choice { border-top: 1px solid var(--line); }
+.choice-name { flex: 1 1 84px; } /* what it needs to stay beside a control on a phone */
 .seg:has(input:disabled) { opacity: .4; pointer-events: none; }
 .choice-name small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
 .seg { display: inline-flex; padding: 3px; border-radius: 19px; background: var(--card); }

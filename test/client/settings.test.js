@@ -108,6 +108,25 @@ test("Settings shows each choice as it was saved, or its default", async (t) => 
   assert.equal(c.window.localStorage.getItem("roonweb.recentSearches"), "[]");
 });
 
+test("the choices are grouped by what they're about, each once", async (t) => {
+  const c = await openChoices(t);
+  const ids = (g) => [...new Set([...g.querySelectorAll("[data-choice], .set-btn")].map((e) => e.dataset.choice || e.dataset.action))].join(" ");
+  assert.deepEqual(c.$$(".choice-group").map((g) => [g.querySelector("h3").textContent, ids(g)]), [
+    ["General", "theme wide zone clear-recent"],
+    ["Albums", "fav-albums wall-albums sort-albums order-albums hero-album side-album art-album blind-album"],
+    ["Artists", "fav-artists wall-artists sort-artists order-artists hero-artist side-artist art-artist blind-artist"],
+    ["Composers", "fav-composers wall-composers"],
+    ["Tracks", "fav-tracks sort-tracks order-tracks"],
+    ["Now Playing", "npcover slideshow lyrics quiet"],
+    ["Home and Genres", "arrange-home genrephotos"],
+  ]);
+  assert.deepEqual(c.$$(".choice-group h4").map((e) => e.textContent), ["The list of albums", "An album’s page", "The list of artists", "An artist’s page"]);
+  // Names are short because the group says the rest; a screen reader hears both
+  const named = (e) => e.getAttribute("aria-labelledby").split(" ").map((id) => c.document.getElementById(id).textContent).join(", ");
+  assert.equal(named(c.$('select[data-choice="sort-albums"]')), "Albums, Sort by");
+  assert.equal(named(c.$('input[data-choice="fav-tracks"]').closest(".seg")), "Tracks, Show");
+});
+
 test("genre photos: black and white until you choose; a choice shows at once and is there before the page is drawn next time", async (t) => {
   const c = await openChoices(t);
   const look = () => c.document.documentElement.dataset.genrePhotos, saved = () => c.window.localStorage.getItem("roonweb.genrephotos");

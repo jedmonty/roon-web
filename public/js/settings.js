@@ -54,7 +54,7 @@ function renderSettings(page) {
   setTitle("Settings");
   // The frame is drawn once: the versions arrive later, perhaps while a choice is being made.
   if (!$("#setVersions")) {
-    view.innerHTML = `<div class="page narrow"><h1 class="page-title">Settings</h1>
+    view.innerHTML = `<div class="page wide settings"><h1 class="page-title">Settings</h1>
       <h2 class="section-title">Versions</h2><div id="setVersions"></div>${choicesHTML()}</div>`;
   }
   showChoices();

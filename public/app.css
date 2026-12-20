@@ -661,7 +661,7 @@ button.sr-name { text-align: left; }
   color: #fff; overflow: hidden; background: var(--gp-empty);
 }
 /* The genre's photo, whole, at the left (--photo wide), and pictures of its albums and artists beside it: see genres.js */
-.gh-pics { position: absolute; inset: 0; display: flex; overflow: hidden; filter: var(--gp-top); }
+.gh-pics { position: absolute; z-index: 0; inset: 0; display: flex; overflow: hidden; filter: var(--gp-top); }
 .gh-pics .fade-in { animation: fadeIn .5s ease; }
 .gh-back { position: absolute; inset: -40px; background-size: cover; background-position: center 30%; filter: blur(28px); }
 .gh-photo { position: relative; z-index: 1; flex: none; width: var(--photo, 0); }
@@ -669,11 +669,25 @@ button.sr-name { text-align: left; }
 .gh-photo.whole img { object-fit: contain; }
 .gh-tiles { position: relative; flex: 1; min-width: 0; margin-left: -1px; display: flex; justify-content: flex-end; } /* from just under the photo: no gap between them */
 .gh-tiles > div { flex: 12 1 0; max-width: var(--w); min-width: 0; display: flex; flex-direction: column; }
-.gh-tiles img { display: block; flex: 1 1 0; width: 100%; min-height: 0; object-fit: cover; }
-.gh-tiles img.person { object-position: center 25%; } /* the face rather than the middle */
+.gh-pic { position: relative; flex: 1 1 0; min-height: 0; width: 100%; overflow: hidden; text-align: left; }
+.gh-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gh-pic img.person { object-position: center 25%; } /* the face rather than the middle */
+/* What it opens: shown when pointing at it, with the keyboard on it, or when its picture is missing */
+.gh-name { position: absolute; inset: auto 0 0; padding: 34px 14px 12px; font-size: 13px; line-height: 1.3; opacity: 0; transition: opacity .15s;
+  background: linear-gradient(transparent, rgba(var(--gp-dark), .84)); text-shadow: 0 1px 6px rgba(0,0,0,.5); }
+.gh-name > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gh-name b { font-size: 15px; }
+.gh-pic:hover .gh-name, .gh-pic:focus-visible .gh-name, .gh-pic:not(:has(img)) .gh-name { opacity: 1; }
+.no-photo .gh-name { inset: 0 0 auto; padding: 12px 14px 34px; background: linear-gradient(rgba(var(--gp-dark), .84), transparent); } /* clear of the words */
+/* Inside its edges: the banner would cut off one around it, and its look (greys) would take the colour out */
+.gh-pic:focus-visible { outline: none; }
+.gh-pic:focus-visible::after { content: ""; position: absolute; inset: 0; border: 3px solid #fff; box-shadow: inset 0 0 0 2px rgba(0,0,0,.7); }
 /* The words are on the photo, kept low to leave the face free; it's darker just as far up as they go */
 .gh-inner { position: relative; z-index: 1; box-sizing: border-box; width: var(--words, 100%); min-width: 0; padding: 48px 20px 20px;
   background: linear-gradient(0deg, rgba(var(--gp-dark), .84), rgba(var(--gp-dark), .62) 55%, rgba(var(--gp-dark), .36) calc(100% - 48px), transparent); }
+/* Where the words go past the photo, the pictures under them can still be clicked */
+.gh-inner { pointer-events: none; }
+.gh-inner button { pointer-events: auto; }
 .gh-kicker { font-size: 12px; letter-spacing: .6px; text-transform: uppercase; text-shadow: 0 1px 6px rgba(0,0,0,.5); }
 .gh-title { font: 600 clamp(34px, 3.4vw, 46px)/1.04 var(--serif); margin: 3px 0 14px; overflow-wrap: anywhere; text-shadow: 0 2px 16px rgba(0,0,0,.35); }
 .gh-foot { display: flex; flex-wrap: wrap-reverse; align-items: center; gap: 8px 14px; } /* the counts beside Play now, or above it on a narrow photo */
@@ -703,6 +717,8 @@ button.sr-name { text-align: left; }
   .page.genre-page { padding-left: 16px; padding-right: 16px; }
   .genre-hero { margin: -10px -16px 0; min-height: 260px; }
   .gh-inner { padding: 40px 16px 16px; }
+  .gh-inner .split button { padding: 0 14px; white-space: nowrap; } /* on one line beside a narrow photo too */
+  .gh-inner .split button + button { padding: 0 10px; }
   .strip { grid-auto-columns: 42%; gap: 14px; }
   .shelf-head .snav { display: none; }
 }
@@ -753,7 +769,17 @@ button.sr-name { text-align: left; }
     color: rgba(255,255,255,.55); background: rgba(0,0,0,.25); cursor: pointer; filter: drop-shadow(0 1px 2px rgba(0,0,0,.8)); }
   .side-cover-btn:hover, .side-cover-btn:focus-visible { color: #fff; background: rgba(0,0,0,.5); }
   .side-cover-btn svg { width: 14px; height: 14px; }
-  .side-cover-on .hero-art-wrap { display: none; } /* the same picture, small: the banner keeps its blurred background */
+  /* The banner is just its text there, on the page's own background: no small copy of the picture, no
+     blurred one behind, and only as high as the text, which starts level with the list below it. */
+  .side-cover-on .hero-art-wrap { display: none; }
+  .side-cover-on .hero { min-height: 0; overflow: visible; color: var(--text); background: none; }
+  .side-cover-on .hero-bg, .side-cover-on .hero::after { display: none; }
+  .side-cover-on .hero-inner { padding: 0 44px 0 0; } /* room for the size button */
+  .side-cover-on .hero-title { text-shadow: none; }
+  .side-cover-on .hero-kicker, .side-cover-on .hero-sub { color: var(--muted); opacity: 1; }
+  .side-cover-on .hero-titlerow .fav-toggle { color: var(--muted); }
+  .side-cover-on .hero-size { right: 0; bottom: 0; color: var(--muted); }
+  .side-cover-on .hero-size:hover, .side-cover-on .hero-size:focus-visible { color: var(--text); background: var(--card); }
 }
 .deep-more { margin-top: 40px; }
 .deep-loading, .deep-none { color: var(--muted); font-size: 14px; margin: 0 0 22px; }

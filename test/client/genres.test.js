@@ -111,8 +111,8 @@ test("a genre page has a hero, Play now, shelves of albums and artists, and subg
 
 const pics = (kind, n) => Array.from({ length: n }, (_, i) => ({ title: `${kind} ${i + 1}`, subtitle: "", image_key: `${kind}${i + 1}` }));
 // A genre's page whose banner is this big. Pictures don't load here: photoLoads says the photo has, and how large it is.
-async function bannerOf(t, { width, height = 330, albums = 12, artists = 12, photo = true, shape = [640, 640] }) {
-  const shelves = { albums: pics("al", albums), artists: [...pics("ar", artists), { title: "Miles Davis", image_key: "miles" }], albums_total: albums, artists_total: artists };
+async function bannerOf(t, { width, height = 330, albums = 12, artists = 12, photo = true, shape = [640, 640], shelves }) {
+  shelves = shelves || { albums: pics("al", albums), artists: [...pics("ar", artists), { title: "Miles Davis", image_key: "miles" }], albums_total: albums, artists_total: artists };
   const c = await bootClient({ server: env.base, zones: [makeZone()], routes: {
     "/api/genre-images": (req) => ({ available: true, images: Object.fromEntries(req.body.names.map((n) => [n, photo ? { image_src: "/api/dimage/j", artist: "Miles Davis" } : null])) }),
     "/api/genre-shelves": () => shelves,
@@ -188,6 +188,31 @@ test("a genre's banner with hardly any pictures doesn't repeat one or two over a
   await bare.until(() => bare.$(".gh-tiles img"));
   assert.equal(bare.$(".genre-hero").style.getPropertyValue("--photo"), "0px");
   assert.deepEqual(columns(bare), [1, 1, 1, 1, 1], "pictures all the way");
+});
+
+test("a picture in a genre's banner opens its album or artist, and Back returns to the same pictures", async (t) => {
+  const c = await bannerOf(t, { width: 1650, shelves: {
+    albums: [{ title: "Greatest Hits", subtitle: "Sly & The Family Stone", image_key: "gh1" }, { title: "Greatest Hits", subtitle: "Simply Red", image_key: "gh2" }],
+    artists: [{ title: "Simply Red", subtitle: "6 Albums", image_key: "sr" }], albums_total: 2, artists_total: 1 } });
+  const pic = (label) => c.$$(".gh-tiles button").find((b) => b.getAttribute("aria-label") === label);
+  const labels = () => c.$$(".gh-tiles button").map((b) => b.getAttribute("aria-label"));
+  const before = labels();
+  assert.deepEqual([...new Set(before)].sort(), ["Greatest Hits by Simply Red", "Greatest Hits by Sly & The Family Stone", "Simply Red"]);
+  assert.equal(c.$(".gh-tiles").closest("[aria-hidden]"), null, "screen readers get to them");
+  assert.ok(c.$(".gh-inner").compareDocumentPosition(c.$(".gh-tiles")) & 4, "after the name and Play now, for the keyboard");
+  assert.equal(pic("Greatest Hits by Simply Red").querySelector(".gh-name").textContent, "Greatest HitsSimply Red", "says what it is when pointed at");
+  // The album: of two with this name, the one in the picture
+  c.click(pic("Greatest Hits by Simply Red").querySelector("img"));
+  await c.until(() => c.$(".hero-title") && c.text(".hero-sub") === "Simply Red");
+  assert.deepEqual(c.$$(".row .row-title").map((r) => r.textContent), ["Holding Back the Years", "Stars"]);
+  c.window.history.back();
+  await c.until(() => c.$(".genre-hero") && labels().length);
+  assert.equal(c.text(".gh-title"), "R&B");
+  assert.deepEqual(labels(), before);
+  // The artist
+  c.click(pic("Simply Red"));
+  await c.until(() => !c.$(".genre-hero") && /Simply Red/.test(c.text(".hero-title, .page-title")));
+  assert.equal(c.run("cur().round"), true, "as an artist's page");
 });
 
 test("the banner's columns fill any room with little cropping", async (t) => {

@@ -79,6 +79,9 @@ test("a genre's banner keeps its height, and shows the photo whole", () => {
   assert.match(css, /\.gh-photo\.whole img \{ object-fit: contain; \}/, "or the banner's width, for a photo wider than that");
   assert.match(css, /\.gh-inner \{[^}]*width: var\(--words, 100%\);/, "the words are on the photo");
   assert.match(css, /\.gh-tiles \{[^}]*margin-left: -1px;/, "no gap at the photo's edge");
+  assert.match(css, /\.gh-pics \{[^}]*z-index: 0;/, "the photo stays under the words in Full colour too, which has no filter");
+  assert.match(css, /\.gh-inner \{ pointer-events: none; \}\r?\n\.gh-inner button \{ pointer-events: auto; \}/, "where the words go past the photo, the pictures under them can be clicked");
+  assert.match(css, /\.gh-pic:hover \.gh-name, \.gh-pic:focus-visible \.gh-name, \.gh-pic:not\(:has\(img\)\) \.gh-name \{ opacity: 1; \}/);
 });
 
 test("cover strips (Home, genre pages) fit whole covers: 3 to 16 across", () => {

@@ -265,6 +265,22 @@ test("the large cover shows only in a window with room for it, whatever the scre
   assert.match(css, /@media \(min-aspect-ratio: 4\/3\) and \(min-width: 1200px\) \{\s*\.page\.side-cover-on \{ max-width: none; display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
 });
 
+test("in the wide layout the banner is only its text: no picture behind it, in the page's own colours (CSS)", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
+  const at = css.search(/@media \(min-aspect-ratio: 4\/3\) and \(min-width: 1200px\) \{/);
+  const wide = css.slice(at, at + css.slice(at).search(/\n\}/));
+  assert.match(wide, /\.side-cover-on \.hero-bg, \.side-cover-on \.hero::after \{ display: none; \}/, "neither the blurred picture nor the shade over it");
+  assert.match(wide, /\.side-cover-on \.hero \{ min-height: 0; overflow: visible; color: var\(--text\); background: none; \}/, "as high as its text, which reads on the page in both themes");
+  assert.match(wide, /\.side-cover-on \.hero-title \{ text-shadow: none; \}/);
+  for (const part of [".hero-titlerow .fav-toggle", ".hero-size"]) {
+    assert.match(wide, new RegExp(`\\.side-cover-on ${part.replaceAll(".", "\\.")} \\{[^}]*color: var\\(--muted\\);`), `${part} isn't white on white`);
+  }
+  // Only there: everywhere else the banner keeps its picture.
+  const elsewhere = css.slice(0, at) + css.slice(at + wide.length);
+  assert.doesNotMatch(elsewhere, /\.hero-bg[^{]*\{[^}]*display: none/);
+  assert.match(elsewhere, /\n\.hero \{[^}]*color: #fff; background: #222;/);
+});
+
 test("the artist's photo goes behind their albums and every section below; a separate setting from albums'", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes });
   t.after(c.close);

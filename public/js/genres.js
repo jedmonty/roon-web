@@ -24,12 +24,12 @@ function renderGenrePage(page) {
   const subs = page.items.filter((i) => i.hint === "list" && !/^(artists|albums)$/i.test(i.title));
   view.innerHTML = `<div class="page genre-page">
     <section class="genre-hero">
-      <div class="gh-pics" aria-hidden="true"><div class="gh-back"></div><div class="gh-photo"></div><div class="gh-tiles"></div></div>
       <div class="gh-inner">
         <div class="gh-kicker">${parent ? `Subgenre of ${esc(parent)}` : "Genre"}</div>
         <h1 class="gh-title">${esc(title).replaceAll("/", "/<wbr>")}</h1>
         <div class="gh-foot">${playItem ? playButtonsHTML() : ""}${page.list.subtitle ? `<div class="gh-sub">${esc(clean(page.list.subtitle))}</div>` : ""}</div>
       </div>
+      <div class="gh-pics"><div class="gh-back"></div><div class="gh-photo" aria-hidden="true"></div><div class="gh-tiles"></div></div>
     </section>
     <div id="genreShelves"><div class="spinner"></div></div>
     ${subs.length ? `<section class="shelf">
@@ -58,8 +58,8 @@ function renderGenrePage(page) {
 /* ---------- the banner ----------
    The genre's photo, whole, at the left, with the genre's name on it. The rest is filled with
    covers and photos of the genre's albums and artists (the ones on the shelves below, in random
-   order), each as high as the banner. Behind them, for whatever they leave open: the genre's
-   photo, blurred. */
+   order), each as high as the banner; one opens its album or artist, as on the shelves. Behind
+   them, for whatever they leave open: the genre's photo, blurred. */
 const GenreBanner = {
   sizes: null,   // watches the banner's size
   words: 190,    // the name and Play now have at least this much width, on a narrower photo too
@@ -110,7 +110,7 @@ function bannerPictures(page) {
   const { albums = [], artists = [] } = page.shelves || {}, photo = bannerPhoto(page);
   page.seed = page.seed || 1 + Math.floor(Math.random() * 1e9);
   const random = seededRandom(page.seed), seen = new Set();
-  const shuffled = (list, person) => list.map((x) => ({ key: x.image_key, title: x.title, person, at: random() })).sort((a, b) => a.at - b.at)
+  const shuffled = (list, person) => list.map((x) => ({ key: x.image_key, title: x.title, sub: x.subtitle || "", person, at: random() })).sort((a, b) => a.at - b.at)
     .filter((x) => x.key && !(person && photo && sameTitle(x.title, photo.artist)) && !seen.has(x.key) && seen.add(x.key));
   const a = shuffled(albums, false), b = shuffled(artists, true);
   return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter(Boolean);
@@ -127,6 +127,7 @@ function fitBanner(page) {
     const taken = widthAt(high);
     hero.style.setProperty("--photo", `${taken}px`);
     hero.style.setProperty("--words", taken ? `${Math.min(wide, Math.max(GenreBanner.words, taken))}px` : "100%");
+    hero.classList.toggle("no-photo", !taken); // the words are then on the pictures
     $(".gh-photo").classList.toggle("whole", high * ratio > wide); // wider than the banner: as wide as it, less high
     return taken;
   };
@@ -154,7 +155,10 @@ function fitBanner(page) {
   tiles.dataset.shape = shape;
   const pic = (i, size) => {
     const p = pictures[i % pictures.length], across = Math.ceil(size * (p.person ? 1.4 : 1)); // a photo that isn't square covers more
-    return `<img class="fade-in${p.person ? " person" : ""}" alt="" decoding="async" data-optional src="${esc(img(p.key, 340))}" srcset="${esc([340, 680].map((w) => `${img(p.key, w)} ${w}w`).join(", "))}" sizes="${across}px">`;
+    const title = clean(p.title), by = p.person ? "" : clean(p.sub);
+    return `<button class="gh-pic" data-action="genre-open" data-kind="${p.person ? "artists" : "albums"}" data-title="${esc(p.title)}" data-sub="${esc(p.sub)}" aria-label="${esc(by ? `${title} by ${by}` : title)}">
+      <img class="fade-in${p.person ? " person" : ""}" alt="" decoding="async" data-optional src="${esc(img(p.key, 340))}" srcset="${esc([340, 680].map((w) => `${img(p.key, w)} ${w}w`).join(", "))}" sizes="${across}px">
+      <span class="gh-name"><b>${esc(title)}</b>${by ? `<span>${esc(by)}</span>` : ""}</span></button>`;
   };
   tiles.innerHTML = !pictures.length ? "" : Array.from({ length: full }, (_, i) => `<div>${pic(i, high)}</div>`).join("")
     + (stack ? `<div style="flex-grow:${12 / stack}">${Array.from({ length: stack }, (_, i) => pic(full + i, high / stack)).join("")}</div>` : "");

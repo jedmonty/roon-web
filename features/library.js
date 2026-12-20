@@ -8,7 +8,8 @@ const deep = require("../deeproon");
 const { libraryChanged } = require("../lib/freshness");
 const { requireCore, wrap, NO_DEEP, zoneOf } = require("../lib/http");
 const { dimg } = require("../lib/text");
-const { trackExtras } = require("./track-extras");
+const { playKeys } = require("../lib/play-keys");
+const { trackRow } = require("./track-extras");
 const { LETTERS, findLetter } = require("../lib/jump");
 const { undoable } = require("./undo");
 const { isDecade } = require("./discover");
@@ -73,15 +74,7 @@ router.get("/api/favourites", wrap(async (req, res) => {
     ? { key: x.key, title: x.title, artist: x.artist, year: x.year || null, format: x.format || null, image_src: dimg(x.image) }
     : kind === "artists"
       ? { key: x.key, name: x.name, albums: x.albums_in_library || 0, image_src: dimg(x.image) }
-      : (() => {
-        const ex = trackExtras({ track_key: x.key, album_key: x.album_key, title: x.title, artist: x.artist });
-        return {
-          key: x.key, title: x.title, artist: x.track_artist || x.artist, album: x.album || null,
-          album_artist: x.artist || null, // whose album it is ("Various Artists" on a compilation): finds the right one
-          length: x.length || null,
-          format: x.format || ex.format, year: ex.year, plays: ex.plays, last_played: ex.last_played, image_src: dimg(x.image),
-        };
-      })());
+      : trackRow(x));
   res.json({ kind, total: r.total, offset, rows });
 }));
 
@@ -107,12 +100,12 @@ router.post("/api/favourites/play", requireCore, wrap(async (req, res) => {
   if (!deep.ready) return res.status(503).json({ error: "Playing favourites needs Deep Roon, which isn’t running", ...NO_DEEP });
   const mode = ["now", "next", "queue"].includes(b.mode) ? b.mode : "now";
   const isKey = (k) => typeof k === "string" && /^[0-9a-f-]{1,64}$/i.test(k);
-  let ask;
-  if (b.kind === "album" && isKey(b.key)) ask = ["roon_play", { key: b.key, zone: z.display_name, mode }];
+  let play;
+  if (b.kind === "album" && isKey(b.key)) play = () => deep.call("roon_play", { key: b.key, zone: z.display_name, mode });
   else if (b.kind === "tracks" && Array.isArray(b.keys) && b.keys.length && b.keys.every(isKey)) {
-    ask = ["roon_play_tracks", { keys: b.keys.slice(0, 60), zone: z.display_name, mode }];
+    play = () => playKeys(b.keys, z.display_name, mode);
   } else return res.status(400).json({ error: "Give an album key or a list of track keys" });
-  const run = async () => ({ ok: true, result: await deep.call(...ask) });
+  const run = async () => ({ ok: true, result: await play() });
   res.json(await (mode === "now" ? undoable(z.zone_id, run) : run()));
 }));
 

@@ -123,3 +123,29 @@ test("an album's tracks that credit an artist: asked in album order until the al
   tools.roon_tracks = () => { throw new Error("no"); };
   assert.deepEqual(await get({ artist: "Nobody", title: "Wonder Woman" }), { found: false });
 });
+
+test("every track that credits an artist, by title, for an artist with no albums of their own", async (t) => {
+  const keep = { ...tools };
+  t.after(() => { srv.deep.ready = true; for (const k of Object.keys(tools)) delete tools[k]; Object.assign(tools, keep); });
+  srv.deep.ready = true;
+  const all = [
+    ...Array.from({ length: 120 }, (_, i) => ({ key: String(1000 + i), title: `Song ${120 - i}`, artist: "ABBA", album: "Box" })),
+    { key: "5", title: "a duet", artist: "Various Artists", track_artist: "Agnetha", album: "Hits", length: "3:10", image: "im" },
+    { title: "No key", artist: "ABBA", album: "Box" },
+  ];
+  tools.roon_tracks = (a) => ({ matched: { artist: "Björn Example" }, total: all.length, rows: all.slice(a.offset, a.offset + a.limit) });
+  const get = async (name) => (await api(env.base, `/api/deep/artist-tracks?${new URLSearchParams({ name })}`)).body;
+  const before = srv.deep.calls.length;
+  const r = await get("Björn Example");
+  assert.deepEqual(srv.deep.calls.slice(before).map((c) => c.args), [0, 100].map((offset) => ({ artist: "Björn Example", sort: "title", ascending: true, limit: 100, offset })));
+  assert.equal(r.rows.length, 121, "without the one that can't be played");
+  assert.deepEqual(r.rows.slice(0, 3).map((x) => x.title), ["a duet", "Song 1", "Song 2"]);
+  assert.deepEqual(["key", "artist", "album", "album_artist", "length", "image_src"].map((k) => r.rows[0][k]), ["5", "Agnetha", "Hits", "Various Artists", "3:10", "/api/dimage/im"]);
+  await get("Björn Example");
+  assert.equal(srv.deep.calls.length, before + 2, "kept");
+  assert.deepEqual(await get("Björn"), { found: false }, "only part of a name");
+  tools.roon_tracks = () => { throw new Error("no"); };
+  assert.deepEqual(await get("Nobody Else"), { found: false });
+  srv.deep.ready = false;
+  assert.deepEqual(await get("Björn Example"), { found: false });
+});

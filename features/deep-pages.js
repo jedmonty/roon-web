@@ -7,7 +7,7 @@ const express = require("express");
 const deep = require("../deeproon");
 const { wrap } = require("../lib/http");
 const { dimg, same } = require("../lib/text");
-const { trackExtras } = require("./track-extras");
+const { trackExtras, trackRow } = require("./track-extras");
 
 const router = express.Router();
 
@@ -118,6 +118,32 @@ router.get("/api/deep/featuring", wrap(async (req, res) => {
   let image = null;
   try { image = (await artistInfo(artist)).image_src || null; } catch { /* initials instead */ }
   res.json({ ...data, artist, image_src: image });
+}));
+
+// Every track that credits an artist, by title, for the page of one with no
+// albums of their own (it lists these instead).
+const ARTIST_TRACK_PAGES = 10; // of 100 tracks
+const byTitle = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+router.get("/api/deep/artist-tracks", wrap(async (req, res) => {
+  const name = String(req.query.name || "").trim();
+  if (!name || !deep.ready) return res.json({ found: false });
+  let data;
+  try {
+    data = await deep.cached(`artisttracks:${name.toLowerCase()}`, 3600000, async () => {
+      const rows = [];
+      let total = 0;
+      for (let p = 0; p < ARTIST_TRACK_PAGES; p++) {
+        const r = await deep.call("roon_tracks", { artist: name, sort: "title", ascending: true, limit: 100, offset: p * 100 });
+        if (!r.matched || !same(r.matched.artist || "", name)) return { found: false }; // a part of another name
+        const got = r.rows || [];
+        rows.push(...got.filter((x) => x.key));
+        total = Number(r.total) || rows.length;
+        if (got.length < 100) break;
+      }
+      return { found: true, total, rows: rows.sort((a, b) => byTitle.compare(a.title || "", b.title || "")) };
+    });
+  } catch { return res.json({ found: false }); } // the page does without
+  res.json(data.found ? { ...data, rows: data.rows.map(trackRow) } : data); // plays change as music plays: added now
 }));
 
 // Play count and last played for one track (from the connector's play stats).

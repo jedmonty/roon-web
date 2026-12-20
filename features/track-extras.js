@@ -16,7 +16,7 @@ const express = require("express");
 const deep = require("../deeproon");
 const { DATA_DIR } = require("../lib/context");
 const { wrap } = require("../lib/http");
-const { parseRoonTime } = require("../lib/text");
+const { parseRoonTime, dimg } = require("../lib/text");
 const { jsonStore } = require("../lib/json-store");
 
 const router = express.Router();
@@ -144,6 +144,16 @@ function trackExtras(x) {
     track_artist: (tr && tr.artist) || null, // the performer, when not the album's artist
   };
 }
+// A track row from roon_tracks, as the site's track tables show it.
+function trackRow(x) {
+  const ex = trackExtras({ track_key: x.key, album_key: x.album_key, title: x.title, artist: x.artist });
+  return {
+    key: x.key, title: x.title, artist: x.track_artist || x.artist, album: x.album || null,
+    album_artist: x.artist || null, // whose album it is ("Various Artists" on a compilation): finds the right one
+    length: x.length || null,
+    format: x.format || ex.format, year: ex.year, plays: ex.plays, last_played: ex.last_played, image_src: dimg(x.image),
+  };
+}
 // Fill in the extras for History rows once their albums have been looked up.
 router.post("/api/track-extras", wrap(async (req, res) => {
   const items = Array.isArray((req.body || {}).items) ? req.body.items.slice(0, 500) : [];
@@ -155,4 +165,4 @@ router.post("/api/track-extras", wrap(async (req, res) => {
   });
 }));
 
-module.exports = { router, trackExtras, longFormat, addPlays, setTail, playStats, albumYears, albumCache, refreshTrackExtras };
+module.exports = { router, trackExtras, trackRow, longFormat, addPlays, setTail, playStats, albumYears, albumCache, refreshTrackExtras };

@@ -15,14 +15,13 @@ const deep = require("../deeproon");
 const { wrap, requireCore, zoneOf, NO_DEEP } = require("../lib/http");
 const { dimg } = require("../lib/text");
 const { DATA_DIR } = require("../lib/context");
+const { playKeys, PLAY_MAX } = require("../lib/play-keys");
 const { undoable } = require("./undo");
 
 const router = express.Router();
 
 const PAGE = 100;        // tracks per roon_tracks call (its most)
 const FILES_AT_ONCE = 500; // track keys per roon_track_files call (its most)
-const PLAY_AT_ONCE = 60;   // keys per roon_play_tracks call (its most)
-const PLAY_MAX = 1000;     // the most one "play this folder" queues
 const SAVED = path.join(DATA_DIR, "folders-tree.json");
 const SAVED_VERSION = 1;
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -203,9 +202,7 @@ router.post("/api/folders/play", requireCore, wrap(async (req, res) => {
   const keys = all.slice(0, PLAY_MAX).map((t) => t.key);
   if (!keys.length) return res.status(404).json({ error: "No tracks in that folder" });
   const run = async () => {
-    for (let i = 0; i < keys.length; i += PLAY_AT_ONCE) {
-      await deep.call("roon_play_tracks", { keys: keys.slice(i, i + PLAY_AT_ONCE), zone: zone.display_name, mode: i === 0 ? mode : "queue" });
-    }
+    await playKeys(keys, zone.display_name, mode);
     return { ok: true, played: keys.length, total: all.length };
   };
   res.json(await (mode === "now" ? undoable(zone.zone_id, run) : run()));

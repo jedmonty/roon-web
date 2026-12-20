@@ -739,7 +739,11 @@ button.sr-name { text-align: left; }
 /* ---------- bios, reviews ---------- */
 .deep-info { margin: 0 0 14px; }
 /* Less space between the banner's info and an artist's albums */
-#deepInfo + .list-wrap > .section-title:first-child { margin-top: 18px; }
+#deepInfo + .list-wrap > .section-title:first-child, #tracksHead > .section-title { margin-top: 18px; }
+/* An artist with no albums of their own: Play all, the count and the filter above their tracks */
+.at-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.at-bar .filter { margin-left: auto; }
+@media (max-width: 760px) { .at-bar { gap: 10px; } .at-bar .filter input { width: 76px; } } /* on one line on a phone */
 /* An album opened from an artist's Appearances: that artist and their tracks on it, above the full list */
 .featuring { background: var(--card); border-left: 3px solid var(--accent); border-radius: 10px; padding: 16px 18px 12px; margin: 18px 0 26px; }
 .feat-head { display: flex; align-items: center; gap: 16px; }

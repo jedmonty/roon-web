@@ -313,10 +313,11 @@ function albumMenu(anchor, al) {
     { title: "Start Radio", run: () => startAlbumRadio(al.title, clean(al.artist || "")) },
   ]);
 }
-function showFavTrackActions(page, i, anchor) {
+// most: how many tracks Play From Here goes on for.
+function showFavTrackActions(page, i, anchor, most = 60) {
   const t = page.items[i];
   if (!t) return;
-  const later = page.items.slice(i, i + 60).map((x) => x.key);
+  const later = page.items.slice(i, i + most).map((x) => x.key);
   const play = (keys, mode, done) => () => playFavourites({ kind: "tracks", keys, mode }, done);
   actionMenu(anchor, t.title, [
     { title: "Play Now", run: play([t.key], "now", `Playing ${t.title}`) },

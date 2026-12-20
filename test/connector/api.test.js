@@ -363,13 +363,17 @@ test("library rows: albums, artists and tracks (the track's own artist), with im
   assert.equal((await call("/api/favourites?kind=tracks&all=1")).status, 503);
 });
 
-test("playing favourites checks its keys and passes at most 60 tracks", async () => {
+test("playing favourites checks its keys and passes them 60 at a time", async () => {
   await call("/api/favourites/play", { zone_id: "z1", kind: "album", key: "101" });
   assert.deepEqual(srv.deep.calls.at(-1), { tool: "roon_play", args: { key: "101", zone: "Office", mode: "now" } });
   const keys = Array.from({ length: 80 }, (_, i) => String(i + 1));
   await call("/api/favourites/play", { zone_id: "z1", kind: "tracks", keys, mode: "queue" });
-  assert.equal(srv.deep.calls.at(-1).args.keys.length, 60);
-  assert.equal(srv.deep.calls.at(-1).args.mode, "queue");
+  const sent = () => srv.deep.calls.filter((c) => c.tool === "roon_play_tracks").slice(-2).map((c) => [c.args.mode, c.args.keys.length, c.args.keys[0]]);
+  assert.deepEqual(sent(), [["queue", 60, "1"], ["queue", 20, "61"]]);
+  await call("/api/favourites/play", { zone_id: "z1", kind: "tracks", keys, mode: "now" });
+  assert.deepEqual(sent(), [["now", 60, "1"], ["queue", 20, "61"]], "the rest follow the first");
+  await call("/api/favourites/play", { zone_id: "z1", kind: "tracks", keys, mode: "next" });
+  assert.deepEqual(sent(), [["next", 20, "61"], ["next", 60, "1"]], "last part first: each goes straight after the playing track");
   assert.equal((await call("/api/favourites/play", { zone_id: "z1", kind: "tracks", keys: ["1; rm -rf"] })).status, 400);
   assert.equal((await call("/api/favourites/play", { zone_id: "z1", kind: "album" })).status, 400);
   await call("/api/favourites/play", { zone_id: "z1", kind: "album", key: "101", mode: "sideways" });

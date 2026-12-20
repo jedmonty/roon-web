@@ -78,6 +78,8 @@ function renderList(page) {
   // Appearances and Similar artists (#deepMore, filled with the biography).
   const artistPage = !isRoot && page.round;
   const hasAlbums = page.items.some((i) => i !== playItem && i.hint !== "header");
+  // With none of their own, their tracks on others' albums go there instead (artist-tracks.js).
+  page.tracksInstead = artistPage && wantsArtistTracks(page, hasAlbums);
   // The album's cover (or the artist's photo) can show faded behind the list (artist-album.js).
   const artKind = hasHero ? (page.isAlbum ? "album" : artistPage ? "artist" : null) : null;
   // On a wide screen the cover or photo can also show large beside everything else (artist-album.js).
@@ -89,9 +91,10 @@ function renderList(page) {
     <div class="list-wrap"${artKind ? listArtAttrs(artKind, heroSrc(1200)) : ""}>
       ${artistPage && hasAlbums ? `<h2 class="section-title">Main albums</h2>` : ""}
       ${showFilter ? `<div class="toolbar"><label class="filter">${icon("search")}<input id="filterInput" type="search" placeholder="Filter" value="${esc(page.filter)}" aria-label="Filter this list"></label></div>` : ""}
+      ${page.tracksInstead ? `<div id="tracksHead"></div>` : ""}
       <div id="listBody"></div>
       ${artistPage ? `<div id="deepMore"></div>` : ""}
-      ${artKind && (hasAlbums || page.isAlbum) ? listArtBtnHTML(artKind) : ""}
+      ${artKind && (hasAlbums || page.isAlbum || page.tracksInstead) ? listArtBtnHTML(artKind) : ""}
     </div>
     ${artKind ? `</div>${sideCoverHTML(artKind, heroSrc(1500))}` : ""}
   </div>`;
@@ -99,6 +102,7 @@ function renderList(page) {
   if (hasHero) fitHeroArt();
   if (artKind) { page.roonSrc = heroSrc(1500); rotatePhotos(page); }
   page.playItem = playItem;
+  if (page.tracksInstead) { drawArtistTracksHead(page); loadArtistTracks(page); }
   renderListBody(page);
   loadPageHeart(page);
   if (!isRoot && page.round) loadDeepInfo(page, "artist", { name: title }); // with or without a photo
@@ -199,6 +203,7 @@ function renderListBody(page) {
   if (!body) return;
   const sections = sectionsOf(page);
   windowing.reset();
+  if (page.tracksInstead && drawArtistTracks(page, body)) return;
   if (!sections.length) {
     body.innerHTML = `<div class="empty"><p>${page.filter ? "Nothing matches that filter." : page.list.note ? esc(page.list.note) : (page.nav && Library.favOn[page.nav.id] ? `No favourite ${page.nav.unit} yet. Heart some in Roon.` : "Nothing here.")}</p></div>`;
     return;
@@ -241,8 +246,9 @@ function itemsInnerHTML(mode, entries, page) {
    Roon's rows give the title and artists; the album, length, year, plays and
    last played come from Deep Roon (loadPlaylistInfo) and fill in when they
    arrive. A row opens Roon's own menu for the track (with Play From Here). */
-function trackTableHead(page) {
-  const b = (by) => sortButtonHTML(LIB_SORTS.tracks, by, page && page.sort, "data-pl-sort", true);
+// ownOrder: a third click on a column goes back to the list's own order.
+function trackTableHead(page, ownOrder = true) {
+  const b = (by) => sortButtonHTML(LIB_SORTS.tracks, by, page && page.sort, "data-pl-sort", ownOrder);
   return `<div class="fhead"><span></span>${b("title")}${b("artist")}${b("album")}`
     + `<span class="f-x f-year">${b("released")}</span><span class="f-x f-plays">${b("most_played")}</span><span class="f-x f-last">${b("last_played")}</span>`
     + `<span class="f-x f-format">Format</span><span class="f-len-head">Length</span><span></span></div>`;

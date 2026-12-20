@@ -428,7 +428,7 @@ function toggleQuiet() {
 function ensureArtistImgs(z) {
   const name = primaryArtistName((z.now_playing.three_line || z.now_playing.two_line || {}).line2);
   const k = name.toLowerCase();
-  if (!name || NowPlaying.artistImgs[k]) return;
+  if (!External.on || !name || NowPlaying.artistImgs[k]) return;
   NowPlaying.artistImgs[k] = []; // asked; don't ask again while waiting
   const keys = (z.now_playing.artist_image_keys || []).join(",");
   api(`/api/artist-images?name=${encodeURIComponent(name)}${keys ? `&keys=${encodeURIComponent(keys)}` : ""}`)

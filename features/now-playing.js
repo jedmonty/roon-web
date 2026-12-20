@@ -12,6 +12,7 @@ const { state, DATA_DIR, broadcast } = require("../lib/context");
 const { requireCore, wrap } = require("../lib/http");
 const { primaryArtist, dimg } = require("../lib/text");
 const { jsonStore } = require("../lib/json-store");
+const external = require("../lib/external");
 const { findArtistPhotos } = require("../lib/artist-photos");
 const { keepDistinct, sameImage } = require("../lib/photo-compare");
 const { roonPrint } = require("../lib/roon-prints");
@@ -32,19 +33,25 @@ const artistImages = artistStore.data;
 // One artist at a time, spaced out: TheAudioDB allows ~30 requests a minute.
 const artistLookups = new Lookups();
 
+const noPhotos = () => ({ images: [], credits: {}, pages: {}, sizes: {}, prints: {} });
+
 // `first`: someone is looking at this artist's page, so it goes ahead of tracks' artists.
 function fetchArtistImages(name, { first = false } = {}) {
+  if (!external.isOn()) return Promise.resolve(noPhotos()); // not even the ones found before
   const key = name.toLowerCase();
   const hit = artistImages[key];
   const fresh = hit && hit.v === ARTIST_IMG_VERSION
     && Date.now() - hit.at < (hit.images.length && !hit.partial ? ARTIST_IMG_TTL : ARTIST_IMG_NONE_TTL);
   const saved = () => ({ images: hit ? hit.images : [], credits: (hit && hit.credits) || {}, pages: (hit && hit.pages) || {}, sizes: (hit && hit.sizes) || {}, prints: (hit && hit.prints) || {} });
   if (fresh) return Promise.resolve(saved());
-  if (/^(off|false|0|no)$/i.test(process.env.ARTIST_IMAGES || "")) return Promise.resolve({ images: [], credits: {}, pages: {}, sizes: {}, prints: {} });
+  if (/^(off|false|0|no)$/i.test(process.env.ARTIST_IMAGES || "")) return Promise.resolve(noPhotos());
   return artistLookups.ask(key, () => lookUpArtist(name, key, saved), { first });
 }
 function lookUpArtist(name, key, saved) { // never rejects
+  const asOf = external.changes();
+  const cutShort = () => external.changes() !== asOf; // turned off meanwhile: not kept
   return findArtistPhotos(name).then(({ images, credits, pages, sizes, prints, failed, merged }) => {
+    if (cutShort()) return noPhotos();
     if (failed.length) console.warn(`[artist images] ${name}: ${failed.join("; ")}`);
     if (merged) console.log(`[artist images] ${name}: ${merged} repeated photo${merged === 1 ? "" : "s"} left out`);
     const old = saved();
@@ -58,7 +65,7 @@ function lookUpArtist(name, key, saved) { // never rejects
     return all;
   }).catch((e) => {
     console.warn(`[artist images] ${name}: ${e.message}`);
-    return saved();
+    return cutShort() ? noPhotos() : saved();
   });
 }
 

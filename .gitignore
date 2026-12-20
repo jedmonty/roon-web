@@ -9,6 +9,7 @@ artist-images.json
 album-pictures.json
 album-cache.json
 lyrics.json
+settings.json
 thumbs/
 lib/build.json
 *.log

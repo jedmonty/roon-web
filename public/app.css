@@ -160,6 +160,7 @@ svg { display: block; flex: none; }
 /* As many columns as fit, filled one after the other; a group is never split */
 .choice-groups { columns: 400px; column-gap: 24px; margin-top: 18px; }
 .choice-group { break-inside: avoid; margin-bottom: 24px; padding: 16px 20px 8px; border: 1px solid var(--line); border-radius: 12px; }
+.set-shared { max-width: 900px; margin-top: 18px; padding: 8px 20px; border: 1px solid var(--line); border-radius: 12px; }
 .choice-group h3 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
 .choice-group h4 { margin: 14px 0 0; font-size: 13px; font-weight: 400; color: var(--accent); }
 .choice { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; min-height: 54px; padding: 7px 0; }

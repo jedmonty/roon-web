@@ -8,6 +8,7 @@ const express = require("express");
 const { DATA_DIR } = require("../lib/context");
 const { wrap, HttpError } = require("../lib/http");
 const { jsonStore } = require("../lib/json-store");
+const external = require("../lib/external");
 const lyrics = require("../lib/lyrics");
 
 const router = express.Router();
@@ -16,7 +17,7 @@ const FOUND_TTL = 180 * 86400000;
 const NONE_TTL = 7 * 86400000;  // people add lyrics all the time: look again next week
 const KEEP = 1000;              // tracks; those looked up longest ago go first
 const store = jsonStore(path.join(DATA_DIR, "lyrics.json"));
-const off = () => /^(off|false|0|no)$/i.test(process.env.LYRICS || "");
+const off = () => !external.isOn() || /^(off|false|0|no)$/i.test(process.env.LYRICS || "");
 
 const pending = new Map(); // key -> the lookup on its way
 let turn = Promise.resolve();
@@ -41,6 +42,7 @@ function lookUp(track) {
       return found;
     } catch (e) {
       if (e instanceof lyrics.Busy) { waitUntil = Date.now() + e.retryMs; throw new HttpError(503, e.message); }
+      if (e.externalOff) return { found: false, off: true };
       console.warn(`[lyrics] ${e.message}`);
       throw new HttpError(502, "Couldn’t reach the lyrics service (LRCLIB)");
     }

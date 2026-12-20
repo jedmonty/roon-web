@@ -15,7 +15,7 @@ const pageChoices = (kind) => {
       get: () => String(heroSize(kind)), set: (v) => lsSet(heroSizeKey(kind), v) },
     { id: `side-${kind}`, name: album ? "Large cover" : "Large photo", note: "In the wide screen layout", needs: wideLayouts, options: [["left", "Left"], ["right", "Right"], ["off", "Off"]],
       get: () => sideCoverState(kind), set: (v) => lsSet(sideCoverKey(kind), v) },
-    { id: `turns-${kind}`, name: album ? "Large cover changes" : "Large photo changes", needs: wideLayouts, options: ON_OFF,
+    { id: `turns-${kind}`, name: album ? "Large cover changes" : "Large photo changes", needs: () => wideLayouts() && External.on, options: ON_OFF,
       note: album ? "Between the cover and a mosaic of the album's other pictures, looked up on MusicBrainz and TheAudioDB" : "Between Roon's photo and a mosaic of others",
       get: () => onOff(SidePhotos.on[kind]), set: (v) => { SidePhotos.on[kind] = v === "on"; lsSet(album ? "roonweb.albumpictures" : "roonweb.artistphotos", v); } },
     { id: `art-${kind}`, name: album ? "Cover behind the tracks" : "Photo behind the albums", options: ON_OFF,
@@ -59,7 +59,7 @@ const CHOICES = [
   { title: "Now Playing", rows: [
     { id: "npcover", name: "Cover size", options: [["0", "Full"], ["1", "Smaller"], ["2", "In the player bar"]], get: () => String(npCoverSize()), set: (v) => setNpCoverSize(Number(v)) },
     { id: "slideshow", name: "Photo slideshow", options: [["on", "Running"], ["off", "Paused"]], get: () => onOff(NowPlaying.slideshowOn), set: () => toggleSlideshow() },
-    { id: "lyrics", name: "Lyrics", note: "Looked up on LRCLIB, which is sent each track’s title, artist, album and length", options: ON_OFF, get: () => onOff(Lyrics.on), set: (v) => setLyrics(v === "on") },
+    { id: "lyrics", name: "Lyrics", note: "Looked up on LRCLIB, which is sent each track’s title, artist, album and length", needs: () => External.on, options: ON_OFF, get: () => onOff(lsGet("roonweb.lyrics") === "on"), set: (v) => setLyrics(v === "on") },
     { id: "quiet", name: "Quiet mode", note: "Dims everything but the photos after 30 seconds", options: ON_OFF, get: () => onOff(NowPlaying.quietOn), set: () => toggleQuiet() },
   ] },
   { title: "Home and Genres", rows: [
@@ -70,7 +70,13 @@ const CHOICES = [
       set: (v) => { const d = document.documentElement.dataset; if (v === "bw") delete d.genrePhotos; else d.genrePhotos = v; lsSet("roonweb.genrephotos", v); } },
   ] },
 ];
-const choiceById = (id) => CHOICES.flatMap((g) => g.rows).find((r) => r.id === id);
+// Kept by the connector, so the same in every browser.
+const SHARED = [
+  { id: "external", name: "Enable external sources", options: ON_OFF,
+    note: "Photos of artists and more pictures of albums, lyrics, the page’s fonts, and the check for a newer Deep Roon. Off, Roon Web uses only what Roon has, and works without the internet. The page loads again when you change this.",
+    get: () => onOff(External.asked ?? External.on), set: (v) => setExternal(v === "on") },
+];
+const choiceById = (id) => SHARED.find((r) => r.id === id) || CHOICES.flatMap((g) => g.rows).find((r) => r.id === id);
 
 const listOptionsHTML = (c) => c.list().map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join("");
 function choiceRowHTML(c, group) {
@@ -84,7 +90,10 @@ function choiceRowHTML(c, group) {
   return `<div class="choice"><div class="choice-name"><span id="${id}">${esc(c.name)}</span>${note}</div>${control}</div>`;
 }
 function choicesHTML() {
-  return `<h2 class="section-title">Your choices</h2>
+  return `<h2 class="section-title" id="set-shared">For every device</h2>
+    <p class="set-intro">Kept by Roon Web itself, so the same in all your browsers.</p>
+    <div class="set-shared">${SHARED.map((c) => choiceRowHTML(c, "set-shared")).join("")}</div>
+    <h2 class="section-title">Your choices</h2>
     <p class="set-intro">Remembered in this browser. Your other devices keep their own.</p>
     <div class="choice-groups">${CHOICES.map((g, i) =>
       `<section class="choice-group" aria-labelledby="set-g${i}"><h3 id="set-g${i}">${esc(g.title)}</h3>${g.rows.map((c) => choiceRowHTML(c, `set-g${i}`)).join("")}</section>`).join("")}</div>`;

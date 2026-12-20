@@ -28,6 +28,7 @@ const { staticFiles } = require("./lib/static-files");
 const { inSession, restoreAndReload } = require("./lib/browse");
 
 const system = require("./features/system");
+const external = require("./features/external");
 const browse = require("./features/browse");
 const search = require("./features/search");
 const images = require("./features/images");
@@ -140,8 +141,9 @@ app.use(system.guard);
 // left as they are.
 app.use(compression());
 app.use(express.json());
+app.use(external.page);
 app.use(staticFiles(path.join(ROOT, "public")));
-for (const f of [system, browse, search, images, historyPages, genres, nowPlaying, albumPictures, deepPages, extras, library, hearts, folders, transport, rooms, queue, queueEarlier, undo, playlists, mixes, discover, lyrics]) {
+for (const f of [system, external, browse, search, images, historyPages, genres, nowPlaying, albumPictures, deepPages, extras, library, hearts, folders, transport, rooms, queue, queueEarlier, undo, playlists, mixes, discover, lyrics]) {
   app.use(f.router);
 }
 

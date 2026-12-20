@@ -33,7 +33,7 @@ const sideCoverShows = () => { const el = view.querySelector(".side-cover"); ret
 async function rotatePhotos(page) {
   clearTimeout(SidePhotos.timer);
   const kind = sideKind(page);
-  if (!kind || !SidePhotos.on[kind] || cur() !== page || !sideCoverShows()) return;
+  if (!kind || !External.on || !SidePhotos.on[kind] || cur() !== page || !sideCoverShows()) return;
   if (page.photos === null) return;
   if (!page.photos) {
     page.photos = null;

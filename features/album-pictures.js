@@ -10,6 +10,7 @@ const { DATA_DIR } = require("../lib/context");
 const { wrap, HttpError } = require("../lib/http");
 const { jsonStore } = require("../lib/json-store");
 const { Lookups, Dropped } = require("../lib/lookups");
+const external = require("../lib/external");
 const { findAlbumPictures } = require("../lib/album-pictures");
 const { sameImage } = require("../lib/photo-compare");
 const { roonPrint } = require("../lib/roon-prints");
@@ -29,13 +30,16 @@ const albums = store.data;
 const lookups = new Lookups({ pause: 500, most: 4 });
 
 async function picturesOf(title, artist) {
+  if (!external.isOn()) return []; // not even the ones found before
   const key = `${norm(primaryArtist(artist))}|${norm(title)}`;
   const hit = albums[key];
   const ttl = hit && (hit.partial ? PARTIAL_TTL : hit.pictures.length ? TTL : NONE_TTL);
   if (hit && hit.v === VERSION && Date.now() - hit.at < ttl) return hit.pictures;
   if (/^(off|false|0|no)$/i.test(process.env.ALBUM_IMAGES || "")) return [];
   return lookups.ask(key, async () => {
+    const asOf = external.changes();
     const { pictures, failed } = await findAlbumPictures(title, artist);
+    if (external.changes() !== asOf) return []; // turned off meanwhile: cut short, so not kept
     if (failed.length) console.warn(`[album pictures] ${failed.join("; ")}`);
     // What was found before is better than what's left when a service can't be asked.
     const keep = failed.length && hit && hit.pictures.length > pictures.length ? hit.pictures : pictures;

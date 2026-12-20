@@ -4,7 +4,7 @@
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 const Lyrics = {
-  on: lsGet("roonweb.lyrics") === "on",
+  on: lsGet("roonweb.lyrics") === "on" && External.on,
   sig: null,     // the track they're for
   found: null,   // the connector's answer, { error }, or null while it's on its way
   line: -1,      // the line being sung (timed lyrics)
@@ -13,6 +13,7 @@ const Lyrics = {
 const LYRICS_SITE = "https://lrclib.net";
 
 function lyricsBtnHTML() {
+  if (!External.on) return ""; // they come from the internet
   const label = Lyrics.on ? "Hide the lyrics" : "Show the lyrics";
   return `<button class="icon-btn np-lyrics-btn${Lyrics.on ? " on" : ""}" data-action="toggle-lyrics" aria-pressed="${Lyrics.on}" aria-label="${label}" title="${label}">${icon("lyrics")}</button>`;
 }

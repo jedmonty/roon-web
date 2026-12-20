@@ -116,7 +116,7 @@ test("the choices are grouped by what they're about, each once", async (t) => {
     ["Albums", "fav-albums wall-albums sideways-albums sort-albums order-albums hero-album side-album turns-album art-album blind-album"],
     ["Artists", "fav-artists wall-artists sideways-artists sort-artists order-artists hero-artist side-artist turns-artist art-artist blind-artist"],
     ["Composers", "fav-composers wall-composers sideways-composers"],
-    ["Tracks", "fav-tracks sort-tracks order-tracks"],
+    ["Tracks", "fav-tracks wall-tracks sort-tracks order-tracks"],
     ["Now Playing", "npcover slideshow lyrics quiet"],
     ["Home and Genres", "arrange-home genrephotos"],
   ]);

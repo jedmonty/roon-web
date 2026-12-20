@@ -160,6 +160,7 @@ function playingTrack() {
 const isPlayingTrack = (t, np = playingTrack()) => !!(np && np.title && clean(t.title || "") === np.title && (!np.album || !t.album || clean(t.album) === np.album));
 function markPlayingTracks() {
   const np = playingTrack();
+  view.querySelectorAll(".lm-tile").forEach((x) => x.classList.toggle("playing", isPlayingTrack({ title: x.dataset.title, album: x.dataset.album }, np)));
   view.querySelectorAll(".frow").forEach((r) => {
     const name = r.querySelector(".f-name"), album = r.querySelector(".f-album");
     r.classList.toggle("playing", !!(np && name && isPlayingTrack({ title: name.textContent, album: album ? album.textContent : "" }, np)));
@@ -179,3 +180,130 @@ function playTrackList(shuffle) {
 }
 ACTIONS["tracks-play"] = () => playTrackList(false);
 ACTIONS["tracks-shuffle"] = () => playTrackList(true);
+
+/* ---------- shelves above the table ----------
+   Three short rows of covers at the top of the list: the tracks played most, ones played a lot but not
+   for a while, and some never played (a new pick each day). They come from the list's own sorts, with
+   its filters (favourites, an artist's tracks), so they need nothing more of the connector. Not shown
+   while the filter box is in use, nor opened at a letter (A–Z). */
+
+const SHELF = { size: 16, least: 4, lately: 90 * 864e5, top: 200 };
+// The list's sort and filters, apart from its own sort and place in it
+const shelvesSig = (page) => { const q = listQuery(page); q.delete("sort"); q.delete("asc"); return String(q); };
+// Rows of the list in another sort: { rows, total }
+const tracksSorted = (page, sort, asc, offset = 0) => api(`/api/favourites?${listQuery(page, { sort, asc: asc ? "1" : "0", offset })}`);
+// The SHELF.top tracks played most (also the listening mosaic's), kept on the page for its filters
+async function mostPlayed(page) {
+  const sig = shelvesSig(page);
+  if (!page.most || page.most.sig !== sig) {
+    const read = Promise.all([0, 100].map((at) => tracksSorted(page, "most_played", false, at).catch(() => ({ rows: [] }))))
+      .then((parts) => parts.flatMap((p) => p.rows || []).filter((t) => t.plays > 0).sort((a, b) => b.plays - a.plays));
+    page.most = { sig, read };
+  }
+  return page.most.read;
+}
+const dayNumber = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
+function pickShuffled(rows, n, seed) {
+  const random = seededRandom(seed), a = rows.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a.slice(0, n);
+}
+async function readShelves(page) {
+  const [most, least] = await Promise.all([mostPlayed(page), tracksSorted(page, "most_played", true).catch(() => ({ rows: [] }))]);
+  const old = Date.now() - SHELF.lately;
+  return [
+    { id: "most", title: "Your most played", rows: most.slice(0, SHELF.size) },
+    { id: "lately", title: "Not played lately", note: "Played often, but not in the last three months",
+      rows: most.slice(SHELF.size).filter((t) => t.last_played && t.last_played < old).slice(0, SHELF.size) }, // (not those on the shelf above)
+    { id: "never", title: "Never played", note: "A new pick each day",
+      rows: pickShuffled((least.rows || []).filter((t) => !t.plays), SHELF.size, dayNumber()) },
+  ].filter((s) => s.rows.length >= SHELF.least);
+}
+const showsShelves = (page) => page.favKind === "tracks" && !page.q && !page.start && !(page.items && !page.items.length);
+const trackShelvesBoxHTML = (page) => (showsShelves(page) ? `<div class="tshelves" id="tShelves" aria-label="Your listening"></div>` : "");
+function trackShelvesHTML(shelves) {
+  return shelves.map((s) => `<section class="shelf tshelf" data-shelf="${s.id}">
+    <div class="shelf-head">
+      <h2>${esc(s.title)}${s.note ? `<span class="tshelf-note">${esc(s.note)}</span>` : ""}</h2>
+      <span class="shelf-nav">
+        <button class="snav" data-action="shelf-scroll" data-target="tshelf-${s.id}" data-dir="-1" aria-label="Scroll left">${icon("back")}</button>
+        <button class="snav" data-action="shelf-scroll" data-target="tshelf-${s.id}" data-dir="1" aria-label="Scroll right">${icon("chevron")}</button>
+        <button class="more-btn" data-action="tshelf-play" data-shelf="${s.id}">${icon("play")} Play</button>
+      </span>
+    </div>
+    <div class="strip tstrip" id="tshelf-${s.id}">${s.rows.map((t, i) => stripCard({
+      src: thumb(t.image_src, 256), title: clean(t.title), sub: clean(t.artist || ""),
+      kicker: s.id === "never" ? null : `${fmtNum(t.plays)} play${t.plays === 1 ? "" : "s"}`,
+      attrs: `data-action="tshelf-open" data-shelf="${s.id}" data-i="${i}"`,
+      play: `data-action="tshelf-quick" data-shelf="${s.id}" data-i="${i}"`,
+    })).join("")}</div>
+  </section>`).join("");
+}
+// Fill the shelves' box: straight away when they're known for these filters, else once they're read.
+// What's in view stays still when they come in above it.
+async function fillTrackShelves(page) {
+  const box = () => (cur() === page ? view.querySelector("#tShelves") : null);
+  if (!box()) return;
+  const sig = shelvesSig(page);
+  if (!page.shelves || page.shelves.sig !== sig) page.shelves = { sig, read: readShelves(page).catch(() => []) };
+  const shelves = await page.shelves.read, el = box();
+  if (!el || page.shelves.sig !== sig) return;
+  page.shelves.list = shelves;
+  const was = el.offsetHeight, scrolled = view.scrollTop > 0;
+  el.innerHTML = trackShelvesHTML(shelves);
+  if (scrolled) view.scrollTop += el.offsetHeight - was;
+}
+const shelfOf = (a) => { const page = cur(), s = page && page.shelves && (page.shelves.list || []).find((x) => x.id === a.dataset.shelf); return s ? s.rows : []; };
+ACTIONS["tshelf-open"] = (a) => showFavTrackActions({ items: shelfOf(a) }, Number(a.dataset.i), a, SHELF.size);
+ACTIONS["tshelf-quick"] = (a) => { const t = shelfOf(a)[Number(a.dataset.i)]; if (t) playTracks([t.key], "now", `Playing ${clean(t.title)}`); };
+ACTIONS["tshelf-play"] = (a) => {
+  const rows = shelfOf(a), title = a.closest(".shelf").querySelector("h2").firstChild.textContent;
+  if (rows.length) playTracks(rows.map((t) => t.key), "now", `Playing ${title}: ${rows.length} tracks`);
+};
+
+/* ---------- the listening mosaic ----------
+   The other way to show Tracks (the button beside its title, or Settings): the tracks you've played most,
+   SHELF.top of them, as a mosaic of their covers, larger the more you've played them. They keep the
+   order of their plays, left to right and down, as near as the sizes allow (the grid fills its gaps
+   with the smaller ones that come next). Point at one for its name, artist and plays; click for its
+   menu. With the list's filters: favourites only, or one artist's tracks. */
+
+const Mosaic = { on: lsGet("roonweb.wall.tracks") === "on" };
+const tracksMosaicOn = (page) => Mosaic.on && page && page.favKind === "tracks";
+function setTracksMosaic(on) { Mosaic.on = on; lsSet("roonweb.wall.tracks", onOff(on)); }
+function tracksMosaicToggleHTML() {
+  const on = Mosaic.on, label = on ? "Listening mosaic; show the table again" : "Show your most played as a mosaic";
+  return `<button class="fav-toggle wall-toggle${on ? " on" : ""}" data-action="tracks-mosaic" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon("wall")}</button>`;
+}
+ACTIONS["tracks-mosaic"] = () => {
+  const page = cur();
+  if (!page || page.favKind !== "tracks") return;
+  setTracksMosaic(!Mosaic.on);
+  Library.frame = null; // the title row too, for its button
+  render();
+  view.scrollTop = 0;
+  const btn = view.querySelector('[data-action="tracks-mosaic"]');
+  if (btn) btn.focus({ preventScroll: true });
+};
+// How many squares a track's picture takes across (and down): the most played few the most
+const mosaicSpan = (rank, n) => (rank < Math.max(1, Math.round(n * .012)) ? 3 : rank < Math.round(n * .12) ? 2 : 1);
+const mosaicBoxHTML = `<div class="lmosaic-wrap"><div class="lmosaic" aria-label="Your most played tracks"><div class="spinner"></div></div></div>`;
+function mosaicTileHTML(t, i, n) {
+  const span = mosaicSpan(i, n), src = thumb(t.image_src, span > 1 ? 640 : 300), name = clean(t.title);
+  return `<button class="lm-tile lm-s${span}${isPlayingTrack(t) ? " playing" : ""}" data-action="lm-open" data-i="${i}" data-title="${esc(name)}" data-album="${esc(clean(t.album || ""))}" aria-label="${esc(name)}, ${esc(clean(t.artist || ""))}, ${fmtNum(t.plays)} plays">
+    ${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="">` : `<span class="lm-none">${esc(name)}</span>`}
+    <span class="lm-over"><b>${esc(name)}</b><span>${esc(clean(t.artist || ""))}</span><span class="lm-plays">${fmtNum(t.plays)} play${t.plays === 1 ? "" : "s"}</span></span>
+  </button>`;
+}
+async function drawTracksMosaic(page) {
+  const box = () => (cur() === page ? view.querySelector(".lmosaic") : null);
+  const sig = shelvesSig(page), rows = await mostPlayed(page).catch(() => []), el = box();
+  if (!el || shelvesSig(page) !== sig) return;
+  page.mosaic = rows;
+  el.innerHTML = rows.length ? rows.map((t, i) => mosaicTileHTML(t, i, rows.length)).join("")
+    : `<div class="empty"><p>Nothing played yet${page.only || !page.all ? " here" : ""}. Play some tracks and they’ll show up here, larger the more you play them.</p></div>`;
+  el.classList.toggle("none", !rows.length);
+  const sub = view.querySelector(".page-sub");
+  if (sub && rows.length) sub.textContent = `Your ${fmtNum(rows.length)} most played ${rows.length === 1 ? "track" : "tracks"}${page.all ? "" : " among your favourites"}, larger the more you’ve played them`;
+}
+ACTIONS["lm-open"] = (a) => { const page = cur(); if (page && page.mosaic) showFavTrackActions({ items: page.mosaic }, Number(a.dataset.i), a, SHELF.top); };

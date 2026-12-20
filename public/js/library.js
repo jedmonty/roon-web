@@ -346,12 +346,13 @@ function renderFavourites(page) {
   else if (isWall(page)) body = `<div class="fgrid">${head}${list(wallBoxHTML)}</div>`;
   else if (page.favKind === "albums") body = `<div class="fgrid">${head}${list(cardGrids(page, favAlbumCardHTML))}</div>`;
   else if (page.favKind === "artists") body = `<div class="fgrid">${head}${list(cardGrids(page, libArtistCardHTML))}</div>`;
-  else body = tracksTableHTML(page, head, earlier);
+  else if (tracksMosaicOn(page)) body = mosaicBoxHTML; // tracks-view.js
+  else body = trackShelvesBoxHTML(page) + tracksTableHTML(page, head, earlier);
   windowing.reset();
   // The title and the filter box are drawn once and stay, so typing in the box is never interrupted.
   if (!Library.frame || Library.frame.page !== page || !Library.frame.el.isConnected) {
     view.innerHTML = `<div class="page wide${FULL_WIDTH.has(page.favKind) ? " full" : ""}">
-      <div class="title-row"><h1 class="page-title">${esc(title)}</h1><span class="title-btns">${FAV_PAGES[page.favKind] ? favToggleHTML(page.favKind, page.only ? !page.all : undefined) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) + sidewaysToggleHTML(wallId(page)) : ""}${page.favKind === "tracks" ? tracksPlayHTML() : ""}</span>
+      <div class="title-row"><h1 class="page-title">${esc(title)}</h1><span class="title-btns">${FAV_PAGES[page.favKind] ? favToggleHTML(page.favKind, page.only ? !page.all : undefined) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) + sidewaysToggleHTML(wallId(page)) : ""}${page.favKind === "tracks" ? tracksMosaicToggleHTML() + tracksPlayHTML() : ""}</span>
         <label class="lib-filter">${icon("search")}<input id="libFilter" type="search" placeholder="Filter ${unit}s" aria-label="Filter ${unit}s" value="${esc(page.q)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label></div>
       <p class="page-sub" role="status"></p>
       <div class="fav-body"></div>
@@ -360,11 +361,13 @@ function renderFavourites(page) {
   }
   const frame = Library.frame.el, bodyEl = frame.querySelector(".fav-body");
   frame.querySelector(".page-sub").textContent = items ? `${fmtNum(page.total)} ${what}${page.total === 1 ? "" : "s"}${page.q ? ` matching “${page.q}”` : ""}` : page.all ? "" : "Favourites";
-  keepFocus(bodyEl, () => { bodyEl.innerHTML = body + (items && moreBelow(page) && !across ? sentinelHTML("fSentinel") : ""); });
+  keepFocus(bodyEl, () => { bodyEl.innerHTML = body + (items && moreBelow(page) && !across && !tracksMosaicOn(page) ? sentinelHTML("fSentinel") : ""); });
   fitStrip();
   if (view.querySelector(".wall")) drawWall(page);
   else if (view.querySelector(".ftable")) { windowing.watch(view.querySelector(".ftable")); fitTrackHead(); }
   else watchCards();
+  if (view.querySelector(".lmosaic")) drawTracksMosaic(page);
+  fillTrackShelves(page);
   pager.watch(page, "#fSentinel", () => loadFavourites(page, false));
   pagerBefore.watch(page, "#fEarlier", () => loadEarlier(page));
 }

@@ -8,6 +8,13 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **After A–Z, the list scrolls back as well as on**: what comes before the letter loads by itself as you scroll up (or left, scrolling across), with what you're looking at kept still, instead of waiting behind a *Show earlier* button. The letter's covers still start a row of their own.
 
 ### Added
+- **Shelves at the top of Tracks**: three short rows of covers above the table:
+  - *Your most played*;
+  - *Not played lately*: played often, but not in the last three months;
+  - *Never played*: a new pick each day.
+
+  Each has *Play* for the whole row; a cover's play button plays that track, and a click on it gives its menu. They follow the favourites heart and an artist's *All tracks*, and are left out while the filter box is in use or the list was opened at a letter.
+- **A listening mosaic on Tracks**: the button beside the title (or *Layout* on the Settings page) shows your 200 most played tracks as a mosaic of their covers, larger the more you've played them, most played first. Point at one for its name, artist and plays; click it for Play Now, Play From Here, Add Next and Queue. Remembered per browser.
 - **A livelier Tracks page**:
   - **Sorted by album**, each album's tracks come under its cover, shown once and large, with the album's name, artist and year above them. The cover stays beside its tracks as they scroll past, and opens the album. Sorted by artist, tracks are grouped the same way when Roon keeps each album's tracks together.
   - **Headings in the list** that stay at the top while their tracks pass under them: a letter (by name), a year (by year), a time (by last played: *Today*, *Yesterday*, *This week*, then each month for a year, then each year) or a count of plays (by plays).

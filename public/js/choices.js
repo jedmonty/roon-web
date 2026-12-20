@@ -34,6 +34,8 @@ const listChoices = (id) => {
       get: () => onOff(Wall.on[id]), set: (v) => setWall(id, v === "on") },
     { id: `sideways-${id}`, name: "Scrolling", options: [["off", "Vertical"], ["on", "Horizontal"]],
       get: () => onOff(Sideways.on[id]), set: (v) => setSideways(id, v === "on") }] : []),
+    ...(id === "tracks" ? [{ id: "wall-tracks", name: "Layout", options: [["off", "Table"], ["on", "Listening mosaic"]], note: "The mosaic shows your most played tracks",
+      get: () => onOff(Mosaic.on), set: (v) => setTracksMosaic(v === "on") }] : []),
     ...(sort ? [
       { id: `sort-${id}`, name: "Sort by", list: () => Object.entries(sort), get: () => libSort(id).by, set: (by) => save({ by, ...(mostFirst(id, by) ? { asc: false } : {}) }) },
       { id: `order-${id}`, name: "Order", options: [["asc", "Ascending"], ["desc", "Descending"]], get: () => (libSort(id).asc ? "asc" : "desc"), set: (v) => save({ asc: v === "asc" }) },

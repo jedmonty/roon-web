@@ -109,7 +109,7 @@ test("the button beside the title turns Albums into a wall: covers only, in the 
   assert.equal(c.window.localStorage.getItem("roonweb.wall.albums"), "off");
 });
 
-test("each page remembers its own; Tracks has no wall; the albums of a genre or decade are shown as Albums is", async (t) => {
+test("each page remembers its own; Tracks has its listening mosaic instead of a wall; the albums of a genre or decade are shown as Albums is", async (t) => {
   const c = await boot(t, { storage: { "roonweb.wall.albums": "on" } });
   await open(c, "albums");
   assert.ok(c.$(".wt"));
@@ -117,7 +117,8 @@ test("each page remembers its own; Tracks has no wall; the albums of a genre or 
   assert.ok(c.$(".card") && !c.$(".wt"));
   c.click('[data-action="nav"][data-id="tracks"]');
   await c.until(() => c.$(".frow"));
-  assert.equal(c.$(".wall-toggle"), null);
+  assert.equal(c.$('[data-action="wall-toggle"]'), null);
+  assert.ok(c.$('[data-action="tracks-mosaic"]'));
   c.run("openNarrowed({ decade: 2000 }); 0");
   await c.until(() => c.$(".wt"));
   c.click(".wall-toggle");

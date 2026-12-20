@@ -153,3 +153,101 @@ test("Play and Shuffle play the whole list, as it's sorted and filtered", async 
   assert.equal(call.query.q, "song");
   await c.until(() => /Shuffling 250 tracks/.test(c.text("#toast") || ""));
 });
+
+/* ---------- shelves and the listening mosaic ---------- */
+
+// 40 invented tracks: the first 30 played (30 times down to once), every third of those not for a year; 10 never played
+const LIB = Array.from({ length: 40 }, (_, i) => ({
+  key: `k${i}`, title: `Tune ${String(i).padStart(2, "0")}`, artist: `Band ${i % 5}`, album: `Record ${Math.floor(i / 4)}`, album_artist: `Band ${i % 5}`,
+  plays: i < 30 ? 30 - i : 0, last_played: i < 30 ? NOW - (i % 3 === 0 ? 400 : 2) * DAY : null, length: "3:00", image_src: `/img/t${i}`,
+}));
+async function bootLib(t, { storage = {}, rows = LIB } = {}) {
+  const c = await bootClient({
+    zones: [makeZone()],
+    storage: { "roonweb.sort.tracks": JSON.stringify({ by: "title", asc: true }), ...storage },
+    routes: {
+      "GET /api/favourites": (req) => {
+        const { sort, asc, offset = 0 } = req.query, out = rows.slice();
+        if (sort === "most_played") out.sort((a, b) => (a.plays - b.plays) * (asc === "1" ? 1 : -1));
+        return { total: out.length, rows: out.slice(Number(offset), Number(offset) + 100) };
+      },
+      "/api/favourites/play": () => ({ ok: true }),
+    },
+  });
+  t.after(c.close);
+  c.run('S.zoneId = S.zoneId || "z1"');
+  c.click('[data-action="nav"][data-id="tracks"]');
+  await c.until(() => c.$(".ftable .frow, .lmosaic"));
+  return c;
+}
+const shelf = (c, id) => c.$$(`[data-shelf="${id}"] .strip-card .card-title`).map((x) => x.textContent);
+
+test("shelves above the table: most played, not played lately, never played", async (t) => {
+  const c = await bootLib(t);
+  await c.until(() => c.$$(".tshelf").length === 3);
+  assert.deepEqual(c.$$(".tshelf h2").map((h) => h.firstChild.textContent), ["Your most played", "Not played lately", "Never played"]);
+  assert.deepEqual(shelf(c, "most"), LIB.slice(0, 16).map((x) => x.title), "the 16 played most, most first");
+  assert.equal(c.$('[data-shelf="most"] .kicker').textContent, "30 plays");
+  assert.deepEqual(shelf(c, "lately"), ["Tune 18", "Tune 21", "Tune 24", "Tune 27"], "played often but long ago, and not already on the shelf above");
+  const never = shelf(c, "never");
+  assert.equal(never.length, 10);
+  assert.ok(never.every((n) => Number(n.slice(5)) >= 30), "only tracks never played");
+  assert.notDeepEqual(never, never.slice().sort(), "in a shuffled order");
+  assert.ok(c.$("#tShelves + .ftable"), "above the table");
+});
+
+test("a shelf plays: all of it, one track, or the track's menu", async (t) => {
+  const c = await bootLib(t);
+  await c.until(() => c.$('[data-action="tshelf-play"][data-shelf="most"]'));
+  c.click('[data-action="tshelf-play"][data-shelf="most"]');
+  await c.until(() => c.callsTo("/api/favourites/play").length === 1);
+  assert.deepEqual(c.callsTo("/api/favourites/play")[0].body.keys, LIB.slice(0, 16).map((x) => x.key));
+  assert.equal(c.callsTo("/api/favourites/play")[0].body.mode, "now");
+  c.click('[data-action="tshelf-quick"][data-shelf="lately"][data-i="1"]');
+  await c.until(() => c.callsTo("/api/favourites/play").length === 2);
+  assert.deepEqual(c.callsTo("/api/favourites/play")[1].body.keys, ["k21"]);
+  c.click('[data-action="tshelf-open"][data-shelf="most"][data-i="0"]');
+  await c.until(() => c.$("#popover button"));
+  assert.ok(c.$$("#popover button").some((b) => b.textContent.includes("Play From Here")));
+});
+
+test("no shelves while filtering, nor when too few tracks for them", async (t) => {
+  const c = await bootLib(t);
+  await c.until(() => c.$$(".tshelf").length === 3);
+  c.run('cur().q = "Tune"; Library.frame = null; renderFavourites(cur())');
+  assert.equal(c.$("#tShelves"), null);
+  const few = await bootLib(t, { rows: LIB.slice(27, 33) }); // three played, three not
+  await few.until(() => few.run("!!(cur().shelves && cur().shelves.list)"));
+  assert.equal(few.$$(".tshelf").length, 0, "fewer than four for each");
+});
+
+test("the listening mosaic: the most played, larger the more they've been played", async (t) => {
+  const c = await bootLib(t);
+  c.click('[data-action="tracks-mosaic"]');
+  await c.until(() => c.$(".lm-tile"));
+  assert.equal(c.run('localStorage.getItem("roonweb.wall.tracks")'), "on", "remembered");
+  assert.equal(c.$(".ftable"), null, "in place of the table");
+  assert.equal(c.$("#fSentinel"), null, "and loads no more of the list");
+  const tiles = c.$$(".lm-tile");
+  assert.equal(tiles.length, 30, "only tracks that have been played");
+  assert.deepEqual(tiles.slice(0, 3).map((x) => x.dataset.title), ["Tune 00", "Tune 01", "Tune 02"], "most played first");
+  const size = (x) => Number(x.className.match(/lm-s(\d)/)[1]);
+  assert.deepEqual(tiles.map(size), [...tiles.map(size)].sort((a, b) => b - a), "never smaller before larger");
+  assert.equal(size(tiles[0]), 3);
+  assert.equal(size(tiles.at(-1)), 1);
+  assert.match(tiles[0].getAttribute("aria-label"), /Tune 00, Band 0, 30 plays/);
+  assert.match(c.text(".page-sub"), /Your 30 most played tracks/);
+  c.click(tiles[4]);
+  await c.until(() => c.$("#popover button"));
+  assert.match(c.text("#popover"), /Tune 04/);
+  c.click('[data-action="tracks-mosaic"]');
+  await c.until(() => c.$(".ftable .frow"));
+  assert.equal(c.run('localStorage.getItem("roonweb.wall.tracks")'), "off");
+});
+
+test("the mosaic with nothing played says so; the choice is on the Settings page too", async (t) => {
+  const c = await bootLib(t, { storage: { "roonweb.wall.tracks": "on" }, rows: LIB.slice(30) });
+  await c.until(() => c.$(".lmosaic .empty"));
+  assert.match(c.text(".lmosaic"), /Nothing played yet/);
+  assert.ok(c.run('listChoices("tracks").some((x) => x.id === "wall-tracks")'));
+});

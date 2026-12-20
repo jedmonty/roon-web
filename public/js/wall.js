@@ -7,7 +7,7 @@
    list in the same order, left to right and down, as pictures of different sizes; one opens what it
    shows, as its cover does, and says what that is when you point at it. What has no picture isn't on it (a line at the end says how many).
    In a list sorted by a name, a tile with the letter comes before the first picture of each letter; in albums sorted by year, one with
-   the decade. (Below, `letter` is what such a tile says, whichever it is.) */
+   the year. (Below, `letter` is what such a tile says, whichever it is.) */
 const WALL = {
   square: 150, share: .052,  // how wide a square is, about: this, or on a very wide page this share of it
   phone: 108, narrow: 600,   // …and on a page narrower than `narrow`
@@ -133,8 +133,8 @@ const wallWidth = (el) => el.getBoundingClientRect().width; // not rounded: thou
 
 /* The letters: worked out from the names around each row (sort-letters.js), as the A–Z button does. */
 const LETTER_ROWS = 300; // how many rows before (or after) the new ones are read along, to tell
-// How a list sorted by name, or by year, has letters or decades. of(x): what a row is sorted by; ranks(rows, asc):
-// which letter or decade each is under, as a number, or null for a row that's out of place; sign(rank): what the
+// How a list sorted by name, or by year, has letters or years. of(x): what a row is sorted by; ranks(rows, asc):
+// which letter or year each is under, as a number, or null for a row that's out of place; sign(rank): what the
 // tile says; doubt(rows, ranks, before, step): from which of the rows on it could change once more come in
 // (rows.length: none), where `before` is the rank of what comes before them.
 const byName = (of) => ({
@@ -149,8 +149,7 @@ const byName = (of) => ({
 });
 const NO_YEAR = [-1, 1e5]; // albums without a year come before all others, or after them
 const BY_YEAR = {
-  of: (x) => (x.year >= 1000 ? x.year : null), sign: (r) => (NO_YEAR.includes(r) ? "No year" : `${r}s`),
-  ranks: (years, asc) => yearsInOrder(years, asc).map((y) => (y === null || NO_YEAR.includes(y) ? y : Math.floor(y / 10) * 10)),
+  of: (x) => (x.year >= 1000 ? x.year : null), sign: (r) => (NO_YEAR.includes(r) ? "No year" : String(r)), ranks: yearsInOrder,
   // A few without a year after others: the ones at the end of the list, or just out of place?
   doubt: (years, ranks, before, step) => {
     const last = ranks.filter((r) => r === NO_YEAR[step > 0 ? 1 : 0]).length;
@@ -158,7 +157,7 @@ const BY_YEAR = {
   },
 };
 // The years that make the longest run in order; null for the others. (An album sorted by another date than
-// the year it shows, between its neighbours, doesn't start a decade.)
+// the year it shows, between its neighbours, doesn't get a tile for it.)
 function yearsInOrder(years, asc) {
   const sign = asc ? 1 : -1, ends = []; // ends[n]: the lowest end of a run of n + 1
   years.forEach((year, row) => {
@@ -180,7 +179,7 @@ function wallSort(page) {
   if (page.favKind === "albums" && by === "released") return { ...BY_YEAR, asc };
   return (BY_NAME[page.favKind] || []).includes(by) ? { ...byName((x) => x[by]), asc } : null;
 }
-// Adds where letters (or decades) start among the places from…to. Each once: where the list starts halfway
+// Adds where letters (or years) start among the places from…to. Each once: where the list starts halfway
 // a letter (Show earlier), that one waits for its first rows. Returns where the letters are certain up to:
 // when all that's loaded ends with a hundred albums by "The Lanterns", only the next artist shows whether
 // those are under L or T.
@@ -247,7 +246,7 @@ function layWall(page, el, entries) {
 }
 
 const wallArea = (t) => `grid-area:${t.r + 1} / ${t.c + 1} / span ${t.h} / span ${t.w}`;
-const wallLetterHTML = (t) => `<div class="wl${t.letter.length > 1 ? " decade" : ""}" role="heading" aria-level="2" style="${wallArea(t)}"${t.letter === "#" ? ' aria-label="Numbers and symbols"' : t.letter === "…" ? ' aria-label="Other alphabets"' : ""}>${t.letter}</div>`;
+const wallLetterHTML = (t) => `<div class="wl${t.letter.length > 1 ? " year" : ""}" role="heading" aria-level="2" style="${wallArea(t)}"${t.letter === "#" ? ' aria-label="Numbers and symbols"' : t.letter === "…" ? ' aria-label="Other alphabets"' : ""}>${t.letter}</div>`;
 function wallTileHTML(page, t, { x, i }) {
   const id = wallId(page), album = id === "albums", name = clean(x.title || x.name), by = album ? clean(x.artist || x.subtitle || "") : "";
   const open = page.kind === "list" ? `data-i="${i}"${album ? "" : ' data-round="1"'}` : album ? `data-fav-open="${i}"` : `data-lib-artist="${i}"`;

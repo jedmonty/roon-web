@@ -97,6 +97,8 @@ function renderList(page) {
   </div>`;
   setTitle(title);
   if (hasHero) fitHeroArt();
+  page.photo = photoKeyOf(page); // an artist's large photo starts with Roon's own
+  if (artKind === "artist") rotatePhotos(page);
   page.playItem = playItem;
   renderListBody(page);
   loadPageHeart(page);

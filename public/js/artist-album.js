@@ -237,13 +237,76 @@ function sideCoverBtnHTML(kind) {
   return `<button class="side-cover-btn" data-action="side-cover" data-kind="${kind}" aria-label="${label}" title="${label}">${icon("resize")}</button>`;
 }
 // lazy: a browser that isn't showing the large picture doesn't download it
-const sideCoverHTML = (kind, src) => (wideLayouts() ? `<aside class="side-cover"><span class="side-cover-box"><img src="${esc(src)}" alt="" loading="lazy">${sideCoverBtnHTML(kind)}</span></aside>` : "");
+const sideCoverHTML = (kind, src) => (wideLayouts() ? `<aside class="side-cover"><div class="side-cover-stack"><span class="side-cover-box"><img src="${esc(src)}" alt="" loading="lazy">${sideCoverBtnHTML(kind)}</span></div></aside>` : "");
 // Artist photos (and some covers) aren't square: give the frame the picture's
 // own shape, so all of it shows and the button sits on its corner.
 view.addEventListener("load", (e) => {
   const box = e.target.closest && e.target.closest(".side-cover-box");
   if (box && e.target.naturalWidth) box.style.setProperty("--ar", (e.target.naturalWidth / e.target.naturalHeight).toFixed(4));
 }, true); // load doesn't bubble
+
+/* An artist's large photo takes turns with others: the three largest there are, in pixels, of Roon's own and
+   the ones Now Playing's slideshow uses (the connector finds and measures them). Only looked up while the
+   large photo is showing. It waits while you point at it or tab to it, so its credit and button stay put.
+   page.photos: largest first, undefined until asked, null while on their way; page.photo: the one showing. */
+const SidePhotos = {
+  on: lsGet("roonweb.artistphotos") !== "off", // the Settings page
+  turns: 3,
+  every: 10000,  // how long each shows
+  after: 1000,   // pages only passed through don't ask
+  timer: null,
+};
+const photoId = (p) => p.key || p.url;
+const photoKeyOf = (page) => page.list.image_key || (page.from && page.from.image_key) || ""; // Roon's own, which the page starts with
+const sideCoverShows = () => { const el = view.querySelector(".side-cover"); return !!el && getComputedStyle(el).display !== "none"; };
+async function rotatePhotos(page) {
+  clearInterval(SidePhotos.timer);
+  if (!SidePhotos.on || !page || page.kind !== "list" || !page.round || cur() !== page || !sideCoverShows()) return;
+  if (page.photos === null) return;
+  if (!page.photos) {
+    page.photos = null;
+    let found;
+    await new Promise((done) => setTimeout(done, SidePhotos.after));
+    if (cur() === page) {
+      try { found = (await api(`/api/artist-images/largest?${new URLSearchParams({ name: pageTitle(page), key: photoKeyOf(page) })}`)).photos; } catch { /* asked again next time */ }
+    }
+    page.photos = found;
+    if (!found || cur() !== page) return;
+  }
+  clearInterval(SidePhotos.timer);
+  SidePhotos.timer = setInterval(() => nextPhoto(page), SidePhotos.every);
+}
+function nextPhoto(page) {
+  const stack = view.querySelector(".side-cover-stack");
+  if (cur() !== page || !stack) return clearInterval(SidePhotos.timer);
+  if (document.hidden || !sideCoverShows() || stack.matches(":hover") || stack.querySelector(":focus-visible")) return; // (a click on the button isn't :focus-visible)
+  const turns = page.photos.slice(0, SidePhotos.turns), at = turns.findIndex((p) => photoId(p) === page.photo);
+  const next = turns[(at + 1) % turns.length];
+  if (!next || photoId(next) === page.photo) return;
+  const im = new Image();
+  im.alt = "";
+  im.onerror = () => { page.photos = page.photos.filter((p) => p !== next); }; // the next largest takes its place
+  im.onload = () => { if (cur() === page && stack.isConnected) showPhoto(page, stack, next, im); };
+  im.src = next.key ? img(next.key, 1500) : next.url;
+}
+// The new one fades in over the old one, each in a frame of its own shape.
+function showPhoto(page, stack, photo, im) {
+  const credit = [photo.credit, photo.width && `${photo.width}×${photo.height}`].filter(Boolean).join(" · ");
+  const box = document.createElement("span");
+  box.className = "side-cover-box off";
+  if (im.naturalWidth) box.style.setProperty("--ar", (im.naturalWidth / im.naturalHeight).toFixed(4));
+  box.innerHTML = (photo.credit ? `<a class="side-credit" ${photo.page ? `href="${esc(photo.page)}" target="_blank" rel="noopener noreferrer"` : ""} title="${esc(credit)}">${esc(photo.credit)}</a>` : "") + sideCoverBtnHTML("artist");
+  box.prepend(im);
+  const old = [...stack.children];
+  stack.append(box);
+  box.getBoundingClientRect(); // so that it fades in
+  box.classList.remove("off");
+  old.forEach((e) => e.classList.add("off"));
+  setTimeout(() => old.forEach((e) => e.remove()), 1500); // after the fade (app.css)
+  page.photo = photoId(photo);
+}
+// A wider window, or the photo's button, can bring the large photo on
+matchMedia("(min-aspect-ratio: 4/3) and (min-width: 1200px)").addEventListener("change", () => rotatePhotos(cur()));
 
 Object.assign(ACTIONS, {
   "side-cover": (a) => {
@@ -255,8 +318,9 @@ Object.assign(ACTIONS, {
     page.classList.toggle("side-cover-left", next === "left");
     for (const b of page.querySelectorAll(".side-cover-btn")) b.outerHTML = sideCoverBtnHTML(kind);
     fitHeroArt(); // the banner's width changed
+    if (kind === "artist") rotatePhotos(cur());
     // Keep the keyboard on the button that's showing now.
-    const btn = page.querySelector(next === "off" ? ".hero .side-cover-btn" : ".side-cover .side-cover-btn");
+    const btn = page.querySelector(next === "off" ? ".hero .side-cover-btn" : ".side-cover-box:not(.off) .side-cover-btn");
     if (btn) btn.focus({ preventScroll: true });
   },
   "toggle-list-art": (a) => {

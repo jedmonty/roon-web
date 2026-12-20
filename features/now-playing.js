@@ -107,6 +107,23 @@ router.get("/api/artist-images", wrap(async (req, res) => {
   res.json({ artist: name, ...(await forTabs(await fetchArtistImages(name), keys)) });
 }));
 
+// The same photos for an artist's page: the largest first (in pixels), Roon's own among them (as its
+// key), each picture once. A few more than the page shows, in case one doesn't load there.
+const LARGEST = 6;
+async function largestPhotos(found, key) {
+  const { images, credits = {}, pages = {}, prints = {} } = found;
+  const roon = key ? [{ ...((await roonPrint(key)) || {}), id: `roon:${key}`, key }] : [];
+  const pixels = (p) => (p.width * p.height) || 0; // one that couldn't be measured goes last
+  return keepDistinct([...roon, ...images.map((u) => ({ ...(prints[u] || {}), id: u, url: u }))])
+    .sort((a, b) => pixels(b) - pixels(a)).slice(0, LARGEST)
+    .map(({ key: k, url, width, height }) => ({ ...(k ? { key: k } : { url, credit: credits[url] || "", page: pages[url] || null }), width: width || null, height: height || null }));
+}
+router.get("/api/artist-images/largest", wrap(async (req, res) => {
+  const name = primaryArtist(req.query.name);
+  const [key] = roonKeys([String(req.query.key || "")]);
+  res.json({ artist: name || null, photos: name ? await largestPhotos(await fetchArtistImages(name), key) : [] });
+}));
+
 /* ---------- technical details of what's playing ---------- */
 
 // The official API has no format info. deep-roon's now-playing gives every
@@ -289,4 +306,4 @@ const known = () => ({
   signal_paths_known: Object.keys(signalPaths).length,
 });
 
-module.exports = { router, watchZone, devicesByZoneId, welcomeMessages, known, forTabs };
+module.exports = { router, watchZone, devicesByZoneId, welcomeMessages, known, forTabs, largestPhotos };

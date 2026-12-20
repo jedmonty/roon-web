@@ -95,3 +95,18 @@ test("against Roon's own artist images: the bigger copy stays, a smaller Roon im
   assert.deepEqual(none.images, found.images);
   assert.deepEqual(none.hideKeys, []);
 });
+
+test("for an artist's page: the largest first in pixels, Roon's own among them, each picture once, with credits", async () => {
+  const { state } = await startServer();
+  const { largestPhotos } = require("../../features/now-playing");
+  const images = { mine: await photo(6, 1000, 1000), copy: await photo(1, 500, 375) };
+  state.image = { get_image: (k, opts, cb) => (images[k] ? cb(false, "image/jpeg", images[k]) : cb("NotFound")) };
+  const found = { images: ["https://w/unmeasured", "https://w/small", "https://w/tall", "https://w/one"], credits: { "https://w/tall": "Photo: Ann" }, pages: { "https://w/tall": "https://w/about" }, prints: {
+    "https://w/small": await photoPrint(await photo(5, 600, 600)), "https://w/tall": await photoPrint(await photo(2, 1000, 1500)), "https://w/one": await photoPrint(await photo(1, 800, 600)) } };
+  const r = await largestPhotos(found, "mine");
+  assert.deepEqual(r.map((p) => [p.key || p.url, p.width, p.height]), [["https://w/tall", 1000, 1500], ["mine", 1000, 1000], ["https://w/one", 800, 600], ["https://w/small", 600, 600], ["https://w/unmeasured", null, null]]);
+  assert.deepEqual([r[0].credit, r[0].page], ["Photo: Ann", "https://w/about"]);
+  assert.equal(r[0].hash, undefined, "fingerprints stay here");
+  assert.ok(!(await largestPhotos(found, "copy")).some((p) => p.key), "a smaller copy of the same picture goes");
+  assert.deepEqual(await largestPhotos({ images: [] }), []);
+});

@@ -114,7 +114,7 @@ test("the choices are grouped by what they're about, each once", async (t) => {
   assert.deepEqual(c.$$(".choice-group").map((g) => [g.querySelector("h3").textContent, ids(g)]), [
     ["General", "theme wide zone clear-recent"],
     ["Albums", "fav-albums wall-albums sort-albums order-albums hero-album side-album art-album blind-album"],
-    ["Artists", "fav-artists wall-artists sort-artists order-artists hero-artist side-artist art-artist blind-artist"],
+    ["Artists", "fav-artists wall-artists sort-artists order-artists hero-artist side-artist turns-artist art-artist blind-artist"],
     ["Composers", "fav-composers wall-composers"],
     ["Tracks", "fav-tracks sort-tracks order-tracks"],
     ["Now Playing", "npcover slideshow lyrics quiet"],
@@ -153,6 +153,8 @@ test("a choice changed there is saved where the rest of the app reads it", async
     NowPlaying.slideshowOn, NowPlaying.quietOn, Library.favOn.composers, JSON.stringify(libSort("tracks")), S.zoneId].join()`),
   '1,0,off,right,true,true,2,false,true,true,{"by":"most_played","asc":false},z2');
   assert.equal(c.document.documentElement.dataset.theme, "dark");
+  pick(c, "turns-artist", "off");
+  assert.deepEqual(c.run(`[SidePhotos.on, localStorage.getItem("roonweb.artistphotos")].join()`), "false,off");
   pick(c, "theme", "auto");
   assert.equal(c.document.documentElement.dataset.theme, undefined, "follows the device again");
   // Both ways back to where they were

@@ -15,6 +15,8 @@ const pageChoices = (kind) => {
       get: () => String(heroSize(kind)), set: (v) => lsSet(heroSizeKey(kind), v) },
     { id: `side-${kind}`, name: album ? "Large cover" : "Large photo", note: "In the wide screen layout", needs: wideLayouts, options: [["left", "Left"], ["right", "Right"], ["off", "Off"]],
       get: () => sideCoverState(kind), set: (v) => lsSet(sideCoverKey(kind), v) },
+    ...(album ? [] : [{ id: "turns-artist", name: "Large photo changes", note: "Between the three largest photos found", needs: wideLayouts, options: ON_OFF,
+      get: () => onOff(SidePhotos.on), set: (v) => { SidePhotos.on = v === "on"; lsSet("roonweb.artistphotos", v); } }]),
     { id: `art-${kind}`, name: album ? "Cover behind the tracks" : "Photo behind the albums", options: ON_OFF,
       get: () => onOff(listArtOn(kind)), set: (v) => lsSet(listArtKey(kind), v) },
     { id: `blind-${kind}`, name: album ? "Review" : "Biography", options: [["open", "Shown"], ["closed", "Folded away"]],

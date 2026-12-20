@@ -73,7 +73,8 @@ function stripCard({ src, round = false, title, sub, kicker, attrs, play }) {
    Long lists (browse lists, Albums / Artists / Tracks, History) load 100
    rows at a time. Each draws an end-of-list marker (a "sentinel", followed by
    a spinner) while there's more; the pager loads the next page when the marker
-   comes within LIST_AHEAD of the bottom of the view. Only the page showing
+   comes within LIST_AHEAD of the bottom of the view (or of the right end of a
+   strip scrolling across, sideways.js). Only the page showing
    loads, so one watcher serves them all. */
 const LIST_AHEAD = "2000px";
 const pager = {
@@ -85,7 +86,7 @@ const pager = {
     if (!s) return;
     this.observer = new IntersectionObserver((en) => {
       if (en.some((x) => x.isIntersecting) && cur() === page) load();
-    }, { root: view, rootMargin: LIST_AHEAD });
+    }, { root: s.closest(".hstrip") || view, rootMargin: LIST_AHEAD });
     this.observer.observe(s);
   },
   // After rows were added to the end: drop the marker (and its spinner) when
@@ -100,7 +101,8 @@ const pager = {
       s.remove();
       return;
     }
-    if (s.getBoundingClientRect().top - view.getBoundingClientRect().bottom < parseInt(LIST_AHEAD, 10)) {
+    const strip = s.closest(".hstrip"), far = strip ? s.getBoundingClientRect().left - strip.getBoundingClientRect().right : s.getBoundingClientRect().top - view.getBoundingClientRect().bottom;
+    if (far < parseInt(LIST_AHEAD, 10)) {
       setTimeout(() => { if (cur() === page) load(); }, 0);
     } else this.watch(page, sel, load); // afresh: someone quick is back at the end before the browser saw the marker leave, and it wouldn't say so
   },

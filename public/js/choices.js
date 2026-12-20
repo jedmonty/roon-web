@@ -31,7 +31,9 @@ const listChoices = (id) => {
     { id: `fav-${id}`, name: "Show", options: [["off", "All"], ["on", "Favourites only"]],
       get: () => onOff(Library.favOn[id]), set: (v) => { Library.favOn[id] = v === "on"; lsSet(`roonweb.fav.${id}`, v); } },
     ...(FULL_WIDTH.has(id) ? [{ id: `wall-${id}`, name: "Layout", options: [["off", id === "albums" ? "Covers and names" : "Photos and names"], ["on", "Image wall"]],
-      get: () => onOff(Wall.on[id]), set: (v) => setWall(id, v === "on") }] : []),
+      get: () => onOff(Wall.on[id]), set: (v) => setWall(id, v === "on") },
+    { id: `sideways-${id}`, name: "Scrolling", options: [["off", "Vertical"], ["on", "Horizontal"]],
+      get: () => onOff(Sideways.on[id]), set: (v) => setSideways(id, v === "on") }] : []),
     ...(sort ? [
       { id: `sort-${id}`, name: "Sort by", list: () => Object.entries(sort), get: () => libSort(id).by, set: (by) => save({ by, ...(mostFirst(id, by) ? { asc: false } : {}) }) },
       { id: `order-${id}`, name: "Order", options: [["asc", "Ascending"], ["desc", "Descending"]], get: () => (libSort(id).asc ? "asc" : "desc"), set: (v) => save({ asc: v === "asc" }) },

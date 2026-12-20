@@ -168,8 +168,10 @@ async function jumpToLetter(page, letter) {
   } catch (e) { if (wanted()) toast(e.message); }
   finally { if (turn === page.jumps) setBusy(false); }
 }
-// Scroll the title and filter box away, so the list's first row is right under the sort bar.
+// Scroll the title and filter box away, so the list's first row is right under the sort bar. (Across, the strip starts with it.)
 function showListStart() {
+  const strip = stripOf();
+  if (strip) { view.scrollTop = 0; strip.scrollLeft = 0; return; }
   const head = view.querySelector(".fsortbar, .fhead");
   view.scrollTop = 0; // the bar in its own place, not held at the top
   if (head) view.scrollTop = head.getBoundingClientRect().top - view.getBoundingClientRect().top;
@@ -184,9 +186,11 @@ async function loadEarlier(page) {
     if (cur() !== page || gen !== (page.gen || 0)) return;
     page.items = r.rows.slice(0, page.start - from).concat(page.items);
     page.start = from;
-    const below = view.scrollHeight - view.scrollTop; // what was on screen stays there
+    const strip = stripOf(), after = strip ? strip.scrollWidth - strip.scrollLeft : view.scrollHeight - view.scrollTop; // what was on screen stays there
     renderFavourites(page);
-    view.scrollTop = view.scrollHeight - below;
+    const now = stripOf();
+    if (now) now.scrollLeft = now.scrollWidth - after;
+    else view.scrollTop = view.scrollHeight - after;
   } catch (e) { toast(e.message); }
   finally { if (gen === (page.gen || 0)) page.loading = false; }
 }
@@ -266,20 +270,23 @@ function renderFavourites(page) {
     ? `<div class="fhead">${az || "<span></span>"}${sortHead("title")}${sortHead("artist")}${sortHead("album")}<span class="f-x f-year">${sortHead("released")}</span><span class="f-x f-plays">${sortHead("most_played")}</span><span class="f-x f-last">${sortHead("last_played")}</span><span class="f-x f-format">Format</span><span class="f-x f-size">Size</span><span class="f-len-head">Length</span><span></span></div>`
     : `<div class="fsortbar"><span class="fsortbar-label">Sort by</span>${Object.keys(names).map(sortHead).join("")}${az}</div>`;
   const earlier = items && page.start ? `<button class="more-btn earlier" data-action="fav-earlier">Show earlier</button>` : "";
+  // Scrolling across (sideways.js): the covers or the wall in a strip, with Show earlier and the end-of-list marker in it
+  const across = !!(items && items.length && isSideways(page));
+  const list = (html) => (across ? `<div class="hstrip">${earlier}${html}${moreBelow(page) ? sentinelHTML("fSentinel") : ""}</div>` : earlier + html);
   let body;
   if (items == null) body = head + `<div class="spinner"></div>`;
   else if (page.error && !items.length) body = `<div class="empty"><div><h2>Couldn’t load ${page.all ? `${unit}s` : "favourites"}</h2><p>${esc(page.error)}</p></div></div>`;
   else if (!items.length && page.q) body = `<div class="empty"><div><h2>Nothing matches “${esc(page.q)}”</h2><p>The filter looks for words in ${page.favKind === "artists" ? "the artist’s name" : "the title and the artist"}.</p></div></div>`;
   else if (!items.length) body = page.all ? `<div class="empty"><p>No ${unit}s.</p></div>` : `<div class="empty"><div><h2>No favourite ${unit}s ${page.only ? "here" : "yet"}</h2><p>Heart ${unit}s in Roon and they’ll show up here.</p></div></div>`;
-  else if (isWall(page)) body = `<div class="fgrid">${head}${earlier}${wallBoxHTML}</div>`;
-  else if (page.favKind === "albums") body = `<div class="fgrid">${head}${earlier}<div class="grid">${items.map(favAlbumCardHTML).join("")}</div></div>`;
-  else if (page.favKind === "artists") body = `<div class="fgrid">${head}${earlier}<div class="grid">${items.map(libArtistCardHTML).join("")}</div></div>`;
+  else if (isWall(page)) body = `<div class="fgrid">${head}${list(wallBoxHTML)}</div>`;
+  else if (page.favKind === "albums") body = `<div class="fgrid">${head}${list(`<div class="grid">${items.map(favAlbumCardHTML).join("")}</div>`)}</div>`;
+  else if (page.favKind === "artists") body = `<div class="fgrid">${head}${list(`<div class="grid">${items.map(libArtistCardHTML).join("")}</div>`)}</div>`;
   else body = `<div class="ftable sized">${head}${earlier}${items.map(favTrackRowHTML).join("")}</div>`;
   windowing.reset();
   // The title and the filter box are drawn once and stay, so typing in the box is never interrupted.
   if (!Library.frame || Library.frame.page !== page || !Library.frame.el.isConnected) {
     view.innerHTML = `<div class="page wide${FULL_WIDTH.has(page.favKind) ? " full" : ""}">
-      <div class="title-row"><h1 class="page-title">${esc(title)}</h1><span class="title-btns">${FAV_PAGES[page.favKind] ? favToggleHTML(page.favKind, page.only ? !page.all : undefined) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) : ""}</span>
+      <div class="title-row"><h1 class="page-title">${esc(title)}</h1><span class="title-btns">${FAV_PAGES[page.favKind] ? favToggleHTML(page.favKind, page.only ? !page.all : undefined) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) + sidewaysToggleHTML(wallId(page)) : ""}</span>
         <label class="lib-filter">${icon("search")}<input id="libFilter" type="search" placeholder="Filter ${unit}s" aria-label="Filter ${unit}s" value="${esc(page.q)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label></div>
       <p class="page-sub" role="status"></p>
       <div class="fav-body"></div>
@@ -288,7 +295,8 @@ function renderFavourites(page) {
   }
   const frame = Library.frame.el, bodyEl = frame.querySelector(".fav-body");
   frame.querySelector(".page-sub").textContent = items ? `${fmtNum(page.total)} ${what}${page.total === 1 ? "" : "s"}${page.q ? ` matching “${page.q}”` : ""}` : page.all ? "" : "Favourites";
-  keepFocus(bodyEl, () => { bodyEl.innerHTML = body + (items && moreBelow(page) ? sentinelHTML("fSentinel") : ""); });
+  keepFocus(bodyEl, () => { bodyEl.innerHTML = body + (items && moreBelow(page) && !across ? sentinelHTML("fSentinel") : ""); });
+  fitStrip();
   if (view.querySelector(".wall")) drawWall(page);
   else windowing.watch(view.querySelector(".ftable, .fgrid .grid"));
   pager.watch(page, "#fSentinel", () => loadFavourites(page, false));

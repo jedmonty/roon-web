@@ -108,26 +108,36 @@ function makePage(r, ctx) {
 /* Where you were on a page, for Back: the scroll position, and which row or cover was at the top of the
    screen. In a long list the position alone isn't enough: the browser only guesses the height of what it
    hasn't drawn (content-visibility in app.css), and after Back that's all of it, so the same position
-   can be rows away from where you were. */
+   can be rows away from where you were. A list scrolling across (sideways.js) keeps its place along its strip the same way. */
 const longList = () => view.querySelector(".fgrid .grid, .ftable, .htable, .page.full #listBody > .grid");
+// Which way a list scrolls: down the page, or across its strip.
+function listAxis() {
+  const strip = view.querySelector(".hstrip");
+  return strip ? { box: strip, from: "left", to: "right", size: "width", pos: "scrollLeft" } : { box: view, from: "top", to: "bottom", size: "height", pos: "scrollTop" };
+}
 function keepPlace(page, under = 0) { // under: rather the first that starts at least this far down the screen
   if (!page) return;
+  const a = listAxis(), along = a.box[a.pos];
   page.scroll = view.scrollTop;
-  if (page.scroll && view.querySelector(".wall")) { page.place = wallPlace(page, under); return; } // wall.js
-  const list = page.scroll ? longList() : null, top = view.getBoundingClientRect().top;
-  const n = list ? [...list.children].findIndex((el) => el.matches(".card, .frow, .hrow, .wph") && (under ? el.getBoundingClientRect().top >= top + under - 1 : el.getBoundingClientRect().bottom > top)) : -1;
-  page.place = n < 0 ? null : { n, top: list.children[n].getBoundingClientRect().top - top };
+  page.side = a.box === view ? 0 : along;
+  if (a.box !== view) under = 0; // nothing in front of a strip
+  if (along && view.querySelector(".wall")) { page.place = wallPlace(page, under); return; } // wall.js
+  const list = along ? longList() : null, top = a.box.getBoundingClientRect()[a.from];
+  const n = list ? [...list.children].findIndex((el) => el.matches(".card, .frow, .hrow, .wph") && (under ? el.getBoundingClientRect()[a.from] >= top + under - 1 : el.getBoundingClientRect()[a.to] > top)) : -1;
+  page.place = n < 0 ? null : { n, top: list.children[n].getBoundingClientRect()[a.from] - top };
 }
 function returnToPlace(page) {
   view.scrollTop = page.scroll || 0;
+  const a = listAxis();
+  if (a.box !== view) a.box.scrollLeft = page.side || 0;
   if (page.place && view.querySelector(".wall")) return returnToWall(page, page.place);
   const list = page.place && longList(), el = list && list.children[page.place.n];
   if (!el) return;
-  const { top, bottom, height } = view.getBoundingClientRect();
-  const land = () => { view.scrollTop += el.getBoundingClientRect().top - top - page.place.top; };
+  const box = a.box.getBoundingClientRect(), top = box[a.from], bottom = box[a.to], height = box[a.size];
+  const land = () => { a.box[a.pos] += el.getBoundingClientRect()[a.from] - top - page.place.top; };
   land();
-  // What's there and two screens around it is drawn now, at its real height; drawn a moment later, it would push the rest away
-  const near = [...list.children].filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > top - 2 * height && r.top < bottom + 2 * height; });
+  // What's there and two screens around it is drawn now, at its real size; drawn a moment later, it would push the rest away
+  const near = [...list.children].filter((x) => { const r = x.getBoundingClientRect(); return r[a.to] > top - 2 * height && r[a.from] < bottom + 2 * height; });
   for (const x of near) x.style.contentVisibility = "visible";
   land();
 }

@@ -113,9 +113,9 @@ test("the choices are grouped by what they're about, each once", async (t) => {
   const ids = (g) => [...new Set([...g.querySelectorAll("[data-choice], .set-btn")].map((e) => e.dataset.choice || e.dataset.action))].join(" ");
   assert.deepEqual(c.$$(".choice-group").map((g) => [g.querySelector("h3").textContent, ids(g)]), [
     ["General", "theme wide zone clear-recent"],
-    ["Albums", "fav-albums wall-albums sort-albums order-albums hero-album side-album turns-album art-album blind-album"],
-    ["Artists", "fav-artists wall-artists sort-artists order-artists hero-artist side-artist turns-artist art-artist blind-artist"],
-    ["Composers", "fav-composers wall-composers"],
+    ["Albums", "fav-albums wall-albums sideways-albums sort-albums order-albums hero-album side-album turns-album art-album blind-album"],
+    ["Artists", "fav-artists wall-artists sideways-artists sort-artists order-artists hero-artist side-artist turns-artist art-artist blind-artist"],
+    ["Composers", "fav-composers wall-composers sideways-composers"],
     ["Tracks", "fav-tracks sort-tracks order-tracks"],
     ["Now Playing", "npcover slideshow lyrics quiet"],
     ["Home and Genres", "arrange-home genrephotos"],

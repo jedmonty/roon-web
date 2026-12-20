@@ -62,7 +62,7 @@ function renderList(page) {
     const sub = page.subOverride || (isRoot && page.nav && page.nav.unit
       ? `${fmtNum(list.count)} ${page.nav.unit}`
       : clean(list.subtitle) || (list.count ? `${fmtNum(list.count)} items` : ""));
-    const heart = `<span class="title-btns">${isRoot && page.nav && FAV_PAGES[page.nav.id] ? favToggleHTML(page.nav.id) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) : ""}</span>`;
+    const heart = `<span class="title-btns">${isRoot && page.nav && FAV_PAGES[page.nav.id] ? favToggleHTML(page.nav.id) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) + sidewaysToggleHTML(wallId(page)) : ""}</span>`;
     header = `<div class="title-row"><h1 class="page-title">${esc(title)}</h1>${heart}<span id="pageHeart"></span></div>
       ${sub ? `<p class="page-sub">${esc(sub)}</p>` : ""}
       ${playItem ? `<div class="actions-row">${playButtonsHTML()}</div>` : ""}`;
@@ -205,6 +205,9 @@ function renderListBody(page) {
   if (!body) return;
   const sections = sectionsOf(page);
   windowing.reset();
+  // Scrolling across (sideways.js): the list is the strip, when it's one list of covers (or a wall)
+  const across = isSideways(page) && sections.length > 0 && (isWall(page) || (sections.length === 1 && ["grid", "round"].includes(itemMode(page, sections[0].items.map((x) => x.item), sections[0].title))));
+  body.classList.toggle("hstrip", across);
   if (page.tracksInstead && drawArtistTracks(page, body)) return;
   if (!sections.length) {
     body.innerHTML = `<div class="empty"><p>${page.filter ? "Nothing matches that filter." : page.list.note ? esc(page.list.note) : (page.nav && Library.favOn[page.nav.id] ? `No favourite ${page.nav.unit} yet. Heart some in Roon.` : "Nothing here.")}</p></div>`;
@@ -212,6 +215,7 @@ function renderListBody(page) {
   }
   if (isWall(page)) {
     body.innerHTML = wallBoxHTML + (hasMore(page) ? sentinelHTML("sentinel") : "");
+    fitStrip();
     drawWall(page);
     pager.watch(page, "#sentinel", () => loadMore(page));
     return;
@@ -222,6 +226,7 @@ function renderListBody(page) {
     const head = sec.title ? `<h2 class="section-title">${esc(sec.title)}</h2>` : "";
     return head + itemsHTML(mode, sec.items, page);
   }).join("") + (hasMore(page) ? sentinelHTML("sentinel") : "");
+  fitStrip();
   body.querySelectorAll(".ftable, .grid, .rows").forEach((c) => windowing.watch(c));
   pager.watch(page, "#sentinel", () => loadMore(page));
   if (body.querySelector(".genre-grid")) { fitGenres(page); loadGenreImages(page); } // genre-tiles.js

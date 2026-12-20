@@ -7,7 +7,10 @@
    list in the same order, left to right and down, as pictures of different sizes; one opens what it
    shows, as its cover does, and says what that is when you point at it. What has no picture isn't on it (a line at the end says how many).
    In a list sorted by a name, a tile with the letter comes before the first picture of each letter; in albums sorted by year, one with
-   the year. (Below, `letter` is what such a tile says, whichever it is.) */
+   the year. (Below, `letter` is what such a tile says, whichever it is.)
+   Scrolling across (sideways.js), it's the same wall turned a quarter: its blocks are laid out as usual, as
+   many squares across as fit the strip's height, and drawn with rows and columns swapped, so they stand side
+   by side and each is read from the top down. */
 const WALL = {
   square: 150, share: .052,  // how wide a square is, about: this, or on a very wide page this share of it
   phone: 108, narrow: 600,   // …and on a page narrower than `narrow`
@@ -120,7 +123,8 @@ function wallBlocks(places, cols, people, seed, more, letters = new Map(), then 
 }
 
 /* ---------- a page's wall ----------
-   page.wall: { cols, side, gap, width, filter, first, next, blocks, letters }. Places count from the start of the
+   page.wall: { cols, side, gap, width, filter, first, next, blocks, letters, across }. width: the room across (a
+   strip's height, when `across`). Places count from the start of the
    whole list: it can start further on (A–Z) and have earlier ones added later. first…next is what the
    blocks cover; letters, where each letter starts (place -> letter). Where it gets other rows (another order, a filter), library.js sets it to null. */
 
@@ -130,6 +134,11 @@ const wallEntries = (page) => (page.kind === "favs" ? page.items.map((x, i) => (
 const wallMore = (page) => (page.kind === "favs" ? moreBelow(page) : hasMore(page));
 
 const wallWidth = (el) => el.getBoundingClientRect().width; // not rounded: thousands of rows down, that adds up
+// How much room there is across the wall: the page's width, or the height of a strip scrolling across (without its scroll bar).
+function wallAcross(el) {
+  const strip = el.closest(".hstrip");
+  return strip ? stripHeight(strip) : wallWidth(el);
+}
 
 /* The letters: worked out from the names around each row (sort-letters.js), as the A–Z button does. */
 const LETTER_ROWS = 300; // how many rows before (or after) the new ones are read along, to tell
@@ -208,9 +217,9 @@ function markLetters(page, entries, letters, from, to) {
 function layWall(page, el, entries) {
   const people = wallId(page) !== "albums", more = wallMore(page), start = page.start || 0, end = start + entries.length;
   const places = (from, to) => Array.from({ length: to - from }, (_, k) => from + k).filter((p) => wallPicture(entries[p - start].x));
-  const gap = parseFloat(getComputedStyle(el).rowGap) || 8, width = wallWidth(el) || 1200;
+  const strip = el.closest(".hstrip"), gap = parseFloat(getComputedStyle(el).rowGap) || 8, width = wallAcross(el) || 1200;
   let wall = page.wall, again = false;
-  const same = wall && wall.filter === page.filter && wall.next <= end, letters = same ? wall.letters : new Map(); // (another width: the letters stay)
+  const same = wall && wall.filter === page.filter && wall.next <= end && wall.across === !!strip, letters = same ? wall.letters : new Map(); // (another width: the letters stay)
   // The ones after what's on the wall again: they were at the end, with nothing after them to go by
   const next = same ? wall.next : start, tail = same && wall.blocks.length ? wall.blocks[wall.blocks.length - 1].tiles.slice(-1)[0] : null;
   for (const place of [...letters.keys()]) if (place >= next && !(tail && tail.letter && tail.place === place)) letters.delete(place);
@@ -221,11 +230,11 @@ function layWall(page, el, entries) {
     if (!had && letters.has(top)) then = top;
   }
   const certain = markLetters(page, entries, letters, next, end), upTo = more ? certain : end; // the rest waits for what comes next
-  const cols = wallColumns(width, roomBelow(el).height, gap, !more && !start ? places(start, end).length + letters.size : 0);
+  const cols = wallColumns(width, strip ? strip.clientWidth : roomBelow(el).height, gap, !more && !start ? places(start, end).length + letters.size : 0);
   const size = { width, gap, side: (width - (cols - 1) * gap) / cols };
   page.seed = page.seed || 1 + Math.floor(Math.random() * 1e9); // another arrangement each time the page is opened; the same one on the way back
   if (!same || wall.cols !== cols) {
-    wall = page.wall = { cols, filter: page.filter, first: start, next: start, blocks: [], letters };
+    wall = page.wall = { cols, filter: page.filter, first: start, next: start, blocks: [], letters, across: !!strip };
     again = true;
   }
   Object.assign(wall, size);
@@ -245,20 +254,21 @@ function layWall(page, el, entries) {
   return again ? null : added;
 }
 
-const wallArea = (t) => `grid-area:${t.r + 1} / ${t.c + 1} / span ${t.h} / span ${t.w}`;
-const wallLetterHTML = (t) => `<div class="wl${t.letter.length > 1 ? " year" : ""}" role="heading" aria-level="2" style="${wallArea(t)}"${t.letter === "#" ? ' aria-label="Numbers and symbols"' : t.letter === "…" ? ' aria-label="Other alphabets"' : ""}>${t.letter}</div>`;
+// Where a tile goes in its block: as laid out, or turned a quarter on a wall scrolling across.
+const wallArea = (t, across) => (across ? `grid-area:${t.c + 1} / ${t.r + 1} / span ${t.w} / span ${t.h}` : `grid-area:${t.r + 1} / ${t.c + 1} / span ${t.h} / span ${t.w}`);
+const wallLetterHTML = (t, across) => `<div class="wl${t.letter.length > 1 ? " year" : ""}" role="heading" aria-level="2" style="${wallArea(t, across)}"${t.letter === "#" ? ' aria-label="Numbers and symbols"' : t.letter === "…" ? ' aria-label="Other alphabets"' : ""}>${t.letter}</div>`;
 function wallTileHTML(page, t, { x, i }) {
   const id = wallId(page), album = id === "albums", name = clean(x.title || x.name), by = album ? clean(x.artist || x.subtitle || "") : "";
   const open = page.kind === "list" ? `data-i="${i}"${album ? "" : ' data-round="1"'}` : album ? `data-fav-open="${i}"` : `data-lib-artist="${i}"`;
   const src = (w) => (x.image_key ? img(x.image_key, w) : thumb(x.image_src, w));
   const across = Math.ceil((page.wall.side + page.wall.gap) * Math.max(t.w, t.h) * (album ? 1 : 1.35)); // a photo that isn't square covers more
-  return `<button class="wt" ${open} style="${wallArea(t)};--s:${Math.min(t.w, t.h)}" aria-label="${esc(by ? `${name} by ${by}` : name)}">`
+  return `<button class="wt" ${open} style="${wallArea(t, page.wall.across)};--s:${Math.min(t.w, t.h)}" aria-label="${esc(by ? `${name} by ${by}` : name)}">`
     + `<img loading="lazy" decoding="async" data-optional alt="" src="${esc(src(400))}" srcset="${esc([256, 400, 640, 1280].map((w) => `${src(w)} ${w}w`).join(", "))}" sizes="${across}px">`
     + `<span class="wt-name"><b>${esc(name)}</b>${by ? `<span>${esc(by)}</span>` : ""}</span></button>`; // shown when you point at it
 }
-// (Its height is said outright: what's further down keeps its place while a block isn't drawn.)
-const wallBlockHTML = (page, entries, b) => `<div class="wblock" style="height:calc(${b.rows} * (var(--sq) + var(--g)) - var(--g))">${
-  b.tiles.map((t) => (t.letter ? wallLetterHTML(t) : wallTileHTML(page, t, entries[t.place - (page.start || 0)]))).join("")}</div>`;
+// (Its height is said outright, or its width across: what's further on keeps its place while a block isn't drawn.)
+const wallBlockHTML = (page, entries, b) => `<div class="wblock" style="${page.wall.across ? "width" : "height"}:calc(${b.rows} * (var(--sq) + var(--g)) - var(--g))">${
+  b.tiles.map((t) => (t.letter ? wallLetterHTML(t, page.wall.across) : wallTileHTML(page, t, entries[t.place - (page.start || 0)]))).join("")}</div>`;
 
 const wallBoxHTML = `<div class="wall"></div><p class="wall-end" hidden></p>`;
 // Into the wall's box on the page: all of it…
@@ -273,10 +283,12 @@ function fillWall(page, all) {
   if (redraw) {
     windowing.reset();
     el.style.setProperty("--n", page.wall.cols);
+    const strip = el.closest(".hstrip");
+    if (strip) strip.style.setProperty("--h", `${page.wall.width}px`); // what its squares were worked out for
     el.innerHTML = html;
     if (Wall.sizes) Wall.sizes.disconnect();
     Wall.sizes = new ResizeObserver(() => fitWall(page));
-    Wall.sizes.observe(el);
+    Wall.sizes.observe(el.closest(".hstrip") || el); // across: the strip's height
   } else el.insertAdjacentHTML("beforeend", html);
   windowing.watch(el, WALL.swap);
   sayWithout(page, entries);
@@ -290,8 +302,12 @@ function sayWithout(page, entries) {
 }
 
 /* ---------- where you are on it ----------
-   Every row is as high as a square is wide, so places are worked out rather than measured. */
-const wallTop = () => view.querySelector(".wall").getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
+   Every row is as high as a square is wide, so places are worked out rather than measured. Across, a
+   "row" is a column of squares, and the place is along the strip. */
+function wallAlong() {
+  const strip = view.querySelector(".hstrip"), box = strip || view, at = strip ? "left" : "top", pos = strip ? "scrollLeft" : "scrollTop";
+  return { across: !!strip, get: () => box[pos], set: (v) => { box[pos] = v; }, start: view.querySelector(".wall").getBoundingClientRect()[at] - box.getBoundingClientRect()[at] + box[pos] };
+}
 // Each picture (not the letters) with the row it starts on, counted from the top of the wall; stops at the first that `is` the one.
 function findOnWall(wall, is) {
   let row = 0;
@@ -307,21 +323,23 @@ const barHeight = () => { const bar = view.querySelector(".fsortbar"); return ba
 // The first picture in view: its place in what's loaded, and how far it is from the top of the screen.
 // `under`: rather the first that starts at least this far down.
 function wallPlace(page, under) {
-  const wall = page.wall, step = wall.side + wall.gap, y = view.scrollTop - wallTop();
+  const wall = page.wall, step = wall.side + wall.gap, along = wallAlong(), y = along.get() - along.start;
+  if (along.across) under = 0;
   const at = findOnWall(wall, (t, row) => (under ? row * step >= y + under - 1 : (row + t.h) * step - wall.gap > y));
   return at && { n: at.t.place - (page.start || 0), top: at.row * step - y, cols: wall.cols };
 }
 function returnToWall(page, { n, top, cols }) {
   const wall = page.wall, step = wall.side + wall.gap, at = findOnWall(wall, (t) => t.place >= n + (page.start || 0));
   if (!at) return;
-  if (cols !== wall.cols) top = Math.max(top, barHeight() - (at.t.h - .5) * step); // it may be smaller here: then not quite as far up, to stay in view
-  view.scrollTop = wallTop() + at.row * step - top;
+  const along = wallAlong();
+  if (cols !== wall.cols) top = Math.max(top, (along.across ? 0 : barHeight()) - (at.t.h - .5) * step); // it may be smaller here: then not quite as far up, to stay in view
+  along.set(along.start + at.row * step - top);
 }
-// Another width: larger or smaller squares, or more or fewer of them, with the picture at the top staying there.
+// Another width (or height, across): larger or smaller squares, or more or fewer of them, with the picture at the top staying there.
 function fitWall(page) {
   const el = view.querySelector(".wall");
-  if (cur() !== page || !el || !page.wall || !wallWidth(el) || wallWidth(el) === page.wall.width) return;
-  const place = view.scrollTop > 0 ? wallPlace(page) : null; // with the old sizes: where it was
+  if (cur() !== page || !el || !page.wall || !wallAcross(el) || wallAcross(el) === page.wall.width) return;
+  const place = wallAlong().get() > 0 ? wallPlace(page) : null; // with the old sizes: where it was
   const added = layWall(page, el, wallEntries(page));
   if (!added || added.length) drawWall(page);
   if (place) returnToWall(page, place);

@@ -139,6 +139,7 @@ None of these needs a restart. The **Settings** page (the cog beside the logo) l
 | **Home's sections** | Button beside *Random album* on Home | Which sections show, and in what order |
 | **Favourites only** | Heart beside the title on Albums, Artists, Composers and Tracks | Everything, or only what you've hearted in Roon; each page keeps its own |
 | **Image wall** | Mosaic button beside the title on Albums, Artists and Composers | Covers or photos with their names (at first), or a mosaic of pictures whose names appear when you point at them; each page keeps its own |
+| **Scrolling** | Button beside the image wall's on Albums, Artists and Composers | Vertical (at first), or horizontal: the list in one strip below the title, moved across with the mouse wheel, a swipe, Page Up / Page Down, Home and End; each page keeps its own |
 | **Sort order** | *Sort by* bar on Albums and Artists; column headings on Tracks | Albums by album, artist, year, recently added or most played; artists by name or album count; tracks by any sortable column; each page keeps its own |
 | **Recent searches** | Click into the empty search box | The last 8; *Clear* empties the list |
 | **Enable external sources** (for every browser) | Settings page | On (at first), or off: nothing is looked up outside your network. See [Without the internet](#configuration) |

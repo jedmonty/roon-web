@@ -59,6 +59,15 @@ test("the Genres mosaic has the columns and rows genre-tiles.js picks, and names
   assert.match(css, /\.genre-grid \.tile span \{[^}]*font-size: clamp\(16px, 12cqmin, 64px\);/);
 });
 
+test("scrolling across: the page as high as the window, a strip sized from outside, rows of covers and a wall sized from its height", () => {
+  assert.match(css, /\.page\.full:has\(\.hstrip\) \{ height: 100%; min-height: 460px; display: flex; flex-direction: column;/);
+  assert.match(css, /\.hstrip \{ --ct: 70px; --h: 100cqb; flex: 1; min-height: 260px; display: flex; [^}]*overflow: auto hidden; container-type: size;/, "its size never comes from what's in it");
+  assert.match(css, /\.page\.full \.hstrip > \.grid \{[^}]*grid-auto-flow: column; grid-template-rows: repeat\(var\(--rows, 2\), minmax\(0, 1fr\)\);\s*grid-auto-columns: calc\(\(var\(--h\) - \(var\(--rows, 2\) - 1\) \* 22px\) \/ var\(--rows, 2\) - var\(--ct\)\); gap: 22px; \}/, "down the rows, then across; a column as wide as its covers");
+  assert.match(css, /\.hstrip \.card-text \{ height: var\(--ct\); overflow: hidden; \}/, "names take the same room on every card");
+  assert.match(css, /\.hstrip > \.wall > \* \{ --sq: calc\(\(var\(--h\) - \(var\(--n\) - 1\) \* var\(--g\)\) \/ var\(--n\)\); height: 100%; \}/);
+  assert.match(css, /\.hstrip \.wblock \{ grid-template-columns: none; grid-template-rows: repeat\(var\(--n\), var\(--sq\)\); grid-auto-columns: var\(--sq\); \}/);
+});
+
 test("the image wall: squares as wide as --n of them fit, and blocks whose height is known before they're drawn", () => {
   assert.match(css, /\.wall \{ --g: 8px; container-type: inline-size; [^}]*overflow-anchor: none; \}/, "wall.js keeps your place itself");
   assert.match(css, /\.wall > \* \{ --sq: calc\(\(100cqi - \(var\(--n\) - 1\) \* var\(--g\)\) \/ var\(--n\)\); \}/);

@@ -12,11 +12,13 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const clean = (s) => String(s ?? "").replace(/\[\[\d+\|([^\]]*)\]\]/g, "$1");
 // A picture's address inside a style: url('…')
 const cssUrl = (src) => `url('${esc(String(src).replace(/'/g, "%27"))}')`;
-// Draw a page again (or part of it) without losing your place in it.
+// Draw a page again (or part of it) without losing your place in it: down the page, and across a strip (sideways.js).
 function keepScroll(draw) {
-  const top = view.scrollTop;
+  const top = view.scrollTop, strip = view.querySelector(".hstrip"), left = strip ? strip.scrollLeft : 0;
   draw();
   view.scrollTop = top;
+  const now = view.querySelector(".hstrip");
+  if (now && left) now.scrollLeft = left;
 }
 const img = (key, w) => (key ? `/api/image/${encodeURIComponent(key)}?w=${w}` : "");
 // Deep Roon covers come full size (often 1000 px, half a megabyte); ask the
@@ -102,6 +104,7 @@ const ICONS = {
   dim: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/>',
   images: '<rect x="2.5" y="6.5" width="15" height="13" rx="2"/><path d="M6.5 3.5h12a2.5 2.5 0 0 1 2.5 2.5v10"/><path d="M2.5 16l4.2-4.2 3.8 3.8 2.2-2.2 4.8 4.8"/><circle cx="13.5" cy="10.5" r="1.4"/>',
   wall: '<rect x="3" y="3" width="11" height="11" rx="1.2"/><rect x="17" y="3" width="4" height="4" rx=".8"/><rect x="17" y="10" width="4" height="4" rx=".8"/><rect x="3" y="17" width="4" height="4" rx=".8"/><rect x="10" y="17" width="11" height="4" rx=".8"/>',
+  across: '<rect x="3" y="4" width="5" height="7" rx="1"/><rect x="3" y="13" width="5" height="7" rx="1"/><rect x="10" y="4" width="5" height="7" rx="1"/><rect x="10" y="13" width="5" height="7" rx="1"/><polyline points="18 8.5 21 12 18 15.5"/>',
   heart: '<path d="M12 20.5s-7.5-4.6-9.2-9.3C1.6 7.9 3.8 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.4 0 5.6 3.4 4.4 6.7-1.7 4.7-9.2 9.3-9.2 9.3z"/>',
   eq: '<path d="M5 4v16M12 4v16M19 4v16"/><rect x="3" y="13" width="4" height="3" rx="1" fill="currentColor"/><rect x="10" y="7" width="4" height="3" rx="1" fill="currentColor"/><rect x="17" y="11" width="4" height="3" rx="1" fill="currentColor"/>',
 };

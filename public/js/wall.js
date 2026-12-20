@@ -6,7 +6,8 @@
    as chosen with the button beside its title or in Settings; remembered per page. A wall has the same
    list in the same order, left to right and down, as pictures of different sizes; one opens what it
    shows, as its cover does, and says what that is when you point at it. What has no picture isn't on it (a line at the end says how many).
-   In a list sorted by a name, a tile with the letter comes before the first picture of each letter. */
+   In a list sorted by a name, a tile with the letter comes before the first picture of each letter; in albums sorted by year, one with
+   the decade. (Below, `letter` is what such a tile says, whichever it is.) */
 const WALL = {
   square: 150, share: .052,  // how wide a square is, about: this, or on a very wide page this share of it
   phone: 108, narrow: 600,   // …and on a page narrower than `narrow`
@@ -132,39 +133,76 @@ const wallWidth = (el) => el.getBoundingClientRect().width; // not rounded: thou
 
 /* The letters: worked out from the names around each row (sort-letters.js), as the A–Z button does. */
 const LETTER_ROWS = 300; // how many rows before (or after) the new ones are read along, to tell
-// What the list is sorted by, if that's a name: { of(x): the name, asc }. Composers are always by last name.
-function wallNames(page) {
-  if (page.kind === "list") return { of: (x) => x.title, asc: true };
-  const { by, asc } = page.sort || {};
-  return (BY_NAME[page.favKind] || []).includes(by) ? { of: (x) => x[by], asc } : null;
+// How a list sorted by name, or by year, has letters or decades. of(x): what a row is sorted by; ranks(rows, asc):
+// which letter or decade each is under, as a number, or null for a row that's out of place; sign(rank): what the
+// tile says; doubt(rows, ranks, before, step): from which of the rows on it could change once more come in
+// (rows.length: none), where `before` is the rank of what comes before them.
+const byName = (of) => ({
+  of: (x) => SortLetters.plain(of(x)), ranks: SortLetters.ranks, sign: (r) => SortLetters.LETTERS[r] || "…",
+  doubt: (names, ranks, before, step) => {
+    let run = names.length - 1; // where the rows with the last name start
+    while (run && names[run - 1] === names[run]) run--;
+    const prior = ranks.slice(0, run).filter((r) => r !== null).pop() ?? before;
+    const could = new Set(SortLetters.WAYS.map((way) => SortLetters.rank(way(names[run]))).filter((r) => (r - prior) * step >= 0));
+    return could.size > 1 ? run : names.length;
+  },
+});
+const NO_YEAR = [-1, 1e5]; // albums without a year come before all others, or after them
+const BY_YEAR = {
+  of: (x) => (x.year >= 1000 ? x.year : null), sign: (r) => (NO_YEAR.includes(r) ? "No year" : `${r}s`),
+  ranks: (years, asc) => yearsInOrder(years, asc).map((y) => (y === null || NO_YEAR.includes(y) ? y : Math.floor(y / 10) * 10)),
+  // A few without a year after others: the ones at the end of the list, or just out of place?
+  doubt: (years, ranks, before, step) => {
+    const last = ranks.filter((r) => r === NO_YEAR[step > 0 ? 1 : 0]).length;
+    return last && last < 20 ? ranks.indexOf(NO_YEAR[step > 0 ? 1 : 0]) : years.length;
+  },
+};
+// The years that make the longest run in order; null for the others. (An album sorted by another date than
+// the year it shows, between its neighbours, doesn't start a decade.)
+function yearsInOrder(years, asc) {
+  const sign = asc ? 1 : -1, ends = []; // ends[n]: the lowest end of a run of n + 1
+  years.forEach((year, row) => {
+    const could = (year === null ? NO_YEAR : [year]).map((y) => y * sign).sort((a, b) => b - a); // highest first: one row isn't in a run twice
+    for (const y of could) {
+      let lo = 0, hi = ends.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (ends[mid].y <= y) lo = mid + 1; else hi = mid; }
+      ends[lo] = { y, row, from: ends[lo - 1] };
+    }
+  });
+  const out = years.map(() => null);
+  for (let run = ends[ends.length - 1]; run; run = run.from) out[run.row] = run.y * sign;
+  return out;
 }
-// Adds where letters start among the places from…to. Each letter once: where the list starts halfway
+// Composers are always by last name.
+function wallSort(page) {
+  if (page.kind === "list") return { ...byName((x) => x.title), asc: true };
+  const { by, asc } = page.sort || {};
+  if (page.favKind === "albums" && by === "released") return { ...BY_YEAR, asc };
+  return (BY_NAME[page.favKind] || []).includes(by) ? { ...byName((x) => x[by]), asc } : null;
+}
+// Adds where letters (or decades) start among the places from…to. Each once: where the list starts halfway
 // a letter (Show earlier), that one waits for its first rows. Returns where the letters are certain up to:
 // when all that's loaded ends with a hundred albums by "The Lanterns", only the next artist shows whether
 // those are under L or T.
 function markLetters(page, entries, letters, from, to) {
-  const sort = wallNames(page), start = page.start || 0, { jumped } = page;
+  const sort = wallSort(page), start = page.start || 0, { jumped } = page;
   if (!sort || from >= to) return to;
   const first = Math.max(start, from - LETTER_ROWS), last = Math.min(start + entries.length, to + LETTER_ROWS);
-  const names = entries.slice(first - start, last - start).map(({ x }) => SortLetters.plain(sort.of(x))), ranks = SortLetters.ranks(names, sort.asc);
-  const step = sort.asc ? 1 : -1, sign = (r) => SortLetters.LETTERS[r] || "…", used = new Set(letters.values());
+  const rows = entries.slice(first - start, last - start).map(({ x }) => sort.of(x)), ranks = sort.ranks(rows, sort.asc);
+  const step = sort.asc ? 1 : -1, used = new Set(letters.values());
   // The letter the rows before are under
-  const before = !start ? -step * 99 : start === (jumped && jumped.place) ? SortLetters.LETTERS.indexOf(jumped.letter) - step : null;
+  const before = !start ? -step * 1e9 : start === (jumped && jumped.place) ? SortLetters.LETTERS.indexOf(jumped.letter) - step : null;
   let now = before;
   ranks.forEach((r, i) => {
     const place = first + i;
     if (r === null || place >= to || (now !== null && (r - now) * step <= 0)) return;
-    if (now !== null && place >= from && !used.has(sign(r))) {
+    if (now !== null && place >= from && !used.has(sort.sign(r))) {
       if (!wallPicture(entries[place - start].x)) return; // the next one under it
-      letters.set(place, sign(r));
+      letters.set(place, sort.sign(r));
     }
     now = r;
   });
-  let run = names.length - 1; // where the rows with the last name start
-  while (run && names[run - 1] === names[run]) run--;
-  const prior = ranks.slice(0, run).filter((r) => r !== null).pop() ?? before ?? -step * 99;
-  const could = new Set(SortLetters.WAYS.map((way) => SortLetters.rank(way(names[run]))).filter((r) => (r - prior) * step >= 0));
-  return could.size > 1 ? Math.max(from, Math.min(to, first + run)) : to;
+  return Math.max(from, Math.min(to, first + sort.doubt(rows, ranks, before ?? -step * 1e9, step)));
 }
 
 // Arrange what isn't yet, for the width the page has now. Returns the blocks added at the end, or null if it's all to be drawn again.
@@ -209,7 +247,7 @@ function layWall(page, el, entries) {
 }
 
 const wallArea = (t) => `grid-area:${t.r + 1} / ${t.c + 1} / span ${t.h} / span ${t.w}`;
-const wallLetterHTML = (t) => `<div class="wl" role="heading" aria-level="2" style="${wallArea(t)}"${t.letter === "#" ? ' aria-label="Numbers and symbols"' : t.letter === "…" ? ' aria-label="Other alphabets"' : ""}>${t.letter}</div>`;
+const wallLetterHTML = (t) => `<div class="wl${t.letter.length > 1 ? " decade" : ""}" role="heading" aria-level="2" style="${wallArea(t)}"${t.letter === "#" ? ' aria-label="Numbers and symbols"' : t.letter === "…" ? ' aria-label="Other alphabets"' : ""}>${t.letter}</div>`;
 function wallTileHTML(page, t, { x, i }) {
   const id = wallId(page), album = id === "albums", name = clean(x.title || x.name), by = album ? clean(x.artist || x.subtitle || "") : "";
   const open = page.kind === "list" ? `data-i="${i}"${album ? "" : ' data-round="1"'}` : album ? `data-fav-open="${i}"` : `data-lib-artist="${i}"`;

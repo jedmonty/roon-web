@@ -139,7 +139,7 @@ test("more of the list is added at the end; the pictures there stay as they are"
 
 /* ---------- the letters ---------- */
 
-test("sorted by a name: a tile with the letter before the first picture of each; by anything else: none", async (t) => {
+test("sorted by a name: a tile with the letter before the first picture of each; by year: the decade; by anything else: none", async (t) => {
   const c = await boot(t, { storage: { "roonweb.wall.albums": "on" } });
   await open(c, "albums");
   assert.deepEqual(starts(c), ["A Album 0000", "B Blbum 0050"]);
@@ -152,7 +152,11 @@ test("sorted by a name: a tile with the letter before the first picture of each;
   assert.equal(starts(c)[0], "Z Zlbum 1298", "Z to A too");
   c.click('[data-fav-sort="artist"]');
   await c.until(() => c.text(".fsort.on") === "Artist▲" && c.$(".wl"));
-  for (const by of ["released", "added", "most_played"]) {
+  c.click('[data-fav-sort="released"]');
+  await c.until(() => c.text(".fsort.on") === "Year▲" && c.$(".wl"));
+  assert.equal(letters(c), "2000s", "by year: the decade");
+  assert.ok(c.$(".wl").classList.contains("decade"), "in smaller type");
+  for (const by of ["added", "most_played"]) {
     c.click(`[data-fav-sort="${by}"]`);
     await c.until(() => c.$(`.fsort.on[data-fav-sort="${by}"]`) && c.$(".wt"));
     assert.equal(c.$(".wl"), null, by);
@@ -183,6 +187,21 @@ test("letters follow the list's own order: The, last names, accents, digits, oth
   assert.equal(at(["Can", "Blur", "Air"], [3], { sort: { by: "artist", asc: false } }), "C0 B1 A2");
   assert.equal(at(["Kinks", "Lamb", "Low", "Muse"], [4], { start: 500 }), "L501 M503", "started halfway the K's: K waits for its first rows");
   assert.equal(at(["Muse", "Neu"], [2], { start: 600, jumped: { place: 600, letter: "M" } }), "M600 N601", "jumped to M: that's where it starts");
+});
+
+test("sorted by year: each decade once, also with gaps, albums without a year, and one out of its place", async (t) => {
+  const c = await boot(t);
+  const at = (years, asc = true, ends) => marks(c, years.map((year) => ({ year, image_src: "x" })), ends, { sort: { by: "released", asc } });
+  assert.equal(at([1959, 1969, 1970, 1979, 1991, 2000, 2009, 2010]).at, "1950s0 1960s1 1970s2 1990s4 2000s5 2010s7");
+  assert.equal(at([2024, 2019, 2010, 1999], false).at, "2020s0 2010s1 1990s3");
+  assert.equal(at([null, null, 1968, 1971]).at, "No year0 1960s2 1970s3");
+  assert.equal(at([1971, 1968, null], false).at, "1970s0 1960s1 No year2");
+  assert.equal(at([1971, 1972, 2011, 1974, null, 1978, 1983]).at, "1970s0 1980s6", "a reissue's year, and one without, halfway the 1970s");
+  assert.deepEqual(at([1970, 1971, 1972, 1972, null, null, 1978, 1979, 1980], true, [6, 7, 9]), { at: "1970s0 1980s8", certain: [4, 4, 9] }, "a few without at the end of what's loaded: wait for what follows");
+  assert.deepEqual(at([null, null, null], true, [2, 3]), { at: "No year0", certain: [2, 3] }, "…but not at the start of the list");
+  const tail = [1972, 1971, ...Array(40).fill(null)];
+  assert.deepEqual(at(tail, false, [12, 32, 42]), { at: "1970s0 No year2", certain: [2, 32, 42] }, "…nor when there are many: that's the end of the list");
+  assert.equal(marks(c, [{ name: "x", year: 1970, image_src: "x" }], [1], { favKind: "artists", sort: { by: "albums", asc: true } }).at, "");
 });
 
 test("a loaded part that ends with names that could be under two letters waits for what comes next", async (t) => {

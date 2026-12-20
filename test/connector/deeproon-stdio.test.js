@@ -91,6 +91,37 @@ test("if Deep Roon stops, calls waiting on it fail with the reason, and it is st
   assert.deepEqual((await deep.call("roon_dsp", { back: true })).args, { back: true });
 }));
 
+test("when it won't say which tools it has, calls are tried anyway", quiet(async () => {
+  const { tools } = deep;
+  try {
+    deep.rpc = async () => ({ tools: [] });
+    await deep.loadTools(3);
+    assert.equal(deep.toolsError, "tools/list gave no tools");
+    assert.equal(deep.has("roon_tracks"), true, "unknown isn't no");
+    deep.rpc = async () => { throw new Error("busy"); };
+    await deep.loadTools(3);
+    assert.equal(deep.toolsError, "tools/list failed: busy");
+  } finally { delete deep.rpc; }
+  await deep.loadTools();
+  assert.equal(deep.toolsError, null);
+  assert.deepEqual([...deep.tools], [...tools]);
+}));
+
+test("what it asks of Roon Web is answered: a ping, and nothing else", () => {
+  const sent = [], { write, child } = deep;
+  deep.write = (m) => sent.push(m);
+  try {
+    deep.onMessage(child, '{"jsonrpc":"2.0","id":7,"method":"ping"}');
+    deep.onMessage(child, '{"jsonrpc":"2.0","id":8,"method":"sampling/createMessage"}');
+    deep.onMessage(child, '{"jsonrpc":"2.0","method":"notifications/message"}');
+    deep.onMessage(child, "null");
+    deep.onMessage(child, '{"id":99999,"result":{}}'); // an answer nobody waits for any more
+    deep.onMessage({}, '{"id":9,"method":"ping"}');    // from one that has been replaced
+  } finally { delete deep.write; }
+  assert.equal(deep.write, write);
+  assert.deepEqual(sent, [{ jsonrpc: "2.0", id: 7, result: {} }, { jsonrpc: "2.0", id: 8, error: { code: -32601, message: "Method not found" } }]);
+});
+
 test("a Deep Roon left running on the old port by an earlier version is pointed out", async () => {
   const realFetch = globalThis.fetch;
   const warned = [];

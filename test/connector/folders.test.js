@@ -114,6 +114,24 @@ test("playing a folder plays everything under it, in folder order, on the chosen
   assert.deepEqual(play[0].args, { keys: ["2", "1", "3"], zone: "Office", mode: "now" });
 });
 
+test("a library that can't be read: the page hears why, once; asking again tries again; a refresh that fails keeps the old tree", async () => {
+  const bad = { ...tools, roon_tracks: () => { throw new Error("the Core is busy"); } };
+  fs.rmSync(path.join(process.env.ROONWEB_DATA_DIR, "folders-tree.json"), { force: true });
+  Object.assign(index, { status: "idle", root: null, builtAt: 0, error: null });
+  stubDeep(srv.deep, bad);
+  const r = await ready([]);
+  assert.equal(r.status, 502);
+  assert.match(r.body.error, /the Core is busy/);
+  stubDeep(srv.deep, tools);
+  assert.equal((await ready([])).body.count, 4, "the next ask reads it again");
+  stubDeep(srv.deep, bad);
+  await call(`/api/folders?path=${encodeURIComponent("[]")}&refresh=1`);
+  for (let i = 0; i < 100 && index.promise; i++) await new Promise((s) => setTimeout(s, 10));
+  const old = await folders([]);
+  assert.deepEqual([old.body.status, old.body.count, old.body.refresh_failed], ["ready", 4, "the Core is busy"]);
+  stubDeep(srv.deep, tools);
+});
+
 test("without Deep Roon the page says so", async () => {
   srv.deep.ready = false;
   const r = await folders([]);

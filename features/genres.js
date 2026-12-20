@@ -22,7 +22,7 @@ const cache = new Memo({ max: 200 });
 function getGenreTree() {
   const base = { hierarchy: "genres", multi_session_key: "genre-map" };
   return cache.get("~tree", 86400000, () => inSession(base.multi_session_key, async () => {
-    const m = {};
+    const m = Object.create(null);
     // Genres nest up to three deep (Pop/Rock → Alternative/Indie Rock → College Rock).
     // A genre's page lists its sub-genres with "N Artists, N Albums" subtitles.
     const isGenre = (i) => i.hint === "list" && !/^(artists|albums)$/i.test(i.title);

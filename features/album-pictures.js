@@ -6,7 +6,7 @@
 
 const path = require("path");
 const express = require("express");
-const { DATA_DIR } = require("../lib/context");
+const { DATA_DIR, turnedOff } = require("../lib/context");
 const { wrap, HttpError } = require("../lib/http");
 const { jsonStore } = require("../lib/json-store");
 const { Lookups, Dropped } = require("../lib/lookups");
@@ -37,7 +37,7 @@ async function picturesOf(title, artist) {
   const hit = albums[key];
   const ttl = hit && (hit.partial ? PARTIAL_TTL : hit.pictures.length ? TTL : NONE_TTL);
   if (hit && hit.v === VERSION && Date.now() - hit.at < ttl) return hit.pictures;
-  if (/^(off|false|0|no)$/i.test(process.env.ALBUM_IMAGES || "")) return [];
+  if (turnedOff("ALBUM_IMAGES")) return [];
   return lookups.ask(key, async () => {
     const asOf = external.changes();
     const { pictures, failed } = await findAlbumPictures(title, artist);
@@ -46,8 +46,7 @@ async function picturesOf(title, artist) {
     // What was found before is better than what's left when a service can't be asked.
     const keep = failed.length && hit && hit.pictures.length > pictures.length ? hit.pictures : pictures;
     albums[key] = { v: VERSION, at: Date.now(), pictures: keep, ...(failed.length ? { partial: true } : {}) };
-    const keys = Object.keys(albums);
-    if (keys.length > MOST_ALBUMS) for (const k of keys.sort((a, b) => albums[a].at - albums[b].at).slice(0, keys.length - MOST_ALBUMS)) delete albums[k];
+    store.keepNewest(MOST_ALBUMS);
     store.save();
     return keep;
   }, { first: true });

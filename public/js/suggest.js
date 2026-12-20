@@ -164,15 +164,6 @@ function suggestTrackActions(row) {
   const which = row.section ? { section: row.section, index: row.index } : { top: true };
   // Back to the box, for the arrow keys; not on phones, where the keyboard would pop up.
   const back = () => { if (Suggest.open && !(window.matchMedia && matchMedia("(pointer: coarse)").matches)) sInput.focus({ preventScroll: true }); };
-  const play = (action) => async () => {
-    if (!S.zoneId) return toast("Pick a zone first");
-    setBusy(true);
-    try {
-      const res = await api("/api/search-action", { session: S.session, zone_id: S.zoneId, query: row.q, ...which, title: row.it.title, action });
-      feedback(res, `${action}: ${t}`);
-    } catch (e) { toast(e.message); }
-    finally { setBusy(false); }
-  };
   Suggest.keep = true;
   Suggest.active = Suggest.rows.indexOf(row);
   sBox.querySelectorAll(".sg-opt").forEach((o, i) => {
@@ -180,7 +171,7 @@ function suggestTrackActions(row) {
     o.setAttribute("aria-selected", String(i === Suggest.active));
   });
   sInput.setAttribute("aria-activedescendant", `sg-${Suggest.active}`);
-  const entries = PLAY_ACTIONS.map((a) => ({ title: a, run: () => { back(); play(a)(); } }));
+  const entries = PLAY_ACTIONS.map((a) => ({ title: a, run: () => { back(); searchAction({ ...which, title: row.it.title }, a, row.q); } }));
   entries.push(toPlaylistEntry({ title: t, artist: clean(row.it.subtitle) }));
   actionMenu($(`#sg-${Suggest.active}`), t, entries, { beside: sBox, onDismiss: back });
 }

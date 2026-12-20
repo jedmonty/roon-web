@@ -38,6 +38,7 @@ function sortArtistTracks(page, by) {
   redrawListBody(page);
 }
 
+const PLAY_ALL = () => `<div class="split"><button data-action="artist-tracks-play">${icon("play")}<span>Play all</span></button><button data-action="artist-tracks-menu" aria-label="More play options">${icon("down")}</button></div>`;
 // The heading with Play all and the filter box: drawn once, so typing isn't interrupted.
 function drawArtistTracksHead(page) {
   const el = $("#tracksHead");
@@ -45,7 +46,7 @@ function drawArtistTracksHead(page) {
   const n = page.artistTracks.length, total = page.artistTracksTotal;
   el.innerHTML = `<h2 class="section-title">Tracks</h2>
     <div class="at-bar">
-      <div class="split"><button data-action="artist-tracks-play">${icon("play")}<span>Play all</span></button><button data-action="artist-tracks-menu" aria-label="More play options">${icon("down")}</button></div>
+      ${PLAY_ALL()}
       <span class="at-count">${total > n ? `The first ${fmtNum(n)} of ${fmtNum(total)} tracks` : `${fmtNum(n)} track${n === 1 ? "" : "s"}`}</span>
       ${n > 24 ? `<label class="filter">${icon("search")}<input id="filterInput" type="search" placeholder="Filter" value="${esc(page.filter)}" aria-label="Filter these tracks"></label>` : ""}
     </div>`;
@@ -75,7 +76,7 @@ function drawTopTracks(page) {
   const body = !open ? "" : !top ? `<p class="deep-loading">Finding their top tracks…</p>`
     : !n ? `<p class="deep-none">Couldn’t find their tracks.</p>`
     : `<div class="at-bar">
-        <div class="split"><button data-action="artist-tracks-play">${icon("play")}<span>Play all</span></button><button data-action="artist-tracks-menu" aria-label="More play options">${icon("down")}</button></div>
+        ${PLAY_ALL()}
         <span class="at-count">${esc(topByText(top.by))}</span>
       </div>
       <div class="ftable ptable">${TOP_HEAD}${top.rows.map(favTrackRowHTML).join("")}</div>`;
@@ -109,23 +110,16 @@ ACTIONS["top-tracks"] = () => {
 
 // The tracks a page lists: all of them as shown, or the top 10.
 const listedArtistTracks = (page) => (page.tracksInstead ? shownArtistTracks(page) : (page.topTracks && page.topTracks.rows) || []);
-// Play them, in their order.
-function playArtistTracks(page, mode) {
+// The ways to play them, in their order.
+function artistTrackModes(page) {
   const keys = listedArtistTracks(page).map((t) => t.key);
-  if (!keys.length) return toast("No tracks to play");
-  const n = `${fmtNum(keys.length)} track${keys.length === 1 ? "" : "s"}`;
-  playFavourites({ kind: "tracks", keys, mode }, { now: `Playing ${n}`, next: `Add Next: ${n}`, queue: `Queued ${n}` }[mode]);
+  return playModes(`${fmtNum(keys.length)} track${keys.length === 1 ? "" : "s"}`, (mode, done) => (keys.length ? playTracks(keys, mode, done) : toast("No tracks to play")));
 }
 Object.assign(ACTIONS, {
-  "artist-tracks-play": () => { const p = cur(); if (p) playArtistTracks(p, "now"); },
+  "artist-tracks-play": () => { const p = cur(); if (p) artistTrackModes(p)[0].run(); },
   "artist-tracks-menu": (a) => {
     const p = cur();
-    if (!p || !listedArtistTracks(p).length) return;
-    actionMenu(a, pageTitle(p), [
-      { title: "Play Now", run: () => playArtistTracks(p, "now") },
-      { title: "Add Next", run: () => playArtistTracks(p, "next") },
-      { title: "Queue", run: () => playArtistTracks(p, "queue") },
-    ]);
+    if (p && listedArtistTracks(p).length) actionMenu(a, pageTitle(p), artistTrackModes(p));
   },
 });
 // A row, or its …: the track's menu (Play From Here goes on to the end of the list).

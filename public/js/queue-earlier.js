@@ -55,11 +55,8 @@ Object.assign(ACTIONS, {
     if (!t) return;
     const title = clean(t.title);
     if (!t.track_key) return toast("Roon doesn’t say which track that was, so it can’t be played from here");
-    const play = (mode, done) => () => playFavourites({ kind: "tracks", keys: [t.track_key], mode }, done);
     actionMenu(a, title, [
-      { title: "Play Now", run: play("now", `Playing ${title}`) },
-      { title: "Add Next", run: play("next", `Add Next: ${title}`) },
-      { title: "Queue", run: play("queue", `Queued ${title}`) },
+      ...playModes(title, (mode, done) => playTracks([t.track_key], mode, done)),
       toPlaylistEntry({ key: t.track_key, title, artist: clean(t.artist), album: clean(t.album) }),
     ]);
   },

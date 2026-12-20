@@ -10,6 +10,9 @@ const { dimg, same, songKey } = require("../lib/text");
 const { trackExtras, trackRow } = require("./track-extras");
 
 const router = express.Router();
+const asked = (req, name) => String(req.query[name] || "").trim();
+// Whether an answer is about this artist: Deep Roon also takes a part of another name for one.
+const isAbout = (r, artist) => !!r.matched && same(r.matched.artist || "", artist);
 
 // The search result a page is about. Deep Roon's search mixes artists, albums
 // and tracks and gives 30 in all, so the right one can be missing: when none is
@@ -39,7 +42,7 @@ const artistInfo = (name) => deep.cached(`artist:${name.toLowerCase()}`, 3600000
   let appearances = [];
   try {
     const l = await deep.call("roon_library", { artist: name, sort: "released", ascending: false, limit: 100 });
-    if (l.matched && same(l.matched.artist || "", name)) {
+    if (isAbout(l, name)) {
       const own = (x) => String(x || "").split(/\s*\/\s*|,\s+/).some((p) => same(p, name));
       appearances = (l.rows || []).filter((x) => !own(x.artist))
         .map((x) => ({ title: x.title, artist: x.artist, year: x.year || null, image_src: dimg(x.image) }));
@@ -57,14 +60,14 @@ const artistInfo = (name) => deep.cached(`artist:${name.toLowerCase()}`, 3600000
   };
 });
 router.get("/api/deep/artist", wrap(async (req, res) => {
-  const name = String(req.query.name || "").trim();
+  const name = asked(req, "name");
   if (!name || !deep.ready) return res.json({ found: false });
   res.json(await artistInfo(name));
 }));
 
 router.get("/api/deep/album", wrap(async (req, res) => {
-  const title = String(req.query.title || "").trim();
-  const artist = String(req.query.artist || "").trim();
+  const title = asked(req, "title");
+  const artist = asked(req, "artist");
   if (!title || !deep.ready) return res.json({ found: false });
   const data = await deep.cached(`album:${title.toLowerCase()}|${artist.toLowerCase()}`, 3600000, async () => {
     const hit = await findHit("album", artist ? `${title} ${artist}` : title,
@@ -98,7 +101,7 @@ router.get("/api/deep/album", wrap(async (req, res) => {
 // for tracks: in album order, page by page until the album has gone by.
 const FEATURE_PAGES = 20; // of 100 tracks
 router.get("/api/deep/featuring", wrap(async (req, res) => {
-  const [artist, title, by] = ["artist", "title", "by"].map((k) => String(req.query[k] || "").trim());
+  const [artist, title, by] = ["artist", "title", "by"].map((k) => asked(req, k));
   if (!artist || !title || !deep.ready) return res.json({ found: false });
   let data;
   try {
@@ -107,7 +110,7 @@ router.get("/api/deep/featuring", wrap(async (req, res) => {
       const tracks = [];
       for (let p = 0; p < FEATURE_PAGES; p++) {
         const r = await deep.call("roon_tracks", { artist, sort: "album", ascending: true, limit: 100, offset: p * 100 });
-        if (!r.matched || !same(r.matched.artist || "", artist)) return { found: false }; // a part of another name
+        if (!isAbout(r, artist)) return { found: false };
         const rows = r.rows || [];
         tracks.push(...rows.filter(onAlbum).map((x) => ({ key: x.key || null, title: x.title })));
         if (rows.length < 100 || (tracks.length && !same(rows[rows.length - 1].album, title))) break;
@@ -129,7 +132,7 @@ const artistTracks = (name) => deep.cached(`artisttracks:${name.toLowerCase()}`,
   let total = 0;
   for (let p = 0; p < ARTIST_TRACK_PAGES; p++) {
     const r = await deep.call("roon_tracks", { artist: name, sort: "title", ascending: true, limit: 100, offset: p * 100 });
-    if (!r.matched || !same(r.matched.artist || "", name)) return { found: false }; // a part of another name
+    if (!isAbout(r, name)) return { found: false };
     const got = r.rows || [];
     rows.push(...got.filter((x) => x.key));
     total = Number(r.total) || rows.length;
@@ -138,7 +141,7 @@ const artistTracks = (name) => deep.cached(`artisttracks:${name.toLowerCase()}`,
   return { found: true, total, rows: rows.sort((a, b) => byTitle.compare(a.title || "", b.title || "")) };
 });
 router.get("/api/deep/artist-tracks", wrap(async (req, res) => {
-  const name = String(req.query.name || "").trim();
+  const name = asked(req, "name");
   if (!name || !deep.ready) return res.json({ found: false });
   let data;
   try { data = await artistTracks(name); } catch { return res.json({ found: false }); } // the page does without
@@ -150,11 +153,11 @@ router.get("/api/deep/artist-tracks", wrap(async (req, res) => {
 const TOP = 10;
 const popularTracks = (name) => deep.cached(`artistpopular:${name.toLowerCase()}`, 3600000, async () => {
   const r = await deep.call("roon_tracks", { artist: name, sort: "popular", ascending: false, limit: 100, offset: 0 });
-  if (!r.matched || !same(r.matched.artist || "", name)) return { found: false }; // a part of another name
+  if (!isAbout(r, name)) return { found: false };
   return { found: true, rows: (r.rows || []).filter((x) => x.key && x.popularity > 0) };
 });
 router.get("/api/deep/artist-top", wrap(async (req, res) => {
-  const name = String(req.query.name || "").trim();
+  const name = asked(req, "name");
   if (!name || !deep.ready) return res.json({ found: false });
   const rows = [], by = [], songs = new Set();
   // The same song from another album isn't listed twice: the first (its most popular, or most played) stands for it.
@@ -195,7 +198,7 @@ function withPlays(t, artist) {
 // is), length, year, plays and last played, in playlist order. Roon's browse
 // rows have only title and artists. Deep Roon gives the first 300 tracks.
 router.get("/api/deep/playlist", wrap(async (req, res) => {
-  const name = String(req.query.name || "").trim();
+  const name = asked(req, "name");
   if (!name || !deep.ready) return res.json({ found: false });
   let data;
   try {

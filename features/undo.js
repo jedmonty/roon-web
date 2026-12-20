@@ -8,14 +8,15 @@ const express = require("express");
 const { randomUUID } = require("crypto");
 const deep = require("../deeproon");
 const { state } = require("../lib/context");
-const { requireCore, wrap, HttpError, NO_DEEP, zoneOf } = require("../lib/http");
+const { requireCore, wrap, HttpError, needDeep, zoneOf } = require("../lib/http");
 const { cb2p } = require("../lib/browse");
-const { norm } = require("../lib/text");
+const { norm, titleOf } = require("../lib/text");
+const { AT_ONCE } = require("../lib/play-keys");
+const { wait } = require("../lib/timing");
 const { sameTitle, DEEP_MAX } = require("./queue");
 
 const router = express.Router();
 const NEEDS = ["roon_queue", "roon_queue_clear", "roon_play_tracks"];
-const AT_ONCE = 60; // keys per roon_play_tracks call (its most)
 // The longest to hold Play Now up for reading the queue, how long an Undo stays
 // good, and how long to wait for the first track to start. The tests shorten them.
 const UNDO = { readMs: 2000, keepMs: 2 * 60000, startMs: 6000, pollMs: 100 };
@@ -27,10 +28,7 @@ const restoring = new Map(); // zone_id -> the Undo under way (gone when somethi
 // Radio" … but not "Add Next" or "Queue". No name given means Play Now.
 const replaces = (action) => action === undefined || action === null || /^(play(?! next)|shuffle|start radio)/i.test(action);
 
-const isPlaying = (zone, title) => {
-  const np = zone.now_playing;
-  return !!np && sameTitle(norm(((np.three_line || np.two_line || np.one_line) || {}).line1), norm(title));
-};
+const isPlaying = (zone, title) => sameTitle(titleOf(zone.now_playing), norm(title));
 
 // The zone's queue as it is now, or null when there's nothing to bring back
 // (no tracks waiting, or Deep Roon can't say in time: playing comes first).
@@ -58,9 +56,9 @@ async function readQueue(zone) {
  * The answer gets `undo`: what POST /api/queue/undo needs, or null when there
  * is nothing to bring back. `clear`: the playing track stays, only the rest goes.
  */
-async function undoable(zone_id, run, { clear = false } = {}) {
+async function undoable(zone_id, run, { clear = false, replacing = true } = {}) { // replacing: false: it only adds to the queue
   const zone = state.zones.get(zone_id);
-  if (!zone) return run();
+  if (!zone || !replacing) return run();
   restoring.delete(zone_id); // an Undo still adding tracks stops there
   const was = await readQueue(zone);
   const r = await run();
@@ -100,7 +98,7 @@ async function backToPlace(zone_id, was, first) {
   let started = false;
   while (zone() && !started && Date.now() < end) {
     started = zone().state === "playing" && (!first || isPlaying(zone(), first.title));
-    if (!started) await new Promise((r) => setTimeout(r, UNDO.pollMs));
+    if (!started) await wait(UNDO.pollMs);
   }
   if (!zone()) return;
   if (started && first && first.seconds > 0) await cb2p((cb) => state.transport.seek(zone(), "absolute", Math.round(first.seconds), cb)).catch(() => {});
@@ -134,7 +132,7 @@ router.post("/api/queue/undo", requireCore, wrap(async (req, res) => {
   const zone = zoneOf(b.zone_id);
   const was = kept.get(zone.zone_id);
   if (!was || was.id !== b.id || Date.now() > was.until) throw new HttpError(409, "That can’t be undone any more");
-  if (!deep.ready) throw new HttpError(503, "Undo needs Deep Roon, which isn’t running", NO_DEEP);
+  needDeep("Undo needs");
   kept.delete(zone.zone_id);
   try { res.json(await restore(zone, was)); } catch (e) {
     // Nothing came back: it can be tried again

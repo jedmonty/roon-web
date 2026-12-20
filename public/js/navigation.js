@@ -8,6 +8,28 @@
 
 function setBusy(on) { document.body.classList.toggle("busy", on); }
 
+// Ask the connector to play something in this tab's zone, and say how it went: said(answer), or what
+// went wrong. False when it was asked and couldn't.
+async function playVia(path, body, said) {
+  if (!S.zoneId) return toast("Pick a zone first");
+  setBusy(true);
+  try { said(await api(path, { zone_id: S.zoneId, ...body })); }
+  catch (e) { toast(e.message); return false; }
+  finally { setBusy(false); }
+}
+
+// Start afresh with a page of Roon's: what body asks for, made into a page by make(answer), or what went
+// wrong. Nothing if you have gone on to another page meanwhile.
+async function openFirst(route, body, make) {
+  const t = S.token;
+  let page;
+  try { page = make(await api("/api/browse", body)); } catch (e) { page = { kind: "error", message: e.message }; }
+  if (t !== S.token) return;
+  S.stack = [page];
+  render();
+  navigated(page, route);
+}
+
 async function openNav(id, opts = {}) {
   if (id === "library") return openLibrary(); // tabs.js
   const nav = NAV.find((n) => n.id === id);
@@ -16,7 +38,7 @@ async function openNav(id, opts = {}) {
   renderNav();
   closeSidebar();
   closeNowPlaying({ leaving: true });
-  const t = ++S.token;
+  ++S.token;
   const route = id === "home" ? "/" : `/nav/${id}`;
   // Clicking the page you're already on reopens it: no second entry.
   if (S.stack.length === 1 && S.stack[0].route === route) S.replaceNext = true;
@@ -48,20 +70,10 @@ async function openNav(id, opts = {}) {
   S.stack = [{ kind: "loading", title: nav.pageTitle || nav.title, full: FULL_WIDTH.has(id) }];
   render();
   if (!S.paired) return render();
-  try {
-    const body = bbase(nav.hierarchy);
-    if (nav.path) body.path = nav.path; else body.pop_all = true;
-    if (Library.refresh) { body.refresh = true; Library.refresh = false; }
-    const r = await api("/api/browse", body);
-    if (t !== S.token) return;
-    S.stack = [makePage(r, { hierarchy: nav.hierarchy, nav })];
-    render();
-  } catch (e) {
-    if (t !== S.token) return;
-    S.stack = [{ kind: "error", message: e.message }];
-    render();
-  }
-  navigated(cur(), route);
+  const body = bbase(nav.hierarchy);
+  if (nav.path) body.path = nav.path; else body.pop_all = true;
+  if (Library.refresh) { body.refresh = true; Library.refresh = false; }
+  await openFirst(route, body, (r) => makePage(r, { hierarchy: nav.hierarchy, nav }));
 }
 
 async function openSearch(q) {
@@ -71,24 +83,11 @@ async function openSearch(q) {
   renderNav();
   closeSidebar();
   closeNowPlaying({ leaving: true });
-  const t = ++S.token;
-  S.stack = [{ kind: "loading", title: `Search` }];
+  ++S.token;
+  S.stack = [{ kind: "loading", title: "Search" }];
   render();
-  try {
-    const r = await api("/api/browse", { ...bbase("search"), pop_all: true, input: q });
-    if (t !== S.token) return;
-    const page = makePage(r, { hierarchy: "search" });
-    page.titleOverride = `“${q}”`;
-    page.subOverride = "Search results";
-    page.query = q;
-    S.stack = [page];
-    render();
-  } catch (e) {
-    if (t !== S.token) return;
-    S.stack = [{ kind: "error", message: e.message }];
-    render();
-  }
-  navigated(cur(), `/search/${enc(q)}`);
+  await openFirst(`/search/${enc(q)}`, { ...bbase("search"), pop_all: true, input: q }, (r) =>
+    Object.assign(makePage(r, { hierarchy: "search" }), { titleOverride: `“${q}”`, subOverride: "Search results", query: q }));
 }
 
 function makePage(r, ctx) {
@@ -212,8 +211,6 @@ ACTIONS.back = () => back();
 ACTIONS.forward = () => history.forward();
 const markTransit = (page) => { if (page && page.kind === "list") page.transit = true; };
 
-// Back to S.stack[i]: drop the pages above it and pop Roon's browse stack by
-// the same number of levels (per browse session).
 // Back to S.stack[i]: drop the pages above it, then put Roon's browse position
 // back to that page's exact level (not "up N levels": a click still loading
 // when Back was pressed would leave Roon one level off). The connector runs
@@ -227,7 +224,7 @@ async function popTo(i) {
   returnToPlace(prev);
   if (prev.kind !== "list") return; // Home, History, library pages hold no Roon position
   try {
-    const r = await api("/api/action", { ...bbase(prev.hierarchy, prev), restore_level: prev.list.level, reload: prev.items.length });
+    const r = await readAgain(prev);
     if (cur() !== prev) return;
     if (r.lost) { // Roon is shallower than this page (reset elsewhere): open it again from its address
       if (prev.route) { S.stack.pop(); await openAt(prev.route); }
@@ -448,12 +445,7 @@ async function showActions(item, anchor) {
       title,
       run: async () => {
         if (learning) await learning; // the background look leaves Roon's list one level in until it's put back
-        if (!S.zoneId) return toast("Pick a zone first");
-        try {
-          const res = await api("/api/quickplay", { ...bbase(page.hierarchy, page), item_key: item.item_key, restore_level: level, action: title, reload: page.items.length });
-          applyFresh(page, res);
-          feedback(res, `${title}: ${clean(item.title)}`);
-        } catch (e) { toast(e.message); }
+        return quickPlay(item, page, title);
       },
     }));
     if (fromHere) {
@@ -470,7 +462,7 @@ async function showActions(item, anchor) {
     try {
       const r = await api("/api/browse", { ...bbase(page.hierarchy, page), item_key: item.item_key });
       const titles = r.action === "list" ? (r.items || []).filter((i) => i.hint === "action").map((i) => i.title) : [];
-      await api("/api/action", { ...bbase(page.hierarchy, page), restore_level: level, reload: page.items.length }).then((res) => applyFresh(page, res)).catch(() => {});
+      await restoreQuiet(page, level);
       if (!titles.length) return;
       learnedActions[kind] = titles;
       if (S.pop === pop && titles.join("|") !== PLAY_ACTIONS.join("|")) draw(titles); // still open: show Roon's own list
@@ -518,11 +510,7 @@ function applyFresh(page, res) {
   if (!same) page.wall = null;
   if (res.list) page.list = { ...page.list, ...res.list };
   if (playTitle) page.playItem = page.items.find((i) => i.title === playTitle) || null;
-  if (!same && cur() === page) {
-    const top = view.scrollTop;
-    render();
-    view.scrollTop = top;
-  }
+  if (!same && cur() === page) keepScroll(render);
 }
 
 // (PLAY_GROUP, rows that play a whole group rather than a single track, is in shared.js.)
@@ -537,10 +525,7 @@ async function playFromHere(page, item, index, level, after) {
   } catch (e) { toast(e.message); restoreQuiet(page, level); }
   finally { setBusy(false); }
 }
-function restoreQuiet(page, level) {
-  api("/api/action", { ...bbase(page.hierarchy, page), restore_level: level, reload: page.items.length })
-    .then((res) => applyFresh(page, res)).catch(() => {});
-}
+const restoreQuiet = (page, level) => readAgain(page, level).then((res) => applyFresh(page, res)).catch(() => {});
 
 function feedback(res, fallback) {
   if (res.message) toast(res.message, res.undo);

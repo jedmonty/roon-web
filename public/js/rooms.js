@@ -193,6 +193,6 @@ popEl.addEventListener("change", (e) => {
 });
 
 Object.assign(ACTIONS, {
-  "zones": (a) => (S.pop && S.pop.kind === "zones" ? closePopover() : openZones(a)),
+  "zones": togglePop("zones", openZones),
   "select-zone": (a) => setZone(a.dataset.id), // a zone card on Home
 });

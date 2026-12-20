@@ -5,7 +5,7 @@
 const express = require("express");
 const deep = require("../deeproon");
 const { state, broadcast } = require("../lib/context");
-const { requireCore, wrap, HttpError, NO_DEEP, zoneOf, outputOf } = require("../lib/http");
+const { requireCore, wrap, HttpError, needDeep, zoneOf, outputOf } = require("../lib/http");
 const { cb2p } = require("../lib/browse");
 const { undoable } = require("./undo");
 
@@ -53,7 +53,7 @@ router.post("/api/transport/play_from_here", ...transportCall((b) =>
 // do this; deep-roon's roon_queue_clear keeps the current track by default.
 router.post("/api/transport/clear_queue", requireCore, wrap(async (req, res) => {
   const z = zoneOf((req.body || {}).zone_id);
-  if (!deep.ready) return res.status(503).json({ error: "Clearing the queue needs Deep Roon, which isn’t running", ...NO_DEEP });
+  needDeep("Clearing the queue needs");
   const run = async () => ({ ok: true, result: await deep.call("roon_queue_clear", { zone: z.display_name }) });
   res.json(await undoable(z.zone_id, run, { clear: true }));
 }));
@@ -100,17 +100,15 @@ function shareDsp(view) {
   return view;
 }
 router.get("/api/dsp", requireCore, wrap(async (req, res) => {
-  const zone = state.zones.get(String(req.query.zone_id || ""));
-  if (!zone) return res.status(404).json({ error: "Unknown zone" });
+  const zone = zoneOf(req.query.zone_id);
   if (!deep.ready) return res.json({ zone_id: zone.zone_id, available: false, reason: "DSP presets need Deep Roon, which isn’t running" });
   if (!deep.has("roon_dsp_set")) return res.json({ zone_id: zone.zone_id, available: false, reason: "Deep Roon is running read-only; restart Roon Web to switch presets" });
   res.json(shareDsp(await readDsp(zone)));
 }));
 router.post("/api/dsp", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
-  const zone = state.zones.get(String(b.zone_id || ""));
-  if (!zone) return res.status(404).json({ error: "Unknown zone" });
-  if (!deep.ready) return res.status(503).json({ error: "DSP presets need Deep Roon, which isn’t running", ...NO_DEEP });
+  const zone = zoneOf(b.zone_id);
+  needDeep("DSP presets need");
   const args = { zone: zone.display_name };
   if (typeof b.preset === "string" && b.preset.trim()) args.preset = b.preset.trim().slice(0, 200);
   else if (typeof b.enabled === "boolean") {

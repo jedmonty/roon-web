@@ -65,16 +65,36 @@ const observeZone = (z) => {
   history.observeZone(z);
   nowPlaying.watchZone(z);
 };
+// Roon's word about the zones: all of them once paired, then what changes.
+function zonesChanged(cmd, data) {
+  const tellZones = () => broadcast({ type: "zones", zones: [...state.zones.values()] });
+  if (cmd === "Subscribed") {
+    state.zones.clear();
+    history.missedSome();
+    for (const z of data.zones || []) observeZone(z);
+    tellZones();
+    broadcast({ type: "devices", devices: nowPlaying.devicesByZoneId() });
+  } else if (cmd === "Changed") {
+    const changed = [...(data.zones_added || []), ...(data.zones_changed || [])], removed = data.zones_removed || [];
+    changed.forEach(observeZone);
+    for (const id of removed) {
+      live.dropQueue(id);
+      state.zones.delete(id);
+      history.forgetZone(id);
+    }
+    if (changed.length || removed.length) tellZones();
+    if (data.zones_seek_changed) {
+      for (const s of data.zones_seek_changed) {
+        const z = state.zones.get(s.zone_id);
+        if (z && z.now_playing) z.now_playing.seek_position = s.seek_position;
+        history.observeSeek(s.zone_id, s.seek_position);
+      }
+      broadcast({ type: "seek", seeks: data.zones_seek_changed });
+    }
+  }
+}
 
-const roon = new RoonApi({
-  extension_id: "com.roonweb.remote",
-  display_name: "Roon Web",
-  display_version: VERSION, // from package.json, so Roon's Extensions screen shows which build is running
-  publisher: "roon-web",
-  email: "n/a",
-  website: PUBLIC_URL,
-  log_level: process.env.ROON_LOG || "none",
-
+const pairing = {
   core_paired(core) {
     state.core = core;
     state.transport = core.services.RoonApiTransport;
@@ -84,32 +104,7 @@ const roon = new RoonApi({
     console.log(`Paired with Roon Core "${core.display_name}"`);
     svcStatus.set_status(`Connector at ${PUBLIC_URL}`, false);
     broadcast(statusPayload());
-
-    state.transport.subscribe_zones((cmd, data) => {
-      if (cmd === "Subscribed") {
-        state.zones.clear();
-        history.missedSome();
-        for (const z of data.zones || []) observeZone(z);
-        broadcast({ type: "zones", zones: [...state.zones.values()] });
-        broadcast({ type: "devices", devices: nowPlaying.devicesByZoneId() });
-      } else if (cmd === "Changed") {
-        let full = false;
-        for (const z of [...(data.zones_added || []), ...(data.zones_changed || [])]) { observeZone(z); full = true; }
-        for (const id of data.zones_removed || []) {
-          live.dropQueue(id);
-          state.zones.delete(id); history.forgetZone(id); full = true;
-        }
-        if (full) broadcast({ type: "zones", zones: [...state.zones.values()] });
-        if (data.zones_seek_changed) {
-          for (const s of data.zones_seek_changed) {
-            const z = state.zones.get(s.zone_id);
-            if (z && z.now_playing) z.now_playing.seek_position = s.seek_position;
-            history.observeSeek(s.zone_id, s.seek_position);
-          }
-          broadcast({ type: "seek", seeks: data.zones_seek_changed });
-        }
-      }
-    });
+    state.transport.subscribe_zones(zonesChanged);
   },
 
   core_unpaired(core) {
@@ -121,6 +116,17 @@ const roon = new RoonApi({
     broadcast(statusPayload());
     broadcast({ type: "zones", zones: [] });
   },
+};
+
+const roon = new RoonApi({
+  extension_id: "com.roonweb.remote",
+  display_name: "Roon Web",
+  display_version: VERSION, // from package.json, so Roon's Extensions screen shows which build is running
+  publisher: "roon-web",
+  email: "n/a",
+  website: PUBLIC_URL,
+  log_level: process.env.ROON_LOG || "none",
+  ...pairing,
 });
 
 const svcStatus = new RoonApiStatus(roon);
@@ -136,37 +142,48 @@ svcStatus.set_status("Starting…", false);
 
 const app = express();
 app.disable("x-powered-by");
+app.use(system.headers);
 app.use(system.guard);
 // Compress text answers (the page's scripts, API lists) for browsers that
 // accept it: about a third of the size. Images are already compressed and are
 // left as they are.
 app.use(compression());
-app.use(express.json());
+app.use(express.json({ limit: "1mb" })); // (Play From Here in a long playlist, sorted by a column, sends every later track)
 app.use(external.page);
 app.use(staticFiles(path.join(ROOT, "public")));
 for (const f of [system, external, browse, search, images, historyPages, genres, nowPlaying, outsideImages, albumPictures, deepPages, extras, library, hearts, folders, transport, rooms, queue, queueEarlier, undo, playlists, mixes, discover, lyrics]) {
   app.use(f.router);
 }
+app.use("/api", (req, res) => res.status(404).json({ error: "The connector has nothing at this address" }));
+app.use(system.failed);
 
 const server = TLS ? https.createServer(TLS, app) : http.createServer(app);
 const wss = live.attach(server);
 
-// Everything that reaches outside the process starts here: Deep Roon, Roon
-// discovery, the play-count timer and the web server. Loading this file (as
+// Everything that reaches outside the process starts here: the web server, then
+// Deep Roon, Roon discovery and the play-count timer. Loading this file (as
 // the tests do) only builds the app; running it (node server.js) starts it.
+// Roon is only looked for once the port is ours: a second copy, started while
+// one is running, would otherwise take over its place in Roon before failing.
 function startServer() {
-  deep.start();
-  deep.checkForOldInstance(); // one left on a local port by an older version: say so
-  roon.start_discovery();
-  images.pruneThumbs().catch(() => {});
-  setTimeout(function tick() { extras.refreshTrackExtras(); setTimeout(tick, 10 * 60000); }, 20000);
-  const finish = () => { history.flush(); flushAll(); deep.stop(); };
+  const finish = () => { flushAll(); deep.stop(); };
   for (const sig of ["SIGINT", "SIGTERM", "SIGBREAK"]) {
     process.on(sig, () => { finish(); process.exit(0); });
   }
   process.on("exit", finish);
   process.on("unhandledRejection", (err) => console.error("Unhandled error:", err && err.message ? err.message : err));
+  server.once("error", (e) => {
+    console.error(e.code === "EADDRINUSE"
+      ? `Port ${PORT} is already in use: Roon Web is probably running already. (To run on another port, set PORT.)`
+      : `Can't listen on port ${PORT}: ${e.message}`);
+    process.exit(1);
+  });
   server.listen(PORT, () => {
+    deep.start();
+    deep.checkForOldInstance(); // one left on a local port by an older version: say so
+    roon.start_discovery();
+    images.pruneThumbs().catch(() => {});
+    setTimeout(function tick() { extras.refreshTrackExtras(); setTimeout(tick, 10 * 60000).unref(); }, 20000).unref();
     console.log(`Roon Web listening on ${PUBLIC_URL}`);
     console.log("If this is the first run, enable \"Roon Web\" in Roon → Settings → Extensions.");
   });
@@ -175,7 +192,7 @@ if (require.main === module) startServer();
 
 // For the tests: the app and the state they drive with a fake Roon Core.
 module.exports = {
-  app, server, wss, state, deep, history, broadcast,
+  app, server, wss, state, deep, history, broadcast, roon, pairing, startServer,
   trackExtras: extras.trackExtras, longFormat: extras.longFormat, addPlays: extras.addPlays, setTail: extras.setTail,
   playStats: extras.playStats, albumYears: extras.albumYears, albumCache: extras.albumCache,
   refreshTrackExtras: extras.refreshTrackExtras, dspView: transport.dspView,

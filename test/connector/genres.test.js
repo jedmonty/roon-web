@@ -5,6 +5,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("http");
+const { listen } = require("../helpers/listen");
 const { startServer, stopServer, stubDeep, api, srv } = require("../helpers/server");
 
 let env, core, imageHits = 0;
@@ -30,7 +31,7 @@ test.before(async () => {
     res.writeHead(BROKEN.has(key) ? 404 : 200);
     res.end("x");
   });
-  await new Promise((r) => core.listen(0, "127.0.0.1", r));
+  await listen(core, "127.0.0.1");
   srv.deep.coreAddress = "127.0.0.1";
   const real = globalThis.fetch;
   globalThis.fetch = (u, o) => real(String(u).replace("127.0.0.1:9330", `127.0.0.1:${core.address().port}`), o);
@@ -64,7 +65,7 @@ test("rankings and image checks are remembered: choosing again costs no Deep Roo
 
 test("a photo check that hangs gives up instead of holding up the page", async () => {
   const slow = http.createServer(() => { /* never answers */ });
-  await new Promise((r) => slow.listen(0, "127.0.0.1", r));
+  await listen(slow, "127.0.0.1");
   const prev = globalThis.fetch;
   globalThis.fetch = (u, o) => prev(String(u).includes("imghang") ? `http://127.0.0.1:${slow.address().port}/image/imghang.jpg` : u, o);
   try {

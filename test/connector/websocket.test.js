@@ -5,6 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const WebSocket = require("ws");
 const { startServer, stopServer, api, srv } = require("../helpers/server");
+const { dropQueue } = require("../../lib/live");
 
 const SITE = "https://other-site.example.net";
 const zone = (id) => ({ zone_id: id, display_name: id, state: "playing", outputs: [] });
@@ -57,6 +58,31 @@ test("a queue goes only to the tab that asked, and to tabs watching that zone", 
   env.transport.queueSubs.findLast((s) => s.zone_id === "z1").cb("Changed", { changes: [{ operation: "remove", index: 0, count: 1 }] });
   await until(() => a.queues.length === 2 && b.queues.length === 2);
   assert.deepEqual([a.queues[1], b.queues[1]], ["z1:2", "z1:2"]);
+});
+
+test("songs added in the middle of a queue arrive in their places; a zone Roon removes gives its queue up", async () => {
+  const a = await tab();
+  a.ask("z1");
+  await until(() => a.queues.length === 1);
+  const sub = env.transport.queueSubs.findLast((s) => s.zone_id === "z1");
+  const [first, ...rest] = srv.state.queues.get("z1").items.map((i) => i.queue_item_id);
+  sub.cb("Changed", { changes: [{ operation: "insert", index: 1, items: [{ queue_item_id: 99 }] }, { operation: "insert", index: 0 }] });
+  await until(() => a.queues.length === 2);
+  assert.deepEqual(srv.state.queues.get("z1").items.map((i) => i.queue_item_id), [first, 99, ...rest]);
+  sub.cb("Unsubscribed", {});
+  dropQueue("z1");
+  dropQueue("z1"); // twice is harmless
+  assert.equal(srv.state.queues.has("z1"), false);
+  assert.equal(sub.live, false);
+  assert.equal(a.queues.length, 2, "nothing else was sent");
+});
+
+test("a message far larger than a tab ever sends ends that connection, and only that one", async () => {
+  const a = await tab(), b = await tab();
+  a.ws.send("x".repeat(20000));
+  assert.equal(await a.ws.closed, 1009);
+  b.ask("z1");
+  await until(() => b.queues.length === 1);
 });
 
 test("a tab that didn't ask for a queue isn't sent one", async () => {

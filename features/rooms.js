@@ -5,8 +5,8 @@
 
 const express = require("express");
 const deep = require("../deeproon");
-const { state } = require("../lib/context");
-const { requireCore, wrap, HttpError, NO_DEEP, zoneOf, outputOf } = require("../lib/http");
+const { state, zoneIdsByName } = require("../lib/context");
+const { requireCore, wrap, HttpError, needDeep, zoneOf, outputOf } = require("../lib/http");
 const { cb2p } = require("../lib/browse");
 const { parseRoonTime } = require("../lib/text");
 
@@ -39,14 +39,13 @@ router.post("/api/transport/group", requireCore, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-const NO_SLEEP = "The sleep timer needs Deep Roon, which isn’t running";
 const sleepReady = () => deep.ready && deep.has("roon_sleep");
 
 // Which zones have a timer running, and when each stops (read when the panel opens).
 router.get("/api/sleep", requireCore, wrap(async (req, res) => {
-  if (!sleepReady()) return res.json({ available: false, reason: NO_SLEEP, zones: {} });
+  if (!sleepReady()) return res.json({ available: false, reason: "The sleep timer needs Deep Roon, which isn’t running", zones: {} });
   const r = await deep.call("roon_now_playing", {});
-  const byName = new Map([...state.zones.values()].map((z) => [z.display_name, z.zone_id]));
+  const byName = zoneIdsByName();
   const zones = {};
   for (const row of r.zones || []) {
     const id = byName.get(row.zone), until = row.sleep_timer && parseRoonTime(row.sleep_timer.until);
@@ -62,7 +61,7 @@ router.post("/api/transport/sleep", requireCore, wrap(async (req, res) => {
   const zone = zoneOf(b.zone_id);
   const minutes = b.minutes;
   if (!Number.isInteger(minutes) || minutes < 0 || minutes > SLEEP_MAX) throw new HttpError(400, `“minutes” must be a whole number from 0 (off) to ${SLEEP_MAX}`);
-  if (!sleepReady()) throw new HttpError(503, NO_SLEEP, NO_DEEP);
+  needDeep("The sleep timer needs", sleepReady());
   await deep.call("roon_sleep", { zone: zone.display_name, ...(minutes ? { minutes } : { off: true }) });
   res.json({ ok: true, until: minutes ? Date.now() + minutes * 60000 : null });
 }));

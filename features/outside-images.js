@@ -21,7 +21,6 @@ const DIR = path.join(DATA_DIR, "outside-images");
 const MB = 1024 * 1024;
 const LIMIT = { start: 100, most: 100000 }; // MB
 const MAX_IMAGE = 25 * MB;
-const UA = "RoonWeb/1.1 (self-hosted Roon remote)";
 
 const isLimit = (n) => Number.isInteger(n) && n >= 0 && n <= LIMIT.most;
 const limitMb = () => (isLimit(settings.data.image_cache_mb) ? settings.data.image_cache_mb : LIMIT.start);
@@ -32,7 +31,7 @@ const limitMb = () => (isLimit(settings.data.image_cache_mb) ? settings.data.ima
 const links = new Map(); // id -> the service's link
 const idOf = (url) => crypto.createHash("sha256").update(url).digest("hex").slice(0, 32);
 function address(url) {
-  if (!/^https:\/\//.test(url)) return url;
+  if (!external.isHttps(url)) return url;
   const id = idOf(url);
   links.set(id, url);
   return `/api/outside-image/${id}`;
@@ -119,24 +118,13 @@ async function fromDisk(id) {
   return { kind: f.kind, body };
 }
 
-async function readUpTo(r, most) {
-  if (Number(r.headers.get("content-length")) > most) throw new Error("too large");
-  const parts = [];
-  let size = 0;
-  for await (const part of r.body) {
-    size += part.length;
-    if (size > most) throw new Error("too large");
-    parts.push(part);
-  }
-  return Buffer.concat(parts);
-}
 const pending = new Map(); // id -> the download under way, shared by everyone who wants it
 function download(id, url) {
   if (!pending.has(id)) {
     pending.set(id, (async () => {
-      const r = await external.outside(url, { headers: { "User-Agent": UA, Accept: "image/*" }, signal: AbortSignal.timeout(30000) });
+      const r = await external.outside(url, { headers: { "User-Agent": external.UA, Accept: "image/*" }, signal: AbortSignal.timeout(30000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const body = await readUpTo(r, MAX_IMAGE), kind = kindOf(body);
+      const body = await external.readUpTo(r, MAX_IMAGE), kind = kindOf(body);
       if (!kind) throw new Error("not an image");
       await save(id, kind, body);
       return { kind, body };

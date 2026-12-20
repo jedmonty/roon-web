@@ -5,7 +5,7 @@
 
 const path = require("path");
 const express = require("express");
-const { DATA_DIR } = require("../lib/context");
+const { DATA_DIR, turnedOff } = require("../lib/context");
 const { wrap, HttpError } = require("../lib/http");
 const { jsonStore } = require("../lib/json-store");
 const external = require("../lib/external");
@@ -17,7 +17,7 @@ const FOUND_TTL = 180 * 86400000;
 const NONE_TTL = 7 * 86400000;  // people add lyrics all the time: look again next week
 const KEEP = 1000;              // tracks; those looked up longest ago go first
 const store = jsonStore(path.join(DATA_DIR, "lyrics.json"));
-const off = () => !external.isOn() || /^(off|false|0|no)$/i.test(process.env.LYRICS || "");
+const off = () => !external.isOn() || turnedOff("LYRICS");
 
 const pending = new Map(); // key -> the lookup on its way
 let turn = Promise.resolve();
@@ -25,8 +25,7 @@ let waitUntil = 0; // LRCLIB asked for a pause
 
 function remember(key, found) {
   store.data[key] = { at: Date.now(), ...found };
-  const keys = Object.keys(store.data);
-  if (keys.length > KEEP) for (const k of keys.sort((a, b) => store.data[a].at - store.data[b].at).slice(0, keys.length - KEEP)) delete store.data[k];
+  store.keepNewest(KEEP);
   store.save();
 }
 function lookUp(track) {

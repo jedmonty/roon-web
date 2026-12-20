@@ -7,6 +7,7 @@ const fs = require("fs");
 const http = require("http");
 const path = require("path");
 const sharp = require("sharp");
+const { listen } = require("../helpers/listen");
 const { startServer, stopServer, srv, DATA, libraryTools, stubDeep } = (() => {
   const h = require("../helpers/server");
   return { ...h, libraryTools: require("../helpers/library").libraryTools };
@@ -24,7 +25,7 @@ test.before(async () => {
     res.writeHead(200, { "Content-Type": "image/jpeg" });
     res.end(m[1] === "notjpeg" ? Buffer.from("not an image") : big);
   });
-  await new Promise((r) => core.listen(0, "127.0.0.1", r));
+  await listen(core, "127.0.0.1");
   srv.deep.coreAddress = "127.0.0.1";
   // The connector asks for port 9330; send those requests to the fake Core instead.
   const real = globalThis.fetch;
@@ -33,6 +34,17 @@ test.before(async () => {
 test.after(async () => { core.close(); await stopServer(); });
 
 const get = async (p) => { const r = await fetch(env.base + p); return { status: r.status, type: r.headers.get("content-type"), cache: r.headers.get("cache-control"), body: Buffer.from(await r.arrayBuffer()) }; };
+
+test("Roon's own images: asked for in a size that makes sense, and only by a key", async () => {
+  const real = env.state.image, asked = [];
+  env.state.image = { get_image: (key, o, cb) => { asked.push([key, o.width, o.height]); cb(false, "image/jpeg", Buffer.from("jpg")); } };
+  try {
+    for (const q of ["", "?w=64", "?w=99999&h=-5", "?w=abc", "?w=12.7&h=30"]) assert.equal((await get(`/api/image/abc${q}`)).status, 200);
+    assert.deepEqual(asked, [["abc", 300, 300], ["abc", 64, 64], ["abc", 2000, 1], ["abc", 300, 300], ["abc", 13, 30]]);
+    assert.equal((await get("/api/image/..%2Fsecret")).status, 404);
+    assert.equal(asked.length, 5);
+  } finally { env.state.image = real; }
+});
 
 test("without a size, the cover comes as the Core has it", async () => {
   const r = await get("/api/dimage/abc");

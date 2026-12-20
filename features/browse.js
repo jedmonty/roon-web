@@ -95,6 +95,11 @@ router.post("/api/load", requireCore, wrap(async (req, res) => {
   res.json(await inSession(opts.multi_session_key, () => loadP(opts)));
 }));
 
+// The browse stack as the page expects it after an action, and its list's items as they are now.
+const putBack = async (base, b) => (isComposersRestore(base, b)
+  ? onlyClassical(await restoreAndReload(base, { ...b, reload: ALL_COMPOSERS }), b.favorites === true)
+  : restoreAndReload(base, b));
+
 // Run an action item (e.g. "Play Now") and put the browse stack back where the
 // page that triggered it expects it to be. `title`: the item's name, which
 // tells whether it replaces the queue (a Live Radio station always does).
@@ -104,11 +109,10 @@ router.post("/api/action", requireCore, wrap(async (req, res) => {
   const run = () => inSession(base.multi_session_key, async () => {
     let r = { action: "none" };
     if (b.item_key) r = await browseP({ ...base, item_key: b.item_key });
-    const back = await restoreAndReload(base, isComposersRestore(base, b) ? { ...b, reload: ALL_COMPOSERS } : b);
-    return { action: r.action, message: r.message, is_error: r.is_error, ...(isComposersRestore(base, b) ? await onlyClassical(back, b.favorites === true) : back) };
+    return { action: r.action, message: r.message, is_error: r.is_error, ...(await putBack(base, b)) };
   });
   const plays = b.item_key && (base.hierarchy === "internet_radio" || (b.title && replaces(b.title)));
-  res.json(await (plays ? undoable(b.zone_id, run) : run()));
+  res.json(await undoable(b.zone_id, run, { replacing: !!plays }));
 }));
 
 // Play an album/artist/playlist/track straight away: open it, find its
@@ -120,10 +124,9 @@ router.post("/api/quickplay", requireCore, wrap(async (req, res) => {
     let r;
     try { r = await playItemKey(base, b.item_key, b.action); }
     catch (e) { r = { action: "message", message: e.message, is_error: true }; }
-    const back = await restoreAndReload(base, isComposersRestore(base, b) ? { ...b, reload: ALL_COMPOSERS } : b);
-    return { ...r, ...(isComposersRestore(base, b) ? await onlyClassical(back, b.favorites === true) : back) };
+    return { ...r, ...(await putBack(base, b)) };
   });
-  res.json(await (replaces(b.action) ? undoable(b.zone_id, run) : run()));
+  res.json(await undoable(b.zone_id, run, { replacing: replaces(b.action) }));
 }));
 
 // "Play From Here" (Roon's API has no such action): Play Now on the chosen

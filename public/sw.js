@@ -41,6 +41,16 @@ async function cover(req) {
   return r;
 }
 
+// Keep this version of a file; the ones before it are never asked for again.
+async function replaceFile(cache, req, r) {
+  await cache.put(req, r);
+  const { pathname, search } = new URL(req.url);
+  for (const k of await cache.keys()) {
+    const old = new URL(k.url);
+    if (old.pathname === pathname && old.search !== search) await cache.delete(k);
+  }
+}
+
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
@@ -64,7 +74,7 @@ self.addEventListener("fetch", (e) => {
       const hit = await cache.match(req);
       if (hit) return hit;
       const got = await fetch(req);
-      if (got.ok) cache.put(req, got.clone());
+      if (got.ok) e.waitUntil(replaceFile(cache, req, got.clone()));
       return got;
     })());
   }

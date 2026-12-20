@@ -20,6 +20,8 @@ async function api(path, body) {
   if (!r.ok) { const e = new Error(j.error || r.statusText); e.status = r.status; throw e; }
   return j;
 }
+// Puts Roon's browse position back at this list page and gives its items as they are now.
+const readAgain = (page, level = page.list.level) => api("/api/action", { ...bbase(page.hierarchy, page), restore_level: level, reload: page.items.length });
 // Re-read the current list page's items from Roon (new item keys).
 let refreshingStale = false;
 async function refreshStalePage() {
@@ -27,7 +29,7 @@ async function refreshStalePage() {
   if (refreshingStale || !page || page.kind !== "list") return;
   refreshingStale = true;
   try {
-    const r = await api("/api/action", { ...bbase(page.hierarchy, page), restore_level: page.list.level, reload: page.items.length });
+    const r = await readAgain(page);
     if (r.lost && page.route) { if (cur() === page) { S.stack.pop(); await openAt(page.route); } }
     else applyFresh(page, r);
   } catch { /* leave the page as it is */ }

@@ -25,6 +25,7 @@ const { spawn } = require("child_process");
 const path = require("path");
 const { StringDecoder } = require("string_decoder");
 const { Memo } = require("./lib/memo");
+const { turnedOff } = require("./lib/context");
 
 // Where older versions of Roon Web ran Deep Roon (see checkForOldInstance).
 const OLD_PORT = Number(process.env.DEEP_ROON_PORT) || 3101;
@@ -46,7 +47,7 @@ const ALLOWED = new Set([
   "roon_mixes", "roon_play_mix", // Roon's Daily Mixes on Home (features/mixes.js)
   "roon_discover", // the Discover page: Roon Web's own addition, read-only (lib/deep-roon-patch.js, features/discover.js)
 ]);
-const ENABLED = !/^(off|false|0|no)$/i.test(process.env.DEEP_ROON || "");
+const ENABLED = !turnedOff("DEEP_ROON");
 
 // How long a call may take. Queries over the whole library (or all of its
 // history) can take a while on a big one; everything else answers in a second

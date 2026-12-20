@@ -303,7 +303,7 @@ async function openWork(title, composer) {
   const page = cur();
   if (page && page.kind === "list" && sameTitle(page.list.title, composer)) await walk([{ title, through: true }]);
 }
-const playTile = (t, mode, done) => playFavourites(t.kind === "album" ? { kind: "album", key: t.key, mode } : { kind: "tracks", keys: [t.key], mode }, done);
+const playTile = (t, mode, done) => (t.kind === "album" ? playFavourites({ kind: "album", key: t.key, mode }, done) : playTracks([t.key], mode, done));
 
 Object.assign(ACTIONS, {
   "disc-open": (a) => { const t = tileOf(a); if (t) openTile(t); },
@@ -313,9 +313,7 @@ Object.assign(ACTIONS, {
     if (!t) return;
     if (t.kind === "album") return albumMenu(a, t);
     actionMenu(a, t.title, [
-      { title: "Play Now", run: () => playTile(t, "now", `Playing ${t.title}`) },
-      { title: "Add Next", run: () => playTile(t, "next", `Add Next: ${t.title}`) },
-      { title: "Queue", run: () => playTile(t, "queue", `Queued ${t.title}`) },
+      ...playModes(t.title, (mode, done) => playTile(t, mode, done)),
       toPlaylistEntry({ key: t.key, title: t.title, artist: t.artists.join(", "), album: t.album }),
     ]);
   },

@@ -8,14 +8,14 @@
 const express = require("express");
 const deep = require("../deeproon");
 const { state } = require("../lib/context");
-const { requireCore, wrap, HttpError, NO_DEEP, zoneOf } = require("../lib/http");
-const { norm } = require("../lib/text");
+const { requireCore, wrap, HttpError, needDeep, zoneOf } = require("../lib/http");
+const { norm, titleOf } = require("../lib/text");
+const { wait, oneAtATime } = require("../lib/timing");
 
 const router = express.Router();
 const DEEP_MAX = 200; // rows roon_queue gives at most
 const EDIT = { tries: 3, waitMs: 400 }; // the tests shorten the wait
 
-const titleOf = (q) => norm(((q && (q.two_line || q.one_line)) || {}).line1);
 // Roon's own title can be longer (a work and its movement), so one within the other counts.
 const sameTitle = (ours, theirs) => !!ours && !!theirs && (ours === theirs || ours.includes(theirs) || theirs.includes(ours));
 
@@ -49,13 +49,12 @@ async function findRows(zone, ids) {
       if (found.every(Boolean) && new Set(found.map((f) => f.item)).size === found.length) return found;
     }
     if (attempt >= EDIT.tries) throw new HttpError(409, "The queue has changed in Roon. Try again");
-    await new Promise((r) => setTimeout(r, EDIT.waitMs));
+    await wait(EDIT.waitMs);
   }
 }
 
 // One edit at a time: each starts from the queue the one before it left.
-let last = Promise.resolve();
-const inTurn = (fn) => { const p = last.then(fn); last = p.catch(() => {}); return p; };
+const inTurn = oneAtATime();
 
 const idIn = (b, field) => {
   if (!Number.isSafeInteger(b[field])) throw new HttpError(400, `“${field}” must be a queue_item_id`);
@@ -64,7 +63,7 @@ const idIn = (b, field) => {
 const edit = (fn) => [requireCore, wrap(async (req, res) => {
   const b = req.body || {};
   const zone = zoneOf(b.zone_id);
-  if (!deep.ready) throw new HttpError(503, "Changing the queue needs Deep Roon, which isn’t running", NO_DEEP);
+  needDeep("Changing the queue needs");
   await inTurn(fn(b, zone));
   res.json({ ok: true });
 })];

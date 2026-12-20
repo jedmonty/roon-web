@@ -6,9 +6,9 @@
 const express = require("express");
 const deep = require("../deeproon");
 const { libraryChanged } = require("../lib/freshness");
-const { requireCore, wrap, NO_DEEP, zoneOf } = require("../lib/http");
+const { requireCore, wrap, needDeep, zoneOf } = require("../lib/http");
 const { dimg, same } = require("../lib/text");
-const { playKeys } = require("../lib/play-keys");
+const { playKeys, modeOf } = require("../lib/play-keys");
 const { trackRow } = require("./track-extras");
 const { LETTERS, findLetter } = require("../lib/jump");
 const { undoable } = require("./undo");
@@ -73,7 +73,7 @@ router.get("/api/favourites", wrap(async (req, res) => {
   const { kind, all, fetchPage } = listOf(req.query);
   const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
   if (req.query.refresh === "1" && offset === 0) libraryChanged(); // the heart was clicked: read the lists afresh
-  if (!deep.ready) return res.status(503).json({ error: `${all ? "Sorting this list needs" : "Favourites need"} Deep Roon, which isn’t running`, ...NO_DEEP });
+  needDeep(all ? "Sorting this list needs" : "Favourites need");
   const r = await rowsFrom(fetchPage, offset);
   const rows = r.rows.map((x) => kind === "albums"
     ? { key: x.key, title: x.title, artist: x.artist, year: x.year || null, format: x.format || null, image_src: dimg(x.image) }
@@ -92,7 +92,7 @@ router.get("/api/favourites/jump", wrap(async (req, res) => {
   const { kind, sort, asc, fetchPage } = listOf(req.query);
   const name = JUMP_NAME[kind][sort], letter = String(req.query.letter || "").toUpperCase();
   if (!name || letter.length !== 1 || !LETTERS.includes(letter)) return res.status(400).json({ error: "Give a letter, and a list sorted by name" });
-  if (!deep.ready) return res.status(503).json({ error: "Jumping to a letter needs Deep Roon, which isn’t running", ...NO_DEEP });
+  needDeep("Jumping to a letter needs");
   const total = Number((await fetchPage(0)).total) || 0;
   const load = async (offset) => ((await fetchPage(offset)).rows || []).map(name);
   res.json({ offset: await findLetter({ letter, total, load, asc }), total });
@@ -102,8 +102,8 @@ router.get("/api/favourites/jump", wrap(async (req, res) => {
 router.post("/api/favourites/play", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
   const z = zoneOf(b.zone_id);
-  if (!deep.ready) return res.status(503).json({ error: "Playing favourites needs Deep Roon, which isn’t running", ...NO_DEEP });
-  const mode = ["now", "next", "queue"].includes(b.mode) ? b.mode : "now";
+  needDeep("Playing favourites needs");
+  const mode = modeOf(b.mode);
   const isKey = (k) => typeof k === "string" && /^[0-9a-f-]{1,64}$/i.test(k);
   let play;
   if (b.kind === "album" && isKey(b.key)) play = () => deep.call("roon_play", { key: b.key, zone: z.display_name, mode });
@@ -111,7 +111,7 @@ router.post("/api/favourites/play", requireCore, wrap(async (req, res) => {
     play = () => playKeys(b.keys, z.display_name, mode);
   } else return res.status(400).json({ error: "Give an album key or a list of track keys" });
   const run = async () => ({ ok: true, result: await play() });
-  res.json(await (mode === "now" ? undoable(z.zone_id, run) : run()));
+  res.json(await undoable(z.zone_id, run, { replacing: mode === "now" }));
 }));
 
 module.exports = { router };

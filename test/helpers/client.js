@@ -6,6 +6,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { pathToFileURL } = require("url");
 const { JSDOM } = require("jsdom");
 
 const PUBLIC = path.join(__dirname, "..", "..", "public");
@@ -114,7 +115,7 @@ async function bootClient(o = {}) {
   w.addEventListener("error", onError);
   for (const { src, code } of SCRIPTS) {
     const s = w.document.createElement("script");
-    s.textContent = `${code}\n//# sourceURL=${src}`;
+    s.textContent = `${code}\n//# sourceURL=${pathToFileURL(path.join(PUBLIC, src))}`; // its real file, so coverage counts it
     w.document.body.appendChild(s);
     if (loadErrors.length) { w.close(); throw new Error(`${src} failed to load: ${loadErrors[0] && loadErrors[0].stack || loadErrors[0]}`); }
   }

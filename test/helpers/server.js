@@ -7,6 +7,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { listen } = require("./listen");
 
 // The connector's progress lines ("[deep-roon] …") are noise in test
 // output; errors still show. ROONWEB_TEST_LOG=1 shows everything.
@@ -19,6 +20,12 @@ if (!process.env.ROONWEB_TEST_LOG) {
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "roonweb-test-"));
 process.env.ROONWEB_DATA_DIR = DATA;
 process.env.DEEP_ROON = "off"; // never spawn the real deep-roon
+
+// Tests never go on the internet: only this machine can be asked. (A test that needs a service
+// puts a stand-in in fetch's place.)
+const realFetch = globalThis.fetch;
+globalThis.fetch = (url, o) => (/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(String((url && url.url) || url))
+  ? realFetch(url, o) : Promise.reject(new Error(`a test tried to reach ${url}`)));
 
 const srv = require("../../server");
 
@@ -169,8 +176,7 @@ async function startServer(o = {}) {
   for (const z of o.zones || []) state.zones.set(z.zone_id, z);
   stubDeep(deep, o.deep || {});
   if (!listening) {
-    await new Promise((r) => srv.server.listen(0, "127.0.0.1", r));
-    listening = `http://127.0.0.1:${srv.server.address().port}`;
+    listening = `http://127.0.0.1:${await listen(srv.server, "127.0.0.1")}`;
   }
   return { base: listening, srv, state, deep, browse: state.browse, transport: state.transport };
 }

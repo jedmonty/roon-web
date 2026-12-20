@@ -4,8 +4,9 @@
 
 const express = require("express");
 const deep = require("../deeproon");
-const { requireCore, wrap, HttpError, NO_DEEP, zoneOf } = require("../lib/http");
+const { requireCore, wrap, HttpError, needDeep, zoneOf } = require("../lib/http");
 const { dimg } = require("../lib/text");
+const { modeOf } = require("../lib/play-keys");
 const { undoable } = require("./undo");
 
 const router = express.Router();
@@ -29,8 +30,8 @@ router.get("/api/mixes", wrap(async (req, res) => {
 router.post("/api/mixes/play", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
   const zone = zoneOf(b.zone_id);
-  if (!mixesReady()) throw new HttpError(503, "Daily Mixes need Deep Roon, which isn’t running", NO_DEEP);
-  const mode = ["now", "next", "queue"].includes(b.mode) ? b.mode : "now";
+  needDeep("Daily Mixes need", mixesReady());
+  const mode = modeOf(b.mode);
   const mix = (await todays()).find((m) => m.key === b.key);
   if (!mix) {
     deep.invalidate("mixes"); // a new day: the page asks again
@@ -40,12 +41,12 @@ router.post("/api/mixes/play", requireCore, wrap(async (req, res) => {
     await deep.call("roon_play_mix", { key: mix.key, zone: zone.display_name, mode });
     return { ok: true };
   };
-  res.json(await (mode === "now" ? undoable(zone.zone_id, run) : run()));
+  res.json(await undoable(zone.zone_id, run, { replacing: mode === "now" }));
 }));
 
 // Any album in the library, each as likely as the next.
 router.get("/api/random-album", wrap(async (req, res) => {
-  if (!deep.ready) throw new HttpError(503, "Picking a random album needs Deep Roon, which isn’t running", NO_DEEP);
+  needDeep("Picking a random album needs");
   const at = (offset) => deep.call("roon_library", { sort: "title", limit: 1, offset });
   const total = await deep.cached("lib:count", 10 * 60000, async () => Number((await at(0)).total) || 0);
   const a = total && ((await at(Math.floor(Math.random() * total))).rows || [])[0];

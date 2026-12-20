@@ -31,11 +31,7 @@ const homeShows = (id) => homeLayout().some((s) => s.id === id && s.shown);
 function saveHomeLayout(layout) {
   const usual = layout.every((s, i) => s.shown && s.id === HOME_SECTIONS[i].id);
   lsSet(HOME_KEY, usual ? "" : JSON.stringify({ order: layout.map((s) => s.id), hidden: layout.filter((s) => !s.shown).map((s) => s.id) }));
-  if (cur() && cur().kind === "home") {
-    const top = view.scrollTop;
-    renderHome();
-    view.scrollTop = top;
-  }
+  if (cur() && cur().kind === "home") keepScroll(renderHome);
   patchInPlace(popEl, arrangeHTML());
 }
 
@@ -49,7 +45,7 @@ function arrangeHTML() {
     </div>`).join("")}
     <button class="menu-item" data-home-reset ${lsGet(HOME_KEY) ? "" : "disabled"}>${icon("refresh")}<span>Show everything, in the usual order</span></button>`;
 }
-ACTIONS["arrange-home"] = (a) => (S.pop && S.pop.kind === "arrange" ? closePopover() : openPopover(a, "arrange", arrangeHTML()));
+ACTIONS["arrange-home"] = togglePop("arrange", (a) => openPopover(a, "arrange", arrangeHTML()));
 
 popEl.addEventListener("change", (e) => {
   const id = e.target.dataset.homeShow;
@@ -81,13 +77,7 @@ function renderMixes() {
   })).join(""));
 }
 async function playMix(key, mode, done) {
-  if (!S.zoneId) return toast("Pick a zone first");
-  setBusy(true);
-  try {
-    const r = await api("/api/mixes/play", { zone_id: S.zoneId, key, mode });
-    toast(done, r.undo);
-  } catch (e) { toast(e.message); loadMixes(); }
-  finally { setBusy(false); }
+  if (await playVia("/api/mixes/play", { key, mode }, (r) => toast(done, r.undo)) === false) loadMixes(); // perhaps there are new ones
 }
 function loadMixes() {
   api("/api/mixes").then((d) => { Home.mixes = { ...d, at: Date.now() }; renderMixes(); }).catch(() => {});
@@ -99,11 +89,7 @@ Object.assign(ACTIONS, {
   "mix-menu": (a) => {
     const m = mixOf(a);
     if (!m) return;
-    actionMenu(a, m.name, [
-      { title: "Play Now", run: () => playMix(m.key, "now", `Playing ${m.name}`) },
-      { title: "Add Next", run: () => playMix(m.key, "next", `Add Next: ${m.name}`) },
-      { title: "Queue", run: () => playMix(m.key, "queue", `Queued ${m.name}`) },
-    ]);
+    actionMenu(a, m.name, playModes(m.name, (mode, done) => playMix(m.key, mode, done)));
   },
   "mix-scroll": (a) => scrollStrip($("#mixStrip"), a.dataset.dir),
   // An album on Recent activity: its cover's play button

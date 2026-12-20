@@ -264,7 +264,8 @@ function showCredit(url) {
   if (!el) return;
   const credit = !url ? "" : NowPlaying.artistCredits[url] || (roonImgs.has(url) ? "Roon" : "");
   const size = url ? photoSizeText(url) : "";
-  const page = url && !roonImgs.has(url) ? NowPlaying.artistPages[url] : null;
+  const link = url && !roonImgs.has(url) ? NowPlaying.artistPages[url] : null;
+  const page = /^https:\/\//.test(link || "") ? link : null;
   el.innerHTML = [credit && `<span>${esc(credit)}</span>`, size && `<span class="np-credit-size">${esc(size)}</span>`].filter(Boolean).join(" · ");
   if (page) { el.href = page; el.title = `${credit} — open the original`; }
   else { el.removeAttribute("href"); el.title = [credit, size].filter(Boolean).join(" · "); }

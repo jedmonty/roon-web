@@ -75,7 +75,7 @@ function positionPopover(anchor) {
   }
   let left = Math.min(Math.max(12, r.right - pw), innerWidth - pw - 12);
   if (r.left + pw < innerWidth - 12 && r.right - pw < 12) left = r.left;
-  if (S.pop && (S.pop.kind === "signal" || S.pop.kind === "dsp")) left =Math.min(Math.max(12, r.left + r.width / 2 - pw / 2), innerWidth - pw - 12);
+  if (S.pop && (S.pop.kind === "signal" || S.pop.kind === "dsp")) left = Math.min(Math.max(12, r.left + r.width / 2 - pw / 2), innerWidth - pw - 12);
   let top = r.bottom + 8;
   if (top + ph > innerHeight - 12) top = Math.max(12, r.top - ph - 8);
   popEl.style.left = `${left}px`;
@@ -119,6 +119,12 @@ function actionMenu(anchor, title, entries, { onDismiss, beside, at } = {}) {
     });
 }
 
+// The ways to play something Deep Roon knows the key of. play(mode, said): said is what to tell when it's done.
+const playModes = (name, play) => [["Play Now", "now", `Playing ${name}`], ["Add Next", "next", `Add Next: ${name}`], ["Queue", "queue", `Queued ${name}`]]
+  .map(([title, mode, said]) => ({ title, run: () => play(mode, said) }));
+// A button whose panel is open closes it with a second click.
+const togglePop = (kind, open) => (a) => (S.pop && S.pop.kind === kind ? closePopover() : open(a));
+
 // An output's volume: the speaker (mute), and a slider, or − and + for a device
 // that only goes up and down. The same wherever it's shown (here, the zones panel,
 // the player bar); the handlers below see to them all.
@@ -147,8 +153,12 @@ function renderVolumePopover() { if (S.pop && S.pop.kind === "volume") patchInPl
 function openVolume(anchor) { openPopover(anchor, "volume", volumeHTML()); }
 
 Object.assign(ACTIONS, {
-  "volume": (a) => (S.pop && S.pop.kind === "volume" ? closePopover() : openVolume(a)),
+  "volume": togglePop("volume", openVolume),
+  "signal": togglePop("signal", openSignalPath), // player.js
+  "dsp": togglePop("dsp", openDsp),
 });
+// what: volume or mute
+const setOutput = (what, output_id, how, value) => api(`/api/transport/${what}`, { output_id, how, ...(value === undefined ? {} : { value }) }).catch((e) => toast(e.message));
 
 // From the keyboard (ui.js): Shift+↑ / Shift+↓ change the volume of every
 // output in this tab's zone; M mutes or unmutes them. A toast says what changed.
@@ -160,7 +170,7 @@ function stepVolume(dir) {
   for (const o of outs) {
     const v = o.volume;
     const steps = v.type === "incremental" ? 1 : VOLUME_KEY_STEPS;
-    api("/api/transport/volume", { output_id: o.output_id, how: "relative_step", value: dir * steps }).catch((er) => toast(er.message));
+    setOutput("volume", o.output_id, "relative_step", dir * steps);
     // Show the new level now; Roon's own update follows. (Quick presses add up.)
     if (v.type !== "incremental" && typeof v.value === "number") v.value = Math.max(v.min, Math.min(v.max, v.value + dir * steps * (v.step || 1)));
   }
@@ -172,7 +182,7 @@ function toggleMute() {
   const outs = keyOutputs();
   if (!outs.length) return toast(zone() ? "This zone’s volume is fixed" : "No zone selected");
   const how = outs.some((o) => !o.volume.is_muted) ? "mute" : "unmute";
-  for (const o of outs) api("/api/transport/mute", { output_id: o.output_id, how }).catch((er) => toast(er.message));
+  for (const o of outs) setOutput("mute", o.output_id, how);
   toast(how === "mute" ? "Muted" : "Unmuted");
 }
 
@@ -188,7 +198,7 @@ document.addEventListener("input", (e) => {
     for (const lbl of document.querySelectorAll(`[data-vol-label="${CSS.escape(out)}"]`)) lbl.textContent = volumeText(o);
   }
   clearTimeout(volTimer);
-  volTimer = setTimeout(() => api("/api/transport/volume", { output_id: out, how: "absolute", value: Number(r.value) }).catch((er) => toast(er.message)), 80);
+  volTimer = setTimeout(() => setOutput("volume", out, "absolute", Number(r.value)), 80);
 });
 document.addEventListener("change", (e) => {
   if (e.target.closest("input[data-vol]")) setTimeout(() => { if (Player.dragging && Player.dragging.type === "volume") Player.dragging = null; }, 400);
@@ -197,9 +207,8 @@ document.addEventListener("click", (e) => {
   const m = e.target.closest("[data-vol-mute]");
   if (m) {
     const o = outputById(m.dataset.volMute);
-    api("/api/transport/mute", { output_id: m.dataset.volMute, how: o && o.volume && o.volume.is_muted ? "unmute" : "mute" }).catch((er) => toast(er.message));
-    return;
+    return setOutput("mute", m.dataset.volMute, o && o.volume && o.volume.is_muted ? "unmute" : "mute");
   }
   const s = e.target.closest("[data-vol-step]");
-  if (s) api("/api/transport/volume", { output_id: s.dataset.out, how: "relative_step", value: Number(s.dataset.volStep) }).catch((er) => toast(er.message));
+  if (s) setOutput("volume", s.dataset.out, "relative_step", Number(s.dataset.volStep));
 });

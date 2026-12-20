@@ -42,6 +42,7 @@ async function loadFolders(page, { refresh } = {}) {
     if (!S.stack.includes(page)) return;
     page.error = null;
     if (r.status === "ready") {
+      if (page.refreshing && !r.refreshing && r.refresh_failed) toast(`Couldn’t read the library again: ${r.refresh_failed}`);
       page.data = r; page.status = null; page.refreshing = !!r.refreshing;
       if (r.refreshing) setTimeout(() => { if (cur() === page) loadFolders(page); }, FOLDER_POLL_MS);
     } else { page.status = r; setTimeout(() => { if (cur() === page && !page.data) loadFolders(page); }, FOLDER_POLL_MS); }
@@ -99,15 +100,8 @@ function renderFolders(page) {
   </div>`;
 }
 
-async function playFolder(page, mode) {
-  if (!S.zoneId) return toast("Pick a zone first");
-  setBusy(true);
-  try {
-    const r = await api("/api/folders/play", { zone_id: S.zoneId, path: page.path, mode });
-    toast(`${mode === "queue" ? "Queued" : "Playing"} ${fmtNum(r.played)} track${r.played === 1 ? "" : "s"}${r.total > r.played ? ` (the first ${fmtNum(r.played)} of ${fmtNum(r.total)})` : ""}`, r.undo);
-  } catch (e) { toast(e.message); }
-  finally { setBusy(false); }
-}
+const playFolder = (page, mode) => playVia("/api/folders/play", { path: page.path, mode }, (r) =>
+  toast(`${mode === "queue" ? "Queued" : "Playing"} ${fmtNum(r.played)} track${r.played === 1 ? "" : "s"}${r.total > r.played ? ` (the first ${fmtNum(r.played)} of ${fmtNum(r.total)})` : ""}`, r.undo));
 
 function folderMenu(anchor, title, page) {
   actionMenu(anchor, title, [
@@ -116,20 +110,11 @@ function folderMenu(anchor, title, page) {
   ]);
 }
 
-function showFolderTrackActions(page, i, anchor) {
-  const t = page.data.tracks[i];
-  if (!t) return;
-  const later = page.data.tracks.slice(i, i + 60).map((x) => x.key);
-  const play = (keys, mode, done) => () => playFavourites({ kind: "tracks", keys, mode }, done);
-  actionMenu(anchor, t.title, [
-    { title: "Play Now", run: play([t.key], "now", `Playing ${t.title}`) },
-    ...(later.length > 1 ? [{ title: "Play From Here", icon: "playlist", run: play(later, "now", `Playing from ${t.title}, ${later.length - 1} more queued`) }] : []),
-    { title: "Add Next", run: play([t.key], "next", `Add Next: ${t.title}`) },
-    { title: "Queue", run: play([t.key], "queue", `Queued ${t.title}`) },
-    toPlaylistEntry({ key: t.key, title: t.title, artist: t.artist, album: t.album }),
-  ]);
+// A track, or its …
+function folderTrackMenu(a) {
+  const page = cur();
+  if (page && page.data) showFavTrackActions({ items: page.data.tracks }, Number(a.dataset.i), a);
 }
-
 const folderAt = (a) => { const page = cur(); return page && page.data ? { page, f: page.data.folders[Number(a.dataset.i)] } : {}; };
 Object.assign(ACTIONS, {
   "folder-refresh": () => { const page = cur(); if (page && page.kind === "folders" && !page.refreshing && !page.loading) { page.refreshing = true; renderFolders(page); loadFolders(page, { refresh: true }); } },
@@ -138,6 +123,6 @@ Object.assign(ACTIONS, {
   "folder-go": (a) => { const page = cur(); if (page) openFolders(page.path.slice(0, Number(a.dataset.up))); },
   "folder-play": (a) => { const page = cur(); if (page) playFolder(page, a.dataset.mode); },
   "folder-play-menu": (a) => { const page = cur(); if (page) folderMenu(a, folderTitle(page), page); },
-  "folder-track": (a) => { const page = cur(); if (page && page.data) showFolderTrackActions(page, Number(a.dataset.i), a); },
-  "folder-track-more": (a) => { const page = cur(); if (page && page.data) showFolderTrackActions(page, Number(a.dataset.i), a); },
+  "folder-track": folderTrackMenu,
+  "folder-track-more": folderTrackMenu,
 });

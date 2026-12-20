@@ -46,7 +46,7 @@ function renderList(page) {
     const sizeKind = page.isAlbum ? "album" : !isRoot && page.round ? "artist" : null;
     const size = sizeKind ? heroSize(sizeKind) : 0;
     header = `<section class="hero${page.round ? " artist" : ""}${size ? ` size-${size}` : ""}">
-      <div class="hero-bg" style="background-image:url('${esc(heroSrc(500))}')"></div>
+      <div class="hero-bg" style="background-image:${cssUrl(heroSrc(500))}"></div>
       <div class="hero-inner">
         ${sizeKind ? `<span class="hero-art-wrap"><img class="hero-art" src="${esc(heroSrc(460))}" alt="">${sideCoverBtnHTML(sizeKind)}</span>` : `<img class="hero-art" src="${esc(heroSrc(460))}" alt="">`}
         <div class="hero-text">
@@ -314,9 +314,7 @@ function applyAlbumTracks(page) {
 }
 // Draw the list again where it is (new details for its rows).
 function redrawListBody(page) {
-  const top = view.scrollTop;
-  renderListBody(page);
-  view.scrollTop = top;
+  keepScroll(() => renderListBody(page));
 }
 
 const cardHTML = (item, i, round) => coverCard({

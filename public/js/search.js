@@ -134,15 +134,8 @@ Object.assign(ACTIONS, {
 
 // Play a search result (or Add Next, Queue …). No action: Play Now, or the
 // first way to play it there is (an artist offers Shuffle).
-async function searchAction(target, action) {
-  const page = cur();
-  if (!S.zoneId) return toast("Pick a zone first");
-  setBusy(true);
-  try {
-    const res = await api("/api/search-action", { session: S.session, zone_id: S.zoneId, query: page.query, ...target, action });
-    feedback(res, `${action || "Playing"}: ${clean(target.title)}`);
-  } catch (e) { toast(e.message); }
-  finally { setBusy(false); }
+async function searchAction(target, action, query = cur().query) {
+  await playVia("/api/search-action", { session: S.session, query, ...target, action }, (r) => feedback(r, `${action || "Playing"}: ${clean(target.title)}`));
 }
 
 // From the search root, open a section list and optionally one item in it.

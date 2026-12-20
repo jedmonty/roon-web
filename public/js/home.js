@@ -164,14 +164,13 @@ function renderHome() {
         renderGenresForYou();
       }).catch(() => {});
     }
-    if (want("activity", Home.shelves, 60000)) {
-      api("/api/shelves").then((d) => {
-        Home.shelves = { ...d, at: Date.now() };
-        renderActivity();
-      }).catch(() => {});
-    }
+    if (want("activity", Home.shelves, 60000)) loadShelves();
     if (shown.includes("stats") && !Home.stats) { Home.stats = {}; loadStats(); }
   }
+}
+// Recent activity
+function loadShelves() {
+  api("/api/shelves").then((d) => { Home.shelves = { ...d, at: Date.now() }; renderActivity(); }).catch(() => {});
 }
 // The arrows that scroll a strip of covers sideways
 const stripNavHTML = (action) => `<span class="panel-nav">
@@ -287,7 +286,6 @@ async function startAlbumRadio(title, artist) {
 async function openByName(kind, title, artist, featuring) {
   const from = cur();
   const t = ++S.token;
-  const h = "search";
   const session = lookupSession();
   const round = isPersonKind(kind);
   setBusy(true);
@@ -295,7 +293,7 @@ async function openByName(kind, title, artist, featuring) {
     const r = await findByName(session, kind, title, artist);
     if (t !== S.token || cur() !== from) return;
     keepPlace(from);
-    const page = makePage(r, { hierarchy: h, round, session, from: { title, image_key: r.list && r.list.image_key } });
+    const page = makePage(r, { hierarchy: "search", round, session, from: { title, image_key: r.list && r.list.image_key } });
     if (featuring) { page.featuring = featuring; page.featuringBy = clean(artist || ""); }
     S.stack.push(page);
     render();

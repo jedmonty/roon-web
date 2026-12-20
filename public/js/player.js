@@ -458,8 +458,6 @@ function wavePeak(data) {
   }
   return peak;
 }
-// One waveform value (0–1, Roon's scale) as true loudness (0–1).
-
 // Fit the waveform to the number of bars that fit: each bar takes the loudest
 // point in its slice, so peaks survive downsampling.
 let waveCache = { data: null, n: 0, bars: [] };
@@ -520,15 +518,16 @@ function drawWave(fracOverride) {
 function tick() {
   const z = zone(), np = z && z.now_playing;
   const len = np ? np.length : 0;
-  if (Player.dragging && Player.dragging.type === "seek") {
-    $("#timeNow").textContent = fmtTime(Player.dragging.frac * len);
-    drawWave(Player.dragging.frac);
+  const drag = seekDrag();
+  if (drag) {
+    $("#timeNow").textContent = fmtTime(drag.frac * len);
+    drawWave(drag.frac);
   } else {
     $("#timeNow").textContent = np ? fmtTime(curPos()) : "0:00";
     drawWave();
   }
   $("#timeEnd").textContent = len ? fmtTime(len) : np ? "Live" : "0:00";
-  const shown = Player.dragging && Player.dragging.type === "seek" ? Player.dragging.frac * len : curPos();
+  const shown = drag ? drag.frac * len : curPos();
   // Phones: a thin line along the top of the slim bar, which has no seek bar (app.css)
   $("#player").style.setProperty("--played", len ? (Math.min(1, shown / len)).toFixed(4) : "0");
   followLyrics(); // lyrics.js
@@ -538,6 +537,15 @@ function tick() {
 }
 setInterval(() => { const z = zone(); if (z && z.state === "playing") tick(); }, 250);
 
+// The seek bar being dragged. It's for the track it began on: when that ends meanwhile, or another zone is
+// chosen, letting go does nothing.
+const seekTrack = () => { const z = zone(); return z && z.now_playing && z.now_playing.length ? `${z.zone_id}|${trackKey(z.now_playing)}` : null; };
+function seekDrag() {
+  const d = Player.dragging;
+  if (!d || d.type !== "seek") return null;
+  if (d.track !== seekTrack()) { Player.dragging = null; return null; }
+  return d;
+}
 function seekFrac(e) {
   const r = wave.getBoundingClientRect();
   return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
@@ -546,24 +554,25 @@ wave.addEventListener("pointerdown", (e) => {
   const z = zone();
   if (!z || !z.now_playing || !z.now_playing.length || !z.is_seek_allowed) return;
   wave.setPointerCapture(e.pointerId);
-  Player.dragging = { type: "seek", frac: seekFrac(e) };
+  Player.dragging = { type: "seek", frac: seekFrac(e), track: seekTrack() };
   tick();
 });
 wave.addEventListener("pointermove", (e) => {
-  if (!Player.dragging || Player.dragging.type !== "seek") return;
-  Player.dragging.frac = seekFrac(e);
+  const drag = seekDrag();
+  if (!drag) return;
+  drag.frac = seekFrac(e);
   tick();
 });
 wave.addEventListener("pointerup", async () => {
-  if (!Player.dragging || Player.dragging.type !== "seek") return;
-  const z = zone();
-  const seconds = Player.dragging.frac * z.now_playing.length;
+  const drag = seekDrag();
+  if (!drag) return;
+  const z = zone(), seconds = drag.frac * z.now_playing.length;
   Player.dragging = null;
   Player.seek = { pos: seconds, at: performance.now() };
   tick();
   try { await api("/api/transport/seek", { zone_id: z.zone_id, seconds }); } catch (e) { toast(e.message); }
 });
-wave.addEventListener("pointercancel", () => { Player.dragging = null; tick(); });
+wave.addEventListener("pointercancel", () => { if (seekDrag()) Player.dragging = null; tick(); });
 
 // From the keyboard, once the seek bar has focus (Tab to it): ← / → move 5 s,
 // Page Down / Page Up 30 s, Home goes to the start. Quick presses add up and
@@ -583,8 +592,9 @@ wave.addEventListener("keydown", (e) => {
   Player.seek = { pos: to, at: performance.now() }; // shown straight away
   tick();
   clearTimeout(keySeekTimer);
-  const zoneId = z.zone_id;
+  const track = seekTrack(), zoneId = z.zone_id;
   keySeekTimer = setTimeout(async () => {
+    if (seekTrack() !== track) { Player.keySeek = false; return; } // another track, or zone, by now
     try { await api("/api/transport/seek", { zone_id: zoneId, seconds: curPos() }); } catch (er) { toast(er.message); }
     finally { Player.keySeek = false; }
   }, 350);
@@ -621,13 +631,10 @@ Object.assign(ON_MESSAGE, {
   },
 });
 
-// The player bar's buttons; a second click on one whose panel is open closes it.
-const togglePop = (kind, open) => (a) => (S.pop && S.pop.kind === kind ? closePopover() : open(a));
+// The player bar's buttons (the ones that open a panel: popovers.js)
 Object.assign(ACTIONS, {
   "ctl": (a) => control(a.dataset.ctl),
   "setting": (a) => toggleSetting(a.dataset.ctl),
-  "signal": togglePop("signal", openSignalPath),
-  "dsp": togglePop("dsp", openDsp),
 });
 
 async function control(ctl, zoneId = S.zoneId) {

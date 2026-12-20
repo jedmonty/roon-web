@@ -80,6 +80,15 @@ test("a request that came in from outside the home network is never one of the c
   } finally { delete process.env.PUBLIC_URL; }
 });
 
+test("the address the connection comes from counts, whatever the request calls itself", () => {
+  const from = (remoteAddress, headers) => allowed({ socket: { remoteAddress }, headers: { host: "localhost:3000", ...headers } });
+  for (const home of ["127.0.0.1", "::1", "::ffff:127.0.0.1", "192.168.1.20", "::ffff:192.168.1.20", "10.0.0.5", "fe80::1%eth0", "100.101.102.103"]) assert.equal(from(home), true, home);
+  // The connector's port opened to the internet, and a request that says it's for localhost
+  for (const away of ["203.0.113.7", "::ffff:203.0.113.7", "2001:4860:4860::8888"]) assert.equal(from(away), false, away);
+  assert.equal(from("203.0.113.7", { "x-forwarded-for": "192.168.1.20" }), false, "also when it says it's from home");
+  assert.equal(from(undefined), false, "already gone: can't tell");
+});
+
 test("a refusal says why, in words the page can show", () => {
   const why = (headers) => refusal({ headers: { host: "localhost:3000", ...headers } });
   assert.match(why({ origin: SITE }).error, /Other websites/);

@@ -100,6 +100,8 @@ sudo -u roonweb -H bash -c 'cd /opt/roon-web && set -a && . /etc/roon-web.env; n
 
 ### Port already in use
 
+The log says *Port 3000 is already in use*. Something else has the port, often another copy of Roon Web. This one stops without connecting to Roon, so it doesn't disturb that copy.
+
 ```bash
 sudo ss -ltnp 'sport = :3000'
 ```
@@ -188,6 +190,16 @@ You opened the connector by a name it doesn't know, e.g. `http://roon.lan:3000` 
 - add the name to `ALLOWED_HOSTS` (comma-separated; `.home.lan` covers every name ending in it), in `/etc/roon-web.env` for the service, then `sudo systemctl restart roon-web`.
 
 If the message says Roon Web **only works on your home network** (the API answers `403` with `outside`), the request came in from the internet through a tunnel or proxy. Roon Web has no password, so it refuses those: see [Who can open it](README.md#who-can-open-it).
+
+---
+
+If it says so although you're at home, your browser may have connected with a public IPv6 address of another network: open Roon Web by its IPv4 address, e.g. `http://192.168.1.20:3000`.
+
+---
+
+## Roon Web is blank inside a dashboard
+
+Other pages can't show Roon Web inside them unless you say which may. Add the dashboard's address to `FRAME_ANCESTORS`, e.g. `FRAME_ANCESTORS=http://192.168.1.30:8123`, in `/etc/roon-web.env` for the service, then `sudo systemctl restart roon-web`.
 
 ---
 

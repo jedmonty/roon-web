@@ -26,14 +26,15 @@ function boot() {
   };
   const ctx = {
     self: { location: new URL("https://site.example/sw.js"), addEventListener: (t, f) => { handlers[t] = f; }, skipWaiting() {}, clients: { claim: async () => {} } },
-    caches: { open: async (n) => cacheOf(n), keys: async () => [...stores.keys()], match: async () => undefined, delete: async (n) => stores.delete(n) },
+    caches: { open: async (n) => cacheOf(n), keys: async () => [...stores.keys()], delete: async (n) => stores.delete(n),
+      match: async (k) => { for (const n of stores.keys()) { const r = await cacheOf(n).match(k); if (r) return r; } } },
     fetch: async (req) => { fetches.push(req.url); return ctx.reply(req); },
     reply: () => new Response("img", { status: 200 }),
     Response, URL,
   };
   vm.runInNewContext(CODE, ctx);
   const ask = (url, o = {}) => {
-    const e = { request: { method: "GET", url, destination: "image", mode: "no-cors", ...o }, respondWith(p) { this.answer = p; } };
+    const e = { request: { method: "GET", url, destination: "image", mode: "no-cors", ...o }, respondWith(p) { this.answer = p; }, waitUntil(p) { this.waiting = p; } };
     handlers.fetch(e);
     return e;
   };
@@ -87,4 +88,52 @@ test("a new worker keeps the cover cache and clears old ones", async () => {
   w.handlers.activate({ waitUntil: (p) => { wait = p; } });
   await wait;
   assert.deepEqual([...w.stores.keys()].sort(), ["roonweb-img-v1", "roonweb-shell-v2"]);
+});
+
+/* ---------- the page's own files ---------- */
+
+const shell = (w) => [...(w.stores.get("roonweb-shell-v2") || new Map()).keys()].map((u) => u.replace("https://site.example", "")).sort();
+
+test("a stamped file is fetched once; its next version takes its place, and leaves other files alone", async () => {
+  const w = boot();
+  const file = (p) => w.ask(`https://site.example${p}`, { destination: "script" });
+  for (const p of ["/js/core.js?v=1", "/app.css?v=1"]) { const e = file(p); await e.answer; await e.waiting; }
+  await file("/js/core.js?v=1").answer;
+  assert.equal(w.fetches.length, 2, "the second look came from the cache");
+  const e = file("/js/core.js?v=2");
+  await e.answer; await e.waiting;
+  assert.deepEqual(shell(w), ["/app.css?v=1", "/js/core.js?v=2"]);
+  assert.equal(file("/js/core.js").answer, undefined, "one without a stamp is the browser's business");
+});
+
+test("a stamped file that can't be had isn't kept, so the old version stays", async () => {
+  const w = boot();
+  const first = w.ask("https://site.example/js/core.js?v=1");
+  await first.answer; await first.waiting;
+  w.ctx.reply = () => new Response("", { status: 404 });
+  const e = w.ask("https://site.example/js/core.js?v=2");
+  assert.equal((await e.answer).status, 404);
+  assert.equal(e.waiting, undefined);
+  assert.deepEqual(shell(w), ["/js/core.js?v=1"]);
+});
+
+test("the page and the icons are always asked for, with the last copy for when the connector can't be reached", async () => {
+  const w = boot();
+  const page = () => w.ask("https://site.example/album/Rumours", { mode: "navigate", destination: "document" }).answer;
+  const icon = () => w.ask("https://site.example/icons/icon-192.png").answer;
+  w.ctx.reply = () => { throw new TypeError("no network"); };
+  assert.equal((await page()).type, "error", "never opened before: nothing to show");
+  w.ctx.reply = (req) => new Response(req.url.endsWith(".png") ? "icon" : "page", { status: 200 });
+  await page(); await icon();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(w.fetches.length, 3);
+  w.ctx.reply = () => { throw new TypeError("no network"); };
+  assert.equal(await (await page()).text(), "page", "whatever address it was opened at");
+  assert.equal(await (await icon()).text(), "icon");
+});
+
+test("a cover that can't be fetched is an image error, not a broken worker", async () => {
+  const w = boot();
+  w.ctx.reply = () => { throw new TypeError("no network"); };
+  assert.equal((await w.ask("https://site.example/api/image/k1").answer).type, "error");
 });

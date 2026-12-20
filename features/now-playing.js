@@ -8,8 +8,8 @@ const path = require("path");
 const express = require("express");
 const deep = require("../deeproon");
 const History = require("../history");
-const { state, DATA_DIR, broadcast } = require("../lib/context");
-const { requireCore, wrap } = require("../lib/http");
+const { state, zoneIdsByName, DATA_DIR, broadcast, turnedOff } = require("../lib/context");
+const { requireCore, wrap, zoneOf } = require("../lib/http");
 const { primaryArtist, dimg } = require("../lib/text");
 const { jsonStore } = require("../lib/json-store");
 const external = require("../lib/external");
@@ -29,6 +29,7 @@ const router = express.Router();
 const ARTIST_IMG_TTL = 30 * 86400000;       // found photos: refresh monthly
 const ARTIST_IMG_NONE_TTL = 86400000;       // nothing found, or a source couldn't be asked: try again tomorrow
 const ARTIST_IMG_VERSION = 5;               // older entries (no fingerprints, so repeats kept) are looked up again
+const ARTISTS_KEPT = 5000;                  // the ones looked up longest ago go first
 const artistStore = jsonStore(path.join(DATA_DIR, "artist-images.json"));
 const artistImages = artistStore.data;
 addLinks(() => Object.values(artistImages).flatMap((a) => a.images || []));
@@ -46,7 +47,7 @@ function fetchArtistImages(name, { first = false } = {}) {
     && Date.now() - hit.at < (hit.images.length && !hit.partial ? ARTIST_IMG_TTL : ARTIST_IMG_NONE_TTL);
   const saved = () => ({ images: hit ? hit.images : [], credits: (hit && hit.credits) || {}, pages: (hit && hit.pages) || {}, sizes: (hit && hit.sizes) || {}, prints: (hit && hit.prints) || {} });
   if (fresh) return Promise.resolve(saved());
-  if (/^(off|false|0|no)$/i.test(process.env.ARTIST_IMAGES || "")) return Promise.resolve(noPhotos());
+  if (turnedOff("ARTIST_IMAGES")) return Promise.resolve(noPhotos());
   return artistLookups.ask(key, () => lookUpArtist(name, key, saved), { first });
 }
 function lookUpArtist(name, key, saved) { // never rejects
@@ -63,6 +64,7 @@ function lookUpArtist(name, key, saved) { // never rejects
       ? { images: [...new Set([...images, ...old.images])], credits: { ...old.credits, ...credits }, pages: { ...old.pages, ...pages }, sizes: { ...old.sizes, ...sizes }, prints: { ...old.prints, ...prints } }
       : { images, credits, pages, sizes, prints };
     artistImages[key] = { v: ARTIST_IMG_VERSION, at: Date.now(), ...all, ...(failed.length ? { partial: true } : {}) };
+    artistStore.keepNewest(ARTISTS_KEPT);
     artistStore.save();
     return all;
   }).catch((e) => {
@@ -134,6 +136,11 @@ router.get("/api/artist-images/largest", wrap(async (req, res) => {
 const formats = {}; // zone_id -> { format, channels, quality, disc }
 const formatSig = new Map();
 let formatTimer = null;
+function formatsIn(ms) {
+  clearTimeout(formatTimer);
+  formatTimer = setTimeout(refreshFormats, ms);
+  formatTimer.unref();
+}
 
 // Every zone update from Roon comes through here.
 function watchZone(z) {
@@ -141,8 +148,7 @@ function watchZone(z) {
   const sig = `${History.trackKey(z.now_playing)}|${z.state}`;
   if (formatSig.get(z.zone_id) === sig) return;
   formatSig.set(z.zone_id, sig);
-  clearTimeout(formatTimer);
-  formatTimer = setTimeout(refreshFormats, 1500); // let Roon settle on the new track first
+  formatsIn(1500); // let Roon settle on the new track first
 }
 
 const channelsOf = (steps) => {
@@ -164,11 +170,11 @@ function discView(d, album) {
 }
 
 async function refreshFormats() {
-  if (!deep.ready) { clearTimeout(formatTimer); formatTimer = setTimeout(refreshFormats, 5000); return; }
+  if (!deep.ready) return formatsIn(5000);
   try {
     const albums = new Map([...state.zones.values()].map((z) => [z.zone_id, albumOf(z)]));
     const np = await deep.callLow("roon_now_playing", {});
-    const byName = new Map([...state.zones.values()].map((z) => [z.display_name, z.zone_id]));
+    const byName = zoneIdsByName();
     const next = {};
     for (const row of np.zones || []) {
       const id = byName.get(row.zone);
@@ -247,9 +253,7 @@ function devicesByZoneId() {
 
 // Fresh signal path for one zone, when someone opens the panel.
 router.get("/api/signal-path/:zone_id", requireCore, wrap(async (req, res) => {
-  const id = req.params.zone_id;
-  const zone = state.zones.get(id);
-  if (!zone) return res.status(404).json({ error: "Unknown zone" });
+  const id = req.params.zone_id, zone = zoneOf(id);
   if (deep.ready && zone.state === "playing") {
     try {
       const sp = await deep.call("roon_signal_path", { zone: zone.display_name });
@@ -287,7 +291,7 @@ async function refreshWaveforms() {
     if (!data && now.state === "playing") missingWhilePlaying = true;
   }
   clearTimeout(waveRetry);
-  if (missingWhilePlaying) waveRetry = setTimeout(() => refreshWaveforms().catch(() => {}), 20000);
+  if (missingWhilePlaying) { waveRetry = setTimeout(() => refreshWaveforms().catch(() => {}), 20000); waveRetry.unref(); }
 }
 
 // What a tab that has just connected needs to catch up.

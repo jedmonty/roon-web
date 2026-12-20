@@ -215,9 +215,7 @@ async function loadFavourites(page, reset) {
   // A further page: add its rows to the end (redrawing thousands of rows on
   // every page made long lists stutter). The first page draws the whole view.
   if (had && !page.error && appendFavourites(page, had)) return;
-  const top = view.scrollTop;
-  renderFavourites(page);
-  view.scrollTop = top;
+  keepScroll(() => renderFavourites(page));
 }
 function appendFavourites(page, from) {
   const box = view.querySelector(page.favKind === "tracks" ? ".ftable" : isWall(page) ? ".wall" : ".fgrid .grid");
@@ -295,26 +293,16 @@ function renderFavourites(page) {
   else windowing.watch(view.querySelector(".ftable, .fgrid .grid"));
   pager.watch(page, "#fSentinel", () => loadFavourites(page, false));
 }
-async function playFavourites(body, done) {
-  if (!S.zoneId) return toast("Pick a zone first");
-  setBusy(true);
-  try {
-    const r = await api("/api/favourites/play", { zone_id: S.zoneId, ...body });
-    toast(done, r.undo);
-  } catch (e) { toast(e.message); }
-  finally { setBusy(false); }
-}
+const playFavourites = (body, done) => playVia("/api/favourites/play", body, (r) => toast(done, r.undo));
+const playTracks = (keys, mode, done) => playFavourites({ kind: "tracks", keys, mode }, done); // in this order
 function showFavAlbumActions(page, i, anchor) {
   if (page.items[i]) albumMenu(anchor, page.items[i]);
 }
 // The … on an album's cover ({ key, title, artist }). Deep Roon plays it by its key; it has no
 // radio for an album, so that goes through Roon's own list (home.js).
 function albumMenu(anchor, al) {
-  const play = (mode, done) => () => playFavourites({ kind: "album", key: al.key, mode }, done);
   actionMenu(anchor, al.title, [
-    { title: "Play Now", run: play("now", `Playing ${al.title}`) },
-    { title: "Add Next", run: play("next", `Add Next: ${al.title}`) },
-    { title: "Queue", run: play("queue", `Queued ${al.title}`) },
+    ...playModes(al.title, (mode, done) => playFavourites({ kind: "album", key: al.key, mode }, done)),
     { title: "Start Radio", run: () => startAlbumRadio(al.title, clean(al.artist || "")) },
   ]);
 }
@@ -323,12 +311,11 @@ function showFavTrackActions(page, i, anchor, most = 60) {
   const t = page.items[i];
   if (!t) return;
   const later = page.items.slice(i, i + most).map((x) => x.key);
-  const play = (keys, mode, done) => () => playFavourites({ kind: "tracks", keys, mode }, done);
+  const [now, ...adding] = playModes(t.title, (mode, done) => playTracks([t.key], mode, done));
   actionMenu(anchor, t.title, [
-    { title: "Play Now", run: play([t.key], "now", `Playing ${t.title}`) },
-    ...(later.length > 1 ? [{ title: "Play From Here", icon: "playlist", run: play(later, "now", `Playing from ${t.title}, ${later.length - 1} more queued`) }] : []),
-    { title: "Add Next", run: play([t.key], "next", `Add Next: ${t.title}`) },
-    { title: "Queue", run: play([t.key], "queue", `Queued ${t.title}`) },
+    now,
+    ...(later.length > 1 ? [{ title: "Play From Here", icon: "playlist", run: () => playTracks(later, "now", `Playing from ${t.title}, ${later.length - 1} more queued`) }] : []),
+    ...adding,
     toPlaylistEntry({ key: t.key, title: t.title, artist: t.artist, album: t.album }),
   ]);
 }
@@ -338,29 +325,6 @@ setInterval(() => {
   if (!page || page.kind !== "history") return;
   view.querySelectorAll("[data-at]").forEach((el) => { el.textContent = timeAgo(Number(el.dataset.at)); });
 }, 60000);
-
-function showHistoryActions(e, anchor) {
-  const page = cur();
-  // History that changed while the menu was open is reloaded once it closes.
-  const catchUp = () => { if (page.stale) loadHistory(page, true); };
-  const play = (action) => async () => {
-    catchUp();
-    if (!S.zoneId) return toast("Pick a zone first");
-    setBusy(true);
-    try {
-      const res = await api("/api/history/play", {
-        session: S.session, zone_id: S.zoneId, title: clean(e.title), artist: clean(e.track_artist || e.artist), album: clean(e.album), action,
-      });
-      feedback(res, `${action}: ${clean(e.title)}`);
-    } catch (er) { toast(er.message); }
-    finally { setBusy(false); }
-  };
-  actionMenu(anchor, clean(e.title), [
-    ...PLAY_ACTIONS.map((a) => ({ title: a, run: play(a) })),
-    toPlaylistEntry({ key: e.track_key || undefined, title: clean(e.title), artist: clean(e.track_artist || e.artist), album: clean(e.album) }),
-    { title: "Find in library", icon: "search", run: () => { catchUp(); openSearch(clean(e.title) + " " + clean(e.artist).split(" / ")[0]); } },
-  ], { onDismiss: catchUp });
-}
 
 /* ---------- more of a browse list (see the pager in components.js) ---------- */
 
@@ -389,9 +353,7 @@ async function loadMore(page) {
       windowing.watch(last);
       pager.added(page, "#sentinel", () => loadMore(page), hasMore(page));
     } else {
-      const top = view.scrollTop;
-      renderListBody(page);
-      view.scrollTop = top;
+      keepScroll(() => renderListBody(page));
     }
   } catch (e) { toast(e.message); }
   finally { page.loading = false; }

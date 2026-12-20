@@ -39,6 +39,25 @@ test("a deployed copy (no git history) takes its build number from build.json; w
   assert.deepEqual(readBuild(dir, file), { build: null, commit: null });
 });
 
+test("the deploy scripts write build.json from git", () => {
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "roonweb-build-")), "build.json");
+  const said = execFileSync(process.execPath, [path.join(__dirname, "..", "..", "lib", "build.js"), out], { encoding: "utf8" });
+  const { build, commit } = readBuild();
+  if (build) {
+    assert.equal(said.trim(), `Build ${build} (${commit})`);
+    assert.deepEqual(JSON.parse(fs.readFileSync(out, "utf8")), { build, commit });
+  } else assert.match(said, /unknown/);
+});
+
+test("a Deep Roon that Roon Web's patch doesn't fit, or can't reach, is left as it is, and it says so", () => {
+  const { patchDeepRoon } = require("../../lib/deep-roon-patch");
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "roonweb-patch-")), "other.js");
+  fs.writeFileSync(file, "// another program");
+  assert.equal(patchDeepRoon(file).split(", ").every((x) => / unrecognised$/.test(x)), true);
+  assert.equal(fs.readFileSync(file, "utf8"), "// another program");
+  assert.match(patchDeepRoon(file + ".none"), /^failed: /);
+});
+
 test("Roon Web's patch fits the installed Deep Roon (favourite artists, and hearts on artists and composers)", () => {
   const { patchDeepRoon } = require("../../lib/deep-roon-patch");
   const from = path.join(path.dirname(require.resolve("deep-roon-mcp/package.json")), "dist", "deep-roon-mcp.js");

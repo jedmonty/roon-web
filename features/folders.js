@@ -12,9 +12,10 @@ const fs = require("fs");
 const path = require("path");
 const express = require("express");
 const deep = require("../deeproon");
-const { wrap, requireCore, zoneOf, NO_DEEP } = require("../lib/http");
+const { wrap, requireCore, zoneOf, needDeep } = require("../lib/http");
 const { dimg } = require("../lib/text");
 const { DATA_DIR } = require("../lib/context");
+const { writeWhole } = require("../lib/json-store");
 const { playKeys, PLAY_MAX } = require("../lib/play-keys");
 const { undoable } = require("./undo");
 
@@ -84,17 +85,17 @@ async function build() {
   };
   for (let offset = 0; ; offset += PAGE) {
     const r = await deep.call("roon_tracks", { sort: "title", limit: PAGE, offset }, { background: true });
-    const rows = r.rows || [];
+    const found = r.rows || [];
     index.total = Number(r.total) || index.total;
-    for (const x of rows) {
+    for (const x of found) {
       pending.push({
         key: String(x.key), title: x.title, artist: x.track_artist || x.artist || "", album: x.album || null,
         album_artist: x.artist || null, length: x.length || null, format: x.format || null, image_src: dimg(x.image),
       });
     }
-    index.done = Math.min(index.total, offset + rows.length);
+    index.done = Math.min(index.total, offset + found.length);
     if (pending.length >= FILES_AT_ONCE) await flush();
-    if (!rows.length || offset + rows.length >= index.total) break;
+    if (!found.length || offset + found.length >= index.total) break;
   }
   await flush();
   return { root: collapse(root), rows };
@@ -111,12 +112,10 @@ async function loadSaved() {
   } catch { return null; }
 }
 
-// Written after a build (atomically: a crash mid-write leaves the old file).
+// Written after a build.
 async function save(rows, builtAt) {
-  try {
-    await fs.promises.writeFile(`${SAVED}.tmp`, JSON.stringify({ v: SAVED_VERSION, builtAt, rows }));
-    await fs.promises.rename(`${SAVED}.tmp`, SAVED);
-  } catch (e) { console.warn(`[folders] couldn't save the folder tree: ${e.message}`); }
+  try { await writeWhole(SAVED, JSON.stringify({ v: SAVED_VERSION, builtAt, rows })); }
+  catch (e) { console.warn(`[folders] couldn't save the folder tree: ${e.message}`); }
 }
 
 // Starts a build when there is no tree yet, or when `rebuild` asks for a fresh
@@ -127,24 +126,18 @@ function ensure(rebuild = false) {
   const first = index.status !== "ready";
   if (first) index.status = "building";
   index.error = null;
-  const fresh = async () => {
-    const r = await build();
-    const builtAt = Date.now();
-    index.root = r.root;
-    index.status = "ready";
-    index.builtAt = builtAt;
-    await save(r.rows, builtAt);
+  const run = async () => {
+    // The first time after a start: the saved tree if there is one. A refresh always reads the library.
+    const saved = first && !rebuild ? await loadSaved() : null;
+    const tree = saved || { ...(await build()), builtAt: Date.now() };
+    Object.assign(index, { root: tree.root, status: "ready", builtAt: tree.builtAt });
+    if (!saved) await save(tree.rows, tree.builtAt);
   };
-  // The first time after a start: the saved tree if there is one. A refresh always reads the library.
-  index.promise = (first && !rebuild && index.status === "building" ? loadSaved() : Promise.resolve(null))
-    .then(async (saved) => {
-      if (saved) { index.root = saved.root; index.status = "ready"; index.builtAt = saved.builtAt; return; }
-      await fresh();
-    })
-    .catch((e) => {
-      index.error = e.message;
-      if (first) index.status = "error"; // else keep serving the old tree
-    }).finally(() => { index.promise = null; });
+  index.promise = run().catch((e) => {
+    console.warn(`[folders] couldn't read the library: ${e.message}`);
+    index.error = e.message;
+    if (first) index.status = "error"; // else keep serving the old tree
+  }).finally(() => { index.promise = null; });
 }
 
 function pathFrom(q) {
@@ -164,26 +157,32 @@ function nodeAt(path) {
 const byFile = (a, b) => collator.compare(a.file, b.file) || collator.compare(a.title, b.title);
 const publicTrack = (t) => ({ key: t.key, title: t.title, artist: t.artist, album: t.album, album_artist: t.album_artist, length: t.length, format: t.format, image_src: t.image_src, file: t.file });
 
+const subfolders = (node) => [...node.dirs.values()].sort((a, b) => collator.compare(a.name, b.name));
+
 // Every track in a folder and the folders under it: this folder's own files
 // first, then each subfolder in name order.
 function tracksUnder(node, out = []) {
   out.push(...node.tracks.slice().sort(byFile));
-  for (const d of [...node.dirs.values()].sort((a, b) => collator.compare(a.name, b.name))) tracksUnder(d, out);
+  for (const d of subfolders(node)) tracksUnder(d, out);
   return out;
 }
 
 router.get("/api/folders", wrap(async (req, res) => {
-  if (!deep.ready) return res.status(503).json({ error: "Folders need Deep Roon, which isn’t running", ...NO_DEEP });
+  needDeep("Folders need");
   const path = pathFrom(req.query.path);
   if (!path) return res.status(400).json({ error: "“path” must be a JSON list of folder names" });
-  ensure(req.query.refresh === "1");
-  if (index.status === "error") return res.status(502).json({ error: `Couldn’t read the folders: ${index.error}` });
+  const refresh = req.query.refresh === "1";
+  if (index.status === "error" && !refresh) { // said once; asking after that tries again
+    index.status = "idle";
+    return res.status(502).json({ error: `Couldn’t read the folders: ${index.error}` });
+  }
+  ensure(refresh);
   if (index.status !== "ready") return res.json({ status: "building", done: index.done, total: index.total });
   const node = nodeAt(path);
   if (!node) return res.status(404).json({ error: "That folder isn’t there any more" });
   res.json({
-    status: "ready", built_at: index.builtAt, refreshing: !!index.promise, ...(index.promise ? { done: index.done, total: index.total } : {}), path, count: node.count,
-    folders: [...node.dirs.values()].sort((a, b) => collator.compare(a.name, b.name)).map((d) => ({ name: d.name, tracks: d.count })),
+    status: "ready", built_at: index.builtAt, refreshing: !!index.promise, refresh_failed: index.error, ...(index.promise ? { done: index.done, total: index.total } : {}), path, count: node.count,
+    folders: subfolders(node).map((d) => ({ name: d.name, tracks: d.count })),
     tracks: node.tracks.slice().sort(byFile).map(publicTrack),
   });
 }));
@@ -193,7 +192,7 @@ router.get("/api/folders", wrap(async (req, res) => {
 router.post("/api/folders/play", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
   const zone = zoneOf(b.zone_id);
-  if (!deep.ready) return res.status(503).json({ error: "Playing folders needs Deep Roon, which isn’t running", ...NO_DEEP });
+  needDeep("Playing folders needs");
   const path = pathFrom(typeof b.path === "string" ? b.path : JSON.stringify(b.path || []));
   const node = path && index.status === "ready" ? nodeAt(path) : null;
   if (!node) return res.status(404).json({ error: "That folder isn’t there any more" });
@@ -205,7 +204,7 @@ router.post("/api/folders/play", requireCore, wrap(async (req, res) => {
     await playKeys(keys, zone.display_name, mode);
     return { ok: true, played: keys.length, total: all.length };
   };
-  res.json(await (mode === "now" ? undoable(zone.zone_id, run) : run()));
+  res.json(await undoable(zone.zone_id, run, { replacing: mode === "now" }));
 }));
 
 module.exports = { router, index };

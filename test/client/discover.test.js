@@ -163,3 +163,61 @@ test("without Deep Roon it says so; a failed ask can be tried again", async () =
   await c.until(() => c.$$(".dt").length);
   await c.close();
 });
+
+/* ---------- what the buttons do ---------- */
+
+const menu = (c) => c.$$("#popover .menu-item > span").map((s) => s.textContent);
+const choose = (c, label) => c.click(c.$$("#popover .menu-item")[menu(c).indexOf(label)]);
+// A tile's … (or another of its buttons), wherever the mosaic put it
+function press(c, action, kind) {
+  const b = c.document.createElement("button");
+  b.dataset.action = action;
+  b.dataset.d = c.run(`Discover.set.tiles.findIndex((t) => t.kind === "${kind}")`);
+  c.$("#view").append(b);
+  c.click(b);
+}
+
+test("a collaboration's menu plays its track, or puts it in a playlist", async () => {
+  const c = await open(() => ({ available: true, tiles: deck(80) }));
+  await c.until(() => c.$$(".dt").length);
+  press(c, "disc-more", "collab");
+  assert.deepEqual(menu(c), ["Play Now", "Add Next", "Queue", "Add to playlist"]);
+  choose(c, "Add Next");
+  await c.until(() => c.callsTo("/api/favourites/play").length);
+  assert.deepEqual(c.callsTo("/api/favourites/play")[0].body, { zone_id: "z1", kind: "tracks", keys: ["1a"], mode: "next" });
+  press(c, "disc-more", "album");
+  assert.deepEqual(menu(c), ["Play Now", "Add Next", "Queue", "Start Radio"]);
+  press(c, "disc-play", "collab");
+  await c.until(() => c.text("#toast") === "Playing collab 1");
+});
+
+test("a composition opens on its composer's page; one that isn't listed there leaves you on that page", async () => {
+  const c = await open(() => ({ available: true, tiles: deck(80) }));
+  await c.until(() => c.$$(".dt").length);
+  c.run(`globalThis.walked = []; globalThis.openByName = undefined;
+    openComposerByName = async (name) => { walked.push(name); S.stack.push({ kind: "list", list: { title: found, level: 1 }, items: [] }); };
+    walk = async (steps) => { walked.push(JSON.stringify(steps)); };
+    var found = "Mara Quill";`);
+  press(c, "disc-open", "work");
+  await c.until(() => c.run("walked.length") === 2);
+  assert.equal(c.run("walked.join()"), 'Mara Quill,[{"title":"work 5","through":true}]');
+  c.run('walked = []; found = "Search"');
+  press(c, "disc-open", "work");
+  await c.tick(20);
+  assert.equal(c.run("walked.join()"), "Mara Quill");
+});
+
+test("Try again: from the start when nothing had come, or going on where it stopped", async () => {
+  let fails = true;
+  const c = await open(() => (fails ? { __status: 500, body: { error: "Roon is busy" } } : { available: true, tiles: deck(80, 1000) }));
+  await c.until(() => /Couldn’t load Discover/.test(c.text("#mosaicEnd")));
+  fails = false;
+  c.click('[data-action="discover-retry"]');
+  await c.until(() => c.$$(".dt").length);
+  const before = c.$$(".dt").length;
+  c.run('Discover.set.error = "Roon is busy"; mosaicEnd(cur())');
+  assert.match(c.text("#mosaicEnd"), /Couldn’t load more.*Roon is busy/);
+  c.click('[data-action="discover-retry"]');
+  await c.until(() => c.$$(".dt").length > before);
+  assert.doesNotMatch(c.text("#mosaicEnd"), /Couldn’t/);
+});

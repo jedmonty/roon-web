@@ -22,6 +22,28 @@ function guard(req, res, next) {
   next();
 }
 
+// On every answer. nosniff: a file is only ever what the connector says it is. frame-ancestors: another
+// site can't show Roon Web inside its own page, where a click meant for that page would land here;
+// FRAME_ANCESTORS names the ones that may (a home dashboard). Referrer-Policy: sites you go to from a
+// link here don't hear the connector's address.
+function headers(req, res, next) {
+  const also = (process.env.FRAME_ANCESTORS || "").split(/[\s,]+/).filter((s) => /^(https?:\/\/)?[\w.*:[\]-]+$/.test(s));
+  res.set({
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": `frame-ancestors ${["'self'", ...also].join(" ")}`,
+    "Referrer-Policy": "same-origin",
+  });
+  next();
+}
+// What went wrong outside a route's own code (a body that isn't JSON, or is too large), in the same form as
+// every other error. Express would answer with a page showing where in the code it happened.
+function failed(err, req, res, next) {
+  if (res.headersSent) return next(err);
+  const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) console.warn(`[api] ${req.method} ${req.path}: ${err.message}`);
+  res.status(status).json({ error: status === 500 ? "Something went wrong in the connector" : err.message });
+}
+
 router.get("/api/ping", (req, res) => res.json({ app: "roon-web", version: VERSION, ...(refusal(req) || {}) }));
 
 // The versions on the Settings page. Works before a Core is paired too.
@@ -60,8 +82,9 @@ async function deepHealth() {
     out.roon_status = st;
     if (st.enabled_in_roon !== true) out.problem = "Deep Roon MCP isn't enabled in Roon: open Roon → Settings → Extensions and click Enable next to Deep Roon MCP.";
     else if (st.internal_protocol && st.internal_protocol !== "works" && !UNTESTED.test(st.internal_protocol)) out.problem = `Roon's internal protocol isn't working: ${st.internal_protocol}`;
-    else if (Array.isArray(st.self_test) && st.self_test.some((t) => !t.ok && !/not an error/i.test(t.detail || ""))) {
-      out.problem = "Some Deep Roon self-tests failed: " + st.self_test.filter((t) => !t.ok).map((t) => `${t.name} (${t.detail})`).join(", ");
+    else if (Array.isArray(st.self_test)) {
+      const failed = st.self_test.filter((t) => !t.ok && !/not an error/i.test(t.detail || ""));
+      if (failed.length) out.problem = "Some Deep Roon self-tests failed: " + failed.map((t) => `${t.name} (${t.detail})`).join(", ");
     }
   } catch (e) {
     out.problem = `Deep Roon didn't answer: ${e.message}`;
@@ -91,4 +114,4 @@ router.get("/api/deep-state", requireCore, wrap(async (req, res) => {
   }));
 }));
 
-module.exports = { router, guard };
+module.exports = { router, guard, headers, failed };

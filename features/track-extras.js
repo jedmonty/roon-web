@@ -22,7 +22,7 @@ const { jsonStore } = require("../lib/json-store");
 const router = express.Router();
 
 const ALBUM_CACHE_TTL = 30 * 86400000;
-const albumStore = jsonStore(path.join(DATA_DIR, "album-cache.json"), { delay: 3000 });
+const albumStore = jsonStore(path.join(DATA_DIR, "album-cache.json"), { delay: 30000 }); // (large, and while a library is gone through it changes all the time)
 const albumCache = albumStore.data; // album_key -> { at, year, format, tracks: { track_key: { length, format } } }
 const albumYears = new Map(); // album_key -> year
 // tail = the plays from the newest day read so far; a top-up takes those back

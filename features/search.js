@@ -5,7 +5,7 @@
 const express = require("express");
 const deep = require("../deeproon");
 const { requireCore, wrap } = require("../lib/http");
-const { norm } = require("../lib/text");
+const { norm, namesIn } = require("../lib/text");
 const { Memo } = require("../lib/memo");
 const { inSession, browseP, browseBase, browseAndLoad, inChild, playItemKey } = require("../lib/browse");
 const { undoable, replaces } = require("./undo");
@@ -29,24 +29,29 @@ function withKind(top, sections) {
   return { ...top, kind: s ? KINDS[s.title.toLowerCase()] || s.title.replace(/s$/i, "") : null };
 }
 
+// Roon's own best match sits above the sections.
+const topOf = (items) => items.find((i) => !isCategory(i) && i.hint !== "header") || null;
+const brief = (i) => ({ title: i.title, subtitle: i.subtitle, image_key: i.image_key, hint: i.hint });
+// Search for `query`: the top result, and the sections that `wanted` picks from Roon's, reading
+// `read(section)` rows of each and giving at most `give`.
+async function searchFor(base, query, { wanted = (cats) => cats, read, give = Infinity }) {
+  const items = (await browseAndLoad({ ...base, pop_all: true, input: query }, 50)).items || [];
+  const sections = [];
+  for (const c of wanted(items.filter(isCategory))) {
+    await inChild(base, c, read(c), (r) => {
+      sections.push({ title: c.title, total: r.list ? r.list.count : 0, items: (r.items || []).filter((i) => i.hint !== "header").slice(0, give).map(brief) });
+    });
+  }
+  const top = topOf(items);
+  return { query, top: withKind(top && brief(top), sections), sections };
+}
+
 router.post("/api/search-overview", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
   const query = String(b.query || "").trim();
   if (!query) return res.status(400).json({ error: "query required" });
   const base = searchBase(b);
-  const pick = (i) => ({ title: i.title, subtitle: i.subtitle, image_key: i.image_key, hint: i.hint });
-  const data = await inSession(base.multi_session_key, async () => {
-    const root = await browseAndLoad({ ...base, pop_all: true, input: query }, 50);
-    const cats = (root.items || []).filter(isCategory);
-    const top = (root.items || []).find((i) => !isCategory(i) && i.hint !== "header") || null;
-    const sections = [];
-    for (const c of cats) {
-      await inChild(base, c, /^tracks$/i.test(c.title) ? 9 : 6, (r) => {
-        sections.push({ title: c.title, total: r.list ? r.list.count : 0, items: (r.items || []).filter((i) => i.hint !== "header").map(pick) });
-      });
-    }
-    return { query, top: withKind(top && pick(top), sections), sections };
-  });
+  const data = await inSession(base.multi_session_key, () => searchFor(base, query, { read: (c) => (/^tracks$/i.test(c.title) ? 9 : 6) }));
   // Roon's track results carry no album or length; Deep Roon's do. The page
   // asks for those separately (details: false, then /api/search-track-details),
   // so Roon's results show at once even while Deep Roon is busy. Older copies
@@ -71,7 +76,6 @@ router.post("/api/search-overview", requireCore, wrap(async (req, res) => {
    twice (two albums) gets each album rather than the same one twice. With no
    shared name nothing is filled in: a blank is better than another artist's
    album. */
-const names = (...lists) => new Set(lists.flatMap((s) => String(s || "").split(/\s*,\s*|\s+\/\s+|\s*;\s*/)).map(norm).filter(Boolean));
 function matchTrackRows(tracks, rows) {
   const pool = [];
   const seen = new Set(); // the same row can come from several look-ups
@@ -80,10 +84,10 @@ function matchTrackRows(tracks, rows) {
     const id = r.key || `${r.title}\u0001${r.artist}\u0001${r.album}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    pool.push({ r, title: norm(r.title), who: names(r.artist, r.track_artist), used: false });
+    pool.push({ r, title: norm(r.title), who: namesIn(r.artist, r.track_artist), used: false });
   }
   const fits = (t) => {
-    const title = norm(t.title), who = names(t.subtitle);
+    const title = norm(t.title), who = namesIn(t.subtitle);
     return (p) => p.title === title && (!who.size || [...who].some((n) => p.who.has(n)));
   };
   const out = tracks.map((t) => {
@@ -150,20 +154,8 @@ router.post("/api/search-suggest", requireCore, wrap(async (req, res) => {
   const query = String(b.query || "").trim().slice(0, 100);
   if (query.length < 2) return res.status(400).json({ error: "Type at least 2 letters" });
   const base = browseBase(b, { hierarchy: "search", session: `${b.session || "default"}:sug` });
-  const pick = (i) => ({ title: i.title, subtitle: i.subtitle, image_key: i.image_key, hint: i.hint });
-  const data = await suggestMemo.get(query.toLowerCase(), 60000, () => inSession(base.multi_session_key, async () => {
-    const root = await browseAndLoad({ ...base, pop_all: true, input: query }, 50);
-    const top = (root.items || []).find((i) => !isCategory(i) && i.hint !== "header") || null;
-    const sections = [];
-    for (const name of SUGGEST_SECTIONS) {
-      const c = (root.items || []).find((i) => isCategory(i) && i.title.toLowerCase() === name);
-      if (!c) continue;
-      await inChild(base, c, 4, (r) => {
-        sections.push({ title: c.title, total: r.list ? r.list.count : 0, items: (r.items || []).filter((i) => i.hint !== "header").slice(0, 3).map(pick) });
-      });
-    }
-    return { query, top: withKind(top && pick(top), sections), sections };
-  }));
+  const wanted = (cats) => SUGGEST_SECTIONS.map((name) => cats.find((c) => c.title.toLowerCase() === name)).filter(Boolean);
+  const data = await suggestMemo.get(query.toLowerCase(), 60000, () => inSession(base.multi_session_key, () => searchFor(base, query, { wanted, read: () => 4, give: 3 })));
   res.json(data);
 }));
 
@@ -193,7 +185,7 @@ router.post("/api/search-action", requireCore, wrap(async (req, res) => {
     try { return await playItemKey(base, it.item_key, b.action); }
     finally { await browseP({ ...base, pop_all: true, input: query }).catch(() => {}); }
   });
-  res.json(await (replaces(b.action) ? undoable(b.zone_id, run) : run()));
+  res.json(await undoable(b.zone_id, run, { replacing: replaces(b.action) }));
 }));
 
 module.exports = { router, matchTrackRows };

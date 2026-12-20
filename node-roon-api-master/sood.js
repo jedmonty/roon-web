@@ -7,7 +7,7 @@ SOOD implements Roon Core discovery using UDP protocol
 var util    = require("util"),
     events  = require('events'),
     dgram   = require('dgram'),
-    uuid    = require('node-uuid'),
+    crypto  = require('crypto'),
     os      = require('os');
 
 function getBroadcastAddress(ip, netmask) {
@@ -82,7 +82,7 @@ function _parse(buf, minfo) {
 
 Sood.prototype.query = function(msg) {
     if (!msg['_tid']) {
-        msg['_tid'] =  uuid.v4(); 
+        msg['_tid'] = crypto.randomUUID();
     }
     
     var buf = Buffer.alloc(65535);

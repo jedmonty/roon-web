@@ -7,16 +7,15 @@
 
 const express = require("express");
 const deep = require("../deeproon");
-const { requireCore, wrap, HttpError, NO_DEEP } = require("../lib/http");
+const { requireCore, wrap, HttpError, needDeep } = require("../lib/http");
 const { findTrack } = require("../lib/find-track");
+const { oneAtATime } = require("../lib/timing");
 
 const router = express.Router();
 
-const needDeep = () => { if (!deep.ready) throw new HttpError(503, "Playlists need Deep Roon, which isn’t running", NO_DEEP); };
-
 // Read afresh each time: a playlist just made in a Roon app should be there.
 router.get("/api/playlists", requireCore, wrap(async (req, res) => {
-  needDeep();
+  needDeep("Playlists need");
   const r = await deep.call("roon_playlists", {});
   res.json({
     playlists: (r.playlists || []).filter((p) => p.kind === "roon" && !p.read_only && p.key)
@@ -26,8 +25,7 @@ router.get("/api/playlists", requireCore, wrap(async (req, res) => {
 }));
 
 // One edit at a time: each starts from the playlist as the one before it left it.
-let last = Promise.resolve();
-const inTurn = (fn) => { const p = last.then(fn); last = p.catch(() => {}); return p; };
+const inTurn = oneAtATime();
 
 const str = (v) => (typeof v === "string" ? v.trim().slice(0, 500) : "");
 // Answers { ok: true }, or { ok: false } with what to ask first: `choices` (which
@@ -38,7 +36,7 @@ router.post("/api/playlists/add", requireCore, wrap(async (req, res) => {
   const t = { key: str(tr.key), title: str(tr.title), artist: str(tr.artist), album: str(tr.album) };
   if (!/^(?:[0-9a-f]{2})+$/i.test(playlist)) throw new HttpError(400, "Give a playlist’s key");
   if (t.key ? !/^\d{1,20}$/.test(t.key) : !t.title) throw new HttpError(400, "Give a track’s key, or its title");
-  needDeep();
+  needDeep("Playlists need");
   let key = t.key;
   if (!key) {
     const found = await findTrack(t);

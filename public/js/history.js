@@ -27,7 +27,7 @@ ON_MESSAGE.history = (msg) => {
   if (!msg.progress) {
     if (Home.shelves) Home.shelves.at = 0;
     if (page && page.kind === "home" && homeShows("activity")) {
-      api("/api/shelves").then((d) => { Home.shelves = { ...d, at: Date.now() }; renderActivity(); }).catch(() => {});
+      loadShelves();
     }
   }
   if (page && page.kind === "history" && (!msg.progress || page.source === "local")) {
@@ -55,9 +55,7 @@ async function loadHistory(page, reset, more = 100) {
       table.insertAdjacentHTML("beforeend", page.items.slice(have).map((e, k) => historyRowHTML(e, have + k)).join(""));
       pager.added(page, "#hSentinel", () => loadHistory(page, false), page.items.length < page.total);
     } else {
-      const top = view.scrollTop;
-      renderHistory(page);
-      view.scrollTop = top;
+      keepScroll(() => renderHistory(page));
     }
     fillHistoryExtras(page);
   } catch (e) { toast(e.message); }
@@ -210,7 +208,7 @@ async function fillHistoryExtras(page, tries = 0) {
     const row = resort ? null : view.querySelector(`.hrow[data-hrow="${i}"]`);
     if (row) row.outerHTML = historyRowHTML(e, i);
   });
-  if (any && resort) { const top = view.scrollTop; renderHistory(page); view.scrollTop = top; }
+  if (any && resort) keepScroll(() => renderHistory(page));
   if (r.pending) setTimeout(() => fillHistoryExtras(page, tries + 1), 4000);
 }
 
@@ -262,4 +260,21 @@ function renderHistory(page) {
     ${body}
   </div>`;
   pager.watch(page, "#hSentinel", () => loadHistory(page, false));
+}
+
+// The … on a row
+function showHistoryActions(e, anchor) {
+  const page = cur();
+  // History that changed while the menu was open is reloaded once it closes.
+  const catchUp = () => { if (page.stale) loadHistory(page, true); };
+  const track = { title: clean(e.title), artist: clean(e.track_artist || e.artist), album: clean(e.album) };
+  const play = (action) => () => {
+    catchUp();
+    return playVia("/api/history/play", { session: S.session, ...track, action }, (r) => feedback(r, `${action}: ${track.title}`));
+  };
+  actionMenu(anchor, track.title, [
+    ...PLAY_ACTIONS.map((a) => ({ title: a, run: play(a) })),
+    toPlaylistEntry({ key: e.track_key || undefined, ...track }),
+    { title: "Find in library", icon: "search", run: () => { catchUp(); openSearch(`${track.title} ${clean(e.artist).split(" / ")[0]}`); } },
+  ], { onDismiss: catchUp });
 }

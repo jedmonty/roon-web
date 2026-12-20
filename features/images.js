@@ -99,9 +99,10 @@ router.get("/api/dimage/:key", async (req, res) => {
   } catch (e) { res.status(e.status || 502).end(); }
 });
 
+const sizeOf = (asked, usual) => Math.max(1, Math.min(2000, Math.round(Number(asked)) || usual));
 router.get("/api/image/:key", requireCore, (req, res) => {
-  const w = Math.min(Number(req.query.w) || 300, 2000);
-  const h = Math.min(Number(req.query.h) || w, 2000);
+  if (!/^[\w-]+$/.test(req.params.key)) return res.status(404).end();
+  const w = sizeOf(req.query.w, 300), h = sizeOf(req.query.h, w);
   state.image.get_image(req.params.key, { scale: "fit", width: w, height: h, format: "image/jpeg" }, (err, type, body) => {
     if (err) return res.status(404).end();
     res.set("Content-Type", type);

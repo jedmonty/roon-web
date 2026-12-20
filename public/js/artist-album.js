@@ -220,7 +220,7 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeroArt
 // artists each remember their own choice (off at first).
 const listArtKey = (kind) => `roonweb.listart.${kind}`;
 const listArtOn = (kind) => lsGet(listArtKey(kind)) === "on";
-const listArtAttrs = (kind, src) => ` data-art="${kind}"${listArtOn(kind) ? ' data-art-on=""' : ""} style="--list-art: url('${esc(String(src).replace(/'/g, "%27"))}')"`;
+const listArtAttrs = (kind, src) => ` data-art="${kind}"${listArtOn(kind) ? ' data-art-on=""' : ""} style="--list-art: ${cssUrl(src)}"`;
 function listArtBtnHTML(kind) {
   const on = listArtOn(kind);
   const what = kind === "album" ? "the cover behind the tracks" : "the photo behind the albums";

@@ -7,6 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 const { trackKey } = require("./public/js/shared");
+const { fileSaver } = require("./lib/json-store");
 
 // ROONWEB_DATA_DIR moves the connector's data files elsewhere (the tests use a temporary folder).
 const FILE = path.join(process.env.ROONWEB_DATA_DIR || __dirname, "history.json");
@@ -18,8 +19,8 @@ class History {
     this.entries = []; // newest first
     this.zones = new Map(); // zone_id -> { key, entry, lastSeek }
     this.nextId = 1;
-    this.saveTimer = null;
     this.load();
+    this.saver = fileSaver(FILE, () => JSON.stringify({ entries: this.entries }), () => History.SAVE_EVERY);
   }
 
   load() {
@@ -32,37 +33,10 @@ class History {
     }
   }
 
-  // Saving: at most once every History.SAVE_EVERY ms while things change. The timer
-  // isn't pushed back by further changes (during continuous playback that
-  // would put the save off for ever), and a save never overlaps the last one.
-  // Written to a temporary file, then swapped in, so the file is never half-written.
-  save() {
-    this.dirty = true;
-    if (this.saveTimer || this.writing) return;
-    this.saveTimer = setTimeout(() => this.write(), History.SAVE_EVERY);
-  }
-
-  write() {
-    this.saveTimer = null;
-    if (!this.dirty) return;
-    this.dirty = false;
-    this.writing = true;
-    const tmp = FILE + ".tmp";
-    const done = () => { this.writing = false; if (this.dirty) this.save(); };
-    fs.writeFile(tmp, JSON.stringify({ entries: this.entries }), (err) => {
-      if (err) { console.warn("Could not save history:", err.message); return done(); }
-      fs.rename(tmp, FILE, (err2) => { if (err2) console.warn("Could not save history:", err2.message); done(); });
-    });
-  }
-
-  // Save now (shutting down, tests). Anything not yet written is written.
-  flush() {
-    clearTimeout(this.saveTimer);
-    this.saveTimer = null;
-    if (!this.dirty) return;
-    this.dirty = false;
-    try { fs.writeFileSync(FILE, JSON.stringify({ entries: this.entries })); } catch (e) { console.warn("Could not save history:", e.message); }
-  }
+  // Saved at most once every History.SAVE_EVERY ms (lib/json-store.js), also while a track keeps playing.
+  save() { this.saver.save(); }
+  // Save now (shutting down, tests) what isn't saved yet.
+  flush() { this.saver.flush(); }
 
   // kind: "start" (a new play was recorded) or "progress" (a play got further).
   changed(kind) {

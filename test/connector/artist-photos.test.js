@@ -61,6 +61,7 @@ test("Wikimedia: the artist's Wikidata item (one with a MusicBrainz ID), its mai
 test("credits: Commons' HTML becomes short plain text", () => {
   assert.equal(plainText('<span class="fn">Ana&#233; &quot;A&quot; L&#x00F3;pez</span>'), 'Anaé "A" López');
   assert.equal(plainText("x".repeat(100), 10), "xxxxxxxxx…");
+  assert.equal(plainText("a&#99999999999;b&#0;c"), "abc", "no such character: left out");
 });
 
 test("Wikimedia: no item of that exact name, or none that's a musician, finds nothing", async () => {
@@ -95,6 +96,12 @@ test("TheAudioDB: backdrops, wide and square photos of the matching artist", asy
   assert.deepEqual(await theAudioDb("Kate Bush", get), [{ url: "https://r2.example/1.jpg", credit: "TheAudioDB", page }, { url: "https://r2.example/sq.jpg", credit: "TheAudioDB", page }]);
 });
 
+test("TheAudioDB: an artist by a slightly different spelling is the same one; another artist never stands in", async () => {
+  const asked = (name) => theAudioDb(name, fake([[/theaudiodb/, { artists: [{ strArtist: "Sigur Rós", strArtistThumb: "https://r2.example/s.jpg" }] }]]));
+  assert.equal((await asked("Sigur Ros")).length, 1);
+  assert.deepEqual(await asked("Sigrid"), []);
+});
+
 test("all sources together: in order, no repeats (the first source's credit stays), and a source that fails is named but doesn't stop the others", async () => {
   const r = await findArtistPhotos("X", {
     a: async () => [{ url: "https://1", credit: "A" }, { url: "https://2", credit: "A" }],
@@ -124,7 +131,7 @@ test("inspectPhoto downloads the photo once for its size and fingerprint, and gi
     const asked = [];
     const request = async (url, opts) => {
       asked.push(opts.method || "GET");
-      return { ok: status === 200, headers: new Map(length == null ? [] : [["content-length", String(length)]]), arrayBuffer: async () => body };
+      return new Response(body, { status, headers: length == null ? {} : { "content-length": String(length) } });
     };
     request.asked = asked;
     return request;
@@ -137,6 +144,7 @@ test("inspectPhoto downloads the photo once for its size and fingerprint, and gi
   assert.deepEqual(ok.asked, ["GET"]);
   assert.deepEqual(await inspectPhoto("https://cdn.example/a.txt", get(200, Buffer.from("hello"))), { bytes: 5 }, "not an image: just its size");
   assert.deepEqual(await inspectPhoto("https://cdn.example/huge.jpg", get(200, null, 30 * 1024 * 1024)), { bytes: 30 * 1024 * 1024 }, "too big to read");
+  assert.deepEqual(await inspectPhoto("https://cdn.example/endless.jpg", get(200, new Uint8Array(26 * 1024 * 1024))), { bytes: 25 * 1024 * 1024 }, "too big, which the host didn't say: reading stops there");
   assert.equal(await inspectPhoto("https://cdn.example/a.jpg", get(404, jpeg)), null);
   const local = get(200, jpeg);
   assert.equal(await inspectPhoto("http://192.168.1.1/x", local), null);

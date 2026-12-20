@@ -64,3 +64,65 @@ test("while the connector reads the library the page shows its progress and asks
   await c.until(() => /100 of 400/.test(c.text(".folder-progress")));
   await c.until(() => c.$$(".rows .row").length === 2, 5000);
 });
+
+/* ---------- menus, addresses and failures ---------- */
+
+const menu = (c) => c.$$("#popover .menu-item > span").map((s) => s.textContent);
+const choose = (c, label) => c.click(c.$$("#popover .menu-item")[menu(c).indexOf(label)]);
+const played = (c) => c.callsTo("/api/folders/play").map((x) => x.body);
+
+test("a folder's … and the ▾ beside Play now play or queue that folder; only part of a large one says so", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: routes({ "/api/folders/play": (req) => ({ ok: true, played: 1, total: req.body.mode === "queue" ? 1200 : 1 }) }) });
+  t.after(c.close);
+  c.click('[data-action="nav"][data-id="folders"]');
+  await c.until(() => c.$$(".rows .row").length === 2);
+  c.click('[data-action="folder-more"][data-i="0"]');
+  assert.deepEqual(menu(c), ["Play Now", "Queue"]);
+  choose(c, "Queue");
+  await c.until(() => c.text("#toast").startsWith("Queued 1 track (the first 1 of 1"));
+  c.click('[data-action="folder-play-menu"]');
+  choose(c, "Play Now");
+  await c.until(() => played(c).length === 2 && c.text("#toast") === "Playing 1 track");
+  assert.deepEqual(played(c), [{ zone_id: "z1", path: ["Jazz"], mode: "queue" }, { zone_id: "z1", path: [], mode: "now" }]);
+  assert.equal(c.run("cur().path.length"), 0, "the … doesn't open the folder");
+});
+
+test("a track in a folder has the same menu as elsewhere; Play From Here goes on through the folder", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: routes({ "/api/favourites/play": () => ({ ok: true }) }) });
+  t.after(c.close);
+  c.run('openFolders(["Rock"], { stack: true })');
+  await c.until(() => c.$('[data-action="folder-track"]'));
+  c.click('[data-action="folder-track"][data-i="0"]');
+  choose(c, "Play From Here");
+  await c.until(() => c.callsTo("/api/favourites/play").length);
+  assert.deepEqual(c.callsTo("/api/favourites/play")[0].body.keys, ["1", "2"]);
+  c.click('[data-action="folder-track-more"][data-i="1"]');
+  assert.deepEqual(menu(c), ["Play Now", "Add Next", "Queue", "Add to playlist"], "nothing after the last one to go on with");
+});
+
+test("a folder's address opens it with the folders above it, for Back and the names at the top", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: routes() });
+  t.after(c.close);
+  c.run('openRoute("/nav/folders/Rock/Live%20%26%20Loud")');
+  await c.until(() => c.$('[data-action="folder-track"]'));
+  assert.equal(c.text(".page-title"), "Live & Loud");
+  assert.deepEqual(c.$$(".folder-crumbs button").map((b) => b.textContent), ["Folders", "Rock"]);
+  assert.deepEqual(JSON.parse(c.run("JSON.stringify(S.stack.map((p) => p.path))")), [[], ["Rock"], ["Rock", "Live & Loud"]]);
+  c.click('[data-action="folder-go"][data-up="1"]');
+  await c.until(() => c.text(".page-title") === "Rock");
+});
+
+test("when the library can't be read it says why; when only reading it again failed, the folders stay", async (t) => {
+  const broken = await bootClient({ zones: [makeZone()], routes: { "/api/folders": () => ({ __status: 500, body: { error: "Deep Roon <i>stopped</i>" } }) } });
+  t.after(broken.close);
+  broken.click('[data-action="nav"][data-id="folders"]');
+  await broken.until(() => broken.text(".empty p") === "Deep Roon <i>stopped</i>");
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/folders": (req) => (req.query.refresh === "1" ? { ...TOP, refreshing: true } : c && c.callsTo("/api/folders").length > 2 ? { ...TOP, refresh_failed: "Roon is busy" } : TOP) } });
+  t.after(c.close);
+  c.click('[data-action="nav"][data-id="folders"]');
+  await c.until(() => c.$$(".rows .row").length === 2);
+  c.click('[data-action="folder-refresh"]');
+  await c.until(() => c.text("#toast") === "Couldn’t read the library again: Roon is busy", 8000);
+  assert.equal(c.$$(".rows .row").length, 2);
+  assert.ok(!c.$(".refresh-btn.spinning"));
+});

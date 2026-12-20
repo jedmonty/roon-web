@@ -70,7 +70,6 @@ test("it says what changed: a new play is 'start', a play getting further is 'pr
   h.observeZone(z);
   for (let s = 1; s <= 30; s++) h.observeSeek("z1", s, z); // 30 s of a 200 s track: 15%
   assert.deepEqual(kinds, ["start", "progress", "progress", "progress"], "one per 5% step, not one per second");
-  clearTimeout(h.saveTimer);
 });
 
 test("during continuous playback it still saves (the save isn't pushed back by every update)", async () => {

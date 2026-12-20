@@ -9,7 +9,8 @@ const express = require("express");
 const deep = require("../deeproon");
 const { state } = require("../lib/context");
 const { requireCore, wrap, zoneOf } = require("../lib/http");
-const { dimg, norm } = require("../lib/text");
+const { dimg, norm, titleOf } = require("../lib/text");
+const { wait } = require("../lib/timing");
 const { sameTitle } = require("./queue");
 const { history } = require("./history");
 
@@ -47,10 +48,7 @@ function heardOf(titles, plays) {
   return heard.slice(0, -1);
 }
 
-const playingTitle = (zoneId) => {
-  const np = (state.zones.get(zoneId) || {}).now_playing;
-  return np ? norm(((np.three_line || np.two_line || np.one_line) || {}).line1) : "";
-};
+const playingTitle = (zoneId) => titleOf((state.zones.get(zoneId) || {}).now_playing);
 
 router.get("/api/queue/earlier", requireCore, wrap(async (req, res) => {
   const zone = zoneOf(req.query.zone_id);
@@ -62,7 +60,7 @@ router.get("/api/queue/earlier", requireCore, wrap(async (req, res) => {
     if (!Array.isArray(r.earlier)) return res.json({ available: false }); // a Deep Roon the addition doesn't fit
     const ours = playingTitle(zone.zone_id), theirs = norm((r.now || {}).title);
     if (!ours || !theirs || sameTitle(ours, theirs) || attempt >= EARLIER.tries) break;
-    await new Promise((done) => setTimeout(done, EARLIER.waitMs));
+    await wait(EARLIER.waitMs);
   }
   const heard = heardOf([...r.earlier, r.now || {}].map((t) => t.title), history.playsIn(zone.zone_id));
   res.json({

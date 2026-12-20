@@ -114,7 +114,7 @@ router.post("/api/history/play", requireCore, wrap(async (req, res) => {
     if (!best || score(best) < 2) return { action: "message", message: "Couldn’t find that track in your library", is_error: true };
     return playItemKey(base, best.item_key, b.action);
   });
-  res.json(await (replaces(b.action) ? undoable(b.zone_id, run) : run()));
+  res.json(await undoable(b.zone_id, run, { replacing: replaces(b.action) }));
 }));
 
 module.exports = { router, history, HISTORY_NOTIFY };

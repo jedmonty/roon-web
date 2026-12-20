@@ -10,6 +10,14 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Roon embeds links in text as [[id|label]]; keep the label.
 const clean = (s) => String(s ?? "").replace(/\[\[\d+\|([^\]]*)\]\]/g, "$1");
+// A picture's address inside a style: url('…')
+const cssUrl = (src) => `url('${esc(String(src).replace(/'/g, "%27"))}')`;
+// Draw a page again (or part of it) without losing your place in it.
+function keepScroll(draw) {
+  const top = view.scrollTop;
+  draw();
+  view.scrollTop = top;
+}
 const img = (key, w) => (key ? `/api/image/${encodeURIComponent(key)}?w=${w}` : "");
 // Deep Roon covers come full size (often 1000 px, half a megabyte); ask the
 // connector for one about twice the size it's shown at (sharp on hi-res screens).

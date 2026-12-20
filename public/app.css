@@ -242,29 +242,35 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 }
 
 /* Genre photos: the looks to choose from in Settings (black and white at first). The
-   photos come in full colour; everything here is done to them on the page.
-   photo, tint, shade: a tile's photo, the colour over it and the dark over both;
-   ink: the shadow behind a tile's name; empty: the tile until its photo arrives;
-   top, dark: the photo at the top of a genre's page, and what darkens it */
-.gfy-grid, .genre-hero {
+   photos come in full colour; everything here is done to them on the page. The same
+   photo and tint go for every place: the tiles on the Genres page and in "Genres for you"
+   (.gfy-grid), the banner of a genre's page (.genre-hero) and Discover's genres (.k-genre).
+   photo, tint, blend: the photo itself, the colour over it and how they mix;
+   shade, ink: the dark over a tile, and the shadow behind its name;
+   empty: until the photo arrives; dark: what darkens the banner behind its words */
+.gfy-grid, .genre-hero, .k-genre {
   --gp-photo: grayscale(1) contrast(1.08); --gp-tint: transparent; --gp-blend: normal;
   --gp-shade: linear-gradient(rgba(0, 0, 0, .12) 45%, rgba(0, 0, 0, .43)); --gp-ink: 0 1px 3px rgba(0, 0, 0, .5), 0 2px 14px rgba(0, 0, 0, .55);
-  --gp-empty: linear-gradient(135deg, #7d7d84, #4e4e54); --gp-top: grayscale(1) contrast(1.05); --gp-dark: 8, 8, 8;
+  --gp-empty: linear-gradient(135deg, #7d7d84, #4e4e54); --gp-dark: 8, 8, 8;
 }
-:root[data-genre-photos="violet"] :is(.gfy-grid, .genre-hero) {
+:root[data-genre-photos="violet"] :is(.gfy-grid, .genre-hero, .k-genre) {
   --gp-photo: grayscale(1) contrast(1.08) brightness(1.04); --gp-tint: rgba(122, 112, 210, .38); --gp-blend: screen;
   --gp-shade: linear-gradient(transparent 45%, rgba(20, 18, 40, .35)); --gp-ink: 0 2px 12px rgba(0, 0, 0, .4);
-  --gp-empty: linear-gradient(135deg, #8f88c9, #5d5796); --gp-top: saturate(.55) contrast(1.05); --gp-dark: 10, 10, 20;
+  --gp-empty: linear-gradient(135deg, #8f88c9, #5d5796); --gp-dark: 10, 10, 20;
 }
-:root[data-genre-photos="warm"] :is(.gfy-grid, .genre-hero) {
+:root[data-genre-photos="warm"] :is(.gfy-grid, .genre-hero, .k-genre) {
   --gp-tint: rgba(160, 112, 62, .34); --gp-blend: screen; --gp-shade: linear-gradient(rgba(34, 20, 8, .08) 45%, rgba(34, 20, 8, .4));
-  --gp-empty: linear-gradient(135deg, #92785c, #5c4632); --gp-top: grayscale(1) sepia(.4) contrast(1.05); --gp-dark: 24, 15, 8;
+  --gp-empty: linear-gradient(135deg, #92785c, #5c4632); --gp-dark: 24, 15, 8;
 }
-:root[data-genre-photos="faded"] :is(.gfy-grid, .genre-hero) {
-  --gp-photo: saturate(.5) contrast(.95); --gp-tint: rgba(128, 124, 118, .2); --gp-blend: screen; --gp-top: saturate(.5) contrast(.95);
+:root[data-genre-photos="faded"] :is(.gfy-grid, .genre-hero, .k-genre) {
+  --gp-photo: saturate(.5) contrast(.95); --gp-tint: rgba(128, 124, 118, .2); --gp-blend: screen;
 }
-:root[data-genre-photos="colour"] :is(.gfy-grid, .genre-hero) {
-  --gp-photo: none; --gp-shade: linear-gradient(rgba(0, 0, 0, .16) 45%, rgba(0, 0, 0, .5)); --gp-top: none;
+:root[data-genre-photos="colour"] :is(.gfy-grid, .genre-hero, .k-genre) {
+  --gp-photo: none; --gp-shade: linear-gradient(rgba(0, 0, 0, .16) 45%, rgba(0, 0, 0, .5));
+}
+.tile img, .gh-pics, .k-genre .dt-art { filter: var(--gp-photo); }
+.tile::before, .genre-hero::after, .k-genre .dt-pic::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--gp-tint); mix-blend-mode: var(--gp-blend);
 }
 
 /* genre tiles (the Genres page and "Genres for you"; .gfy-grid gives both their look) */
@@ -275,9 +281,9 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 }
 .tile img.fade-in { animation: fadeIn .45s ease; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-.tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; filter: var(--gp-photo); }
-.tile::before, .tile::after { content: ""; position: absolute; inset: 0; z-index: 1; background: var(--gp-shade); }
-.tile::before { background: var(--gp-tint); mix-blend-mode: var(--gp-blend); }
+.tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.tile::before { z-index: 1; } /* the tint (above) */
+.tile::after { content: ""; position: absolute; inset: 0; z-index: 1; background: var(--gp-shade); }
 .tile span { position: relative; z-index: 2; font: 500 clamp(20px, 2.4vw, 34px)/1.1 var(--serif); text-shadow: var(--gp-ink); }
 .tile:hover img { transform: scale(1.03); transition: transform .4s; }
 
@@ -664,7 +670,7 @@ button.sr-name { text-align: left; }
   color: #fff; overflow: hidden; background: var(--gp-empty);
 }
 /* The genre's photo, whole, at the left (--photo wide), and pictures of its albums and artists beside it: see genres.js */
-.gh-pics { position: absolute; z-index: 0; inset: 0; display: flex; overflow: hidden; filter: var(--gp-top); }
+.gh-pics { position: absolute; z-index: 0; inset: 0; display: flex; overflow: hidden; } /* the tint lies over it, under the words */
 .gh-pics .fade-in { animation: fadeIn .5s ease; }
 .gh-back { position: absolute; inset: -40px; background-size: cover; background-position: center 30%; filter: blur(28px); }
 .gh-photo { position: relative; z-index: 1; flex: none; width: var(--photo, 0); }

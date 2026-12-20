@@ -41,7 +41,7 @@ const CHOICES = [
       get: () => document.documentElement.dataset.theme || "auto", set: (v) => setTheme(v) },
     { id: "wide", name: "Allow wide screen layouts", note: "A large cover or photo beside the list on album and artist pages. A window that’s too narrow for it has the normal layout.", options: ON_OFF,
       get: () => onOff(wideLayouts()), set: (v) => lsSet("roonweb.wide", v) },
-    { id: "genrephotos", name: "Genre photos", note: "On the Genres page, in Genres for you, and at the top of a genre’s page",
+    { id: "genrephotos", name: "Genre photos", note: "On the Genres page, in Genres for you, on Discover, and at the top of a genre’s page",
       list: () => [["bw", "Black and white"], ["violet", "Violet"], ["warm", "Warm"], ["faded", "Faded colour"], ["colour", "Full colour"]],
       get: () => document.documentElement.dataset.genrePhotos || "bw",
       set: (v) => { const d = document.documentElement.dataset; if (v === "bw") delete d.genrePhotos; else d.genrePhotos = v; lsSet("roonweb.genrephotos", v); } },

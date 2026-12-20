@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Every genre photo has the look you chose**: the banner of a genre's page had its own version of each look, and with *Violet* it looked like *Faded colour*. The banner, with the covers and photos in it, now looks the same as the Genres page and *Genres for you* in all five looks. The genres on Discover follow the choice too; they were always in full colour.
 - **Albums, Artists and Composers use the full width of the screen**, at any width, instead of stopping at 2200 pixels with wide margins. A row holds as many covers as fit, up to about 16 on a 4K screen, where they're also a little larger.
 - **The pictures in a genre's banner open their page**: click one of the covers or artist photos beside the genre's photo to go to that album or artist; Back returns to the genre, with the same pictures. Point at one (or move to it with the keyboard) to see its name.
 - **No picture behind the banner in the wide screen layout**: with the large cover or photo beside the list, the top of an album or artist page is just the name, *Play now* and the text with them, on the page's own background, and only as high as that text, so the list starts higher. The normal layout keeps its banner with the blurred picture.

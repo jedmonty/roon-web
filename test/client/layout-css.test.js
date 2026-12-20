@@ -58,21 +58,35 @@ test("the Genres mosaic has the columns and rows genre-tiles.js picks, and names
 
 test("genre photos: every look offered in Settings has its styles, and only Violet and Warm colour them", () => {
   const offered = [...fs.readFileSync(path.join(__dirname, "..", "..", "public", "js", "choices.js"), "utf8").match(/id: "genrephotos"[\s\S]*?list: \(\) => (\[\[.*?\]\])/)[1].matchAll(/\["(\w+)",/g)].map((m) => m[1]);
-  const looks = Object.fromEntries([...css.matchAll(/:root\[data-genre-photos="(\w+)"\] :is\(\.gfy-grid, \.genre-hero\) \{([^}]*)\}/g)].map((m) => [m[1], m[2]]));
+  const looks = Object.fromEntries([...css.matchAll(/:root\[data-genre-photos="(\w+)"\] :is\(\.gfy-grid, \.genre-hero, \.k-genre\) \{([^}]*)\}/g)].map((m) => [m[1], m[2]]));
   assert.deepEqual(Object.keys(looks).sort(), offered.filter((x) => x !== "bw").sort());
-  const normal = /\n\.gfy-grid, \.genre-hero \{([^}]*)\}/.exec(css)[1]; // black and white
+  const normal = /\n\.gfy-grid, \.genre-hero, \.k-genre \{([^}]*)\}/.exec(css)[1]; // black and white
   const of = (block, name) => (new RegExp(`--gp-${name}: ([^;]*);`).exec(block) || new RegExp(`--gp-${name}: ([^;]*);`).exec(normal))[1];
-  for (const n of ["photo", "tint", "blend", "shade", "ink", "empty", "top", "dark"]) {
+  for (const n of ["photo", "tint", "blend", "shade", "ink", "empty", "dark"]) {
     assert.ok(of(normal, n), `black and white sets ${n}`);
     assert.match(css, new RegExp(`var\\(--gp-${n}\\)`), `${n} is used`);
   }
-  assert.deepEqual(["photo", "top"].map((n) => /grayscale\(1\)/.test(of(normal, n))), [true, true]);
+  assert.match(of(normal, "photo"), /grayscale\(1\)/);
   assert.equal(of(normal, "tint"), "transparent");
   for (const grey of [normal, looks.colour]) { // greys only: no tint of its own
     for (const [, r, g, b] of grey.matchAll(/rgba\((\d+), (\d+), (\d+)/g)) assert.ok(r === g && g === b, `${r}, ${g}, ${b} is a grey`);
   }
-  for (const look of ["faded", "colour"]) assert.doesNotMatch(of(looks[look], "photo") + of(looks[look], "top"), /grayscale|sepia/, `${look} keeps the photo's colours`);
+  for (const look of ["faded", "colour"]) assert.doesNotMatch(of(looks[look], "photo"), /grayscale|sepia/, `${look} keeps the photo's colours`);
   assert.equal(of(looks.violet, "tint"), "rgba(122, 112, 210, .38)", "Violet is the look it always had");
+});
+
+test("genre photos: every place that shows them has the chosen look: the same photo and the same tint", () => {
+  // the tiles (the Genres page, Genres for you), the banner of a genre's page, and Discover's genres
+  assert.match(css, /\n\.tile img, \.gh-pics, \.k-genre \.dt-art \{ filter: var\(--gp-photo\); \}/);
+  const tint = /\n\.tile::before, \.genre-hero::after, \.k-genre \.dt-pic::after \{([^}]*)\}/.exec(css)[1];
+  assert.match(tint, /inset: 0;.*background: var\(--gp-tint\); mix-blend-mode: var\(--gp-blend\);/);
+  assert.match(tint, /pointer-events: none;/, "the pictures under it can still be clicked");
+  // no second recipe for one of them (the banner had one, where Violet looked like Faded colour)
+  assert.equal(css.match(/filter: var\(--gp-/g).length, 1);
+  assert.equal(css.match(/var\(--gp-tint\)/g).length, 1);
+  for (const rule of [".tile img", ".gh-pics", ".genre-hero", ".dt-art"]) {
+    for (const [, body] of css.matchAll(new RegExp(`\\n *${rule.replace(".", "\\.")} \\{([^}]*)\\}`, "g"))) assert.doesNotMatch(body, /filter:/, rule);
+  }
 });
 
 test("a genre's banner keeps its height, and shows the photo whole", () => {
@@ -82,7 +96,7 @@ test("a genre's banner keeps its height, and shows the photo whole", () => {
   assert.match(css, /\.gh-photo\.whole img \{ object-fit: contain; \}/, "or the banner's width, for a photo wider than that");
   assert.match(css, /\.gh-inner \{[^}]*width: var\(--words, 100%\);/, "the words are on the photo");
   assert.match(css, /\.gh-tiles \{[^}]*margin-left: -1px;/, "no gap at the photo's edge");
-  assert.match(css, /\.gh-pics \{[^}]*z-index: 0;/, "the photo stays under the words in Full colour too, which has no filter");
+  assert.match(css, /\.gh-pics \{[^}]*z-index: 0;/, "the photo and its tint stay under the words in every look");
   assert.match(css, /\.gh-inner \{ pointer-events: none; \}\r?\n\.gh-inner button \{ pointer-events: auto; \}/, "where the words go past the photo, the pictures under them can be clicked");
   assert.match(css, /\.gh-pic:hover \.gh-name, \.gh-pic:focus-visible \.gh-name, \.gh-pic:not\(:has\(img\)\) \.gh-name \{ opacity: 1; \}/);
 });

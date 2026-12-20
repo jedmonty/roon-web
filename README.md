@@ -134,7 +134,7 @@ Every one of these is remembered **per browser** (each phone or computer keeps i
 | **Lyrics** on Now Playing | Lyrics button at the top right of Now Playing | Shown or not (off at first). While shown, each track is looked up on LRCLIB: see [Outside services](#configuration) |
 | **Home's sections** | Button beside *Random album* on Home | Which sections show, and in what order |
 | **Favourites only** | Heart beside the title on Albums, Artists, Composers and Tracks | Everything, or only what you've hearted in Roon; each page keeps its own |
-| **Image wall** | Mosaic button beside the title on Albums, Artists and Composers | Covers or photos with their names (at first), or a mosaic of pictures without text; each page keeps its own |
+| **Image wall** | Mosaic button beside the title on Albums, Artists and Composers | Covers or photos with their names (at first), or a mosaic of pictures whose names appear when you point at them; each page keeps its own |
 | **Sort order** | *Sort by* bar on Albums and Artists; column headings on Tracks | Albums by album, artist, year, recently added or most played; artists by name or album count; tracks by any sortable column; each page keeps its own |
 | **Recent searches** | Click into the empty search box | The last 8; *Clear* empties the list |
 

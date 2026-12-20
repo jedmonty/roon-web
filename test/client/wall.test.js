@@ -1,5 +1,5 @@
 "use strict";
-// The image wall: Albums, Artists and Composers as a mosaic of pictures without text,
+// The image wall: Albums, Artists and Composers as a mosaic of pictures,
 // in the list's order (public/js/wall.js).
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -30,7 +30,8 @@ const open = async (c, id) => {
   c.click(`[data-action="nav"][data-id="${id}"]`);
   await c.until(() => c.run("wallId(cur())") === id && c.run("!!cur().items") && c.$(".wt, .card"));
 };
-const names = (c) => c.$$(".wt").map((e) => e.title.split(" · ")[0]);
+const label = (e) => e.getAttribute("aria-label");
+const names = (c) => c.$$(".wt").map((e) => e.querySelector(".wt-name b").textContent);
 const shown = (from, to) => albums.slice(from, to).filter((x) => x.image).map((x) => x.title);
 
 /* ---------- the mosaic ---------- */
@@ -82,13 +83,14 @@ test("the button beside the title turns Albums into a wall: covers only, in the 
   assert.equal(btn().getAttribute("aria-pressed"), "true");
   assert.equal(c.document.activeElement, btn(), "the keyboard's place is kept");
   assert.equal(c.$(".card"), null);
-  assert.equal(c.$(".wall").textContent.trim(), "", "no text on it");
   assert.equal(c.text(".fsort.on"), "Album▲", "sorting stays");
   const got = names(c);
   assert.ok(got.length > 40);
   assert.deepEqual(got, shown(0, 100).slice(0, got.length));
   const first = c.$(".wt");
-  assert.equal(first.getAttribute("aria-label"), "Album 0000 by Artist 0", "said by a screen reader");
+  assert.equal(label(first), "Album 0000 by Artist 0", "said by a screen reader");
+  assert.deepEqual([...first.querySelector(".wt-name").children].map((e) => e.textContent), ["Album 0000", "Artist 0"], "shown when you point at it");
+  assert.equal(first.hasAttribute("title"), false, "not in a second box beside it");
   assert.match(first.querySelector("img").getAttribute("srcset"), /\/api\/dimage\/c0\?w=256 256w.*w=1280 1280w/);
   c.click(c.$$(".wt")[10]); // the tenth has no cover: this is the next
   await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Album 0011"));
@@ -134,14 +136,14 @@ test("A–Z and Show earlier: the letter comes first, and what's before it is ad
   c.click('[data-action="letters"]');
   c.click('#popover [data-letter="M"]');
   await c.until(() => names(c)[0] === "Mlbum 0600");
-  const there = c.$$(".wt").map((e) => [e.title, e.style.gridArea].join());
+  const there = c.$$(".wt").map((e) => [label(e), e.style.gridArea].join());
   c.click('[data-action="fav-earlier"]');
   await c.until(() => names(c)[0] === "Klbum 0500");
-  const now = c.$$(".wt").map((e) => [e.title, e.style.gridArea].join());
+  const now = c.$$(".wt").map((e) => [label(e), e.style.gridArea].join());
   assert.deepEqual(now.slice(-there.length), there, "the ones there keep their arrangement");
   assert.deepEqual(names(c).slice(0, -there.length), shown(500, 600));
   assert.ok(c.run("cur().wall.blocks.every((b) => !b.empty)"));
-  c.click(c.$$(".wt").find((e) => e.title.startsWith("Mlbum 0600"))); // still opens the right one
+  c.click(c.$$(".wt").find((e) => label(e).startsWith("Mlbum 0600"))); // still opens the right one
   await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Mlbum 0600"));
 });
 
@@ -150,6 +152,7 @@ test("another order or a filter makes another wall", async (t) => {
   await open(c, "artists");
   const people = (list) => list.filter((x) => x.image).map((x) => x.name);
   assert.deepEqual(names(c), people(artists));
+  assert.equal(c.$(".wt-name").textContent, "Person 00", "a person: just the name");
   assert.equal(c.text(".wall-end"), "3 artists without a picture aren’t on the wall.");
   c.click('[data-fav-sort="name"]');
   await c.until(() => names(c)[0] === "Person 29");
@@ -168,7 +171,7 @@ test("Composers too: Roon's own list, with its filter; a photo opens the compose
     "/api/action": () => ({ list: { title: "Composers", count: 40, level: 0 }, items: composers.map((x) => ({ ...x, item_key: `new-${x.item_key}` })) }),
   } });
   await open(c, "composers");
-  const pictured = composers.filter((x) => x.image_key || x.image_src).map((x) => x.title), places = () => c.$$(".wt").map((e) => [e.title, e.style.gridArea].join()), first = places();
+  const pictured = composers.filter((x) => x.image_key || x.image_src).map((x) => x.title), places = () => c.$$(".wt").map((e) => [label(e), e.style.gridArea].join()), first = places();
   assert.deepEqual(names(c), pictured);
   assert.equal(c.text(".wall-end"), "10 composers without a picture aren’t on the wall.");
   assert.match(c.$(".wt img").getAttribute("src"), /^\/api\/image\/i1\?w=400$/, "Roon's picture");
@@ -214,7 +217,7 @@ const atTop = (c, title) => {
   const w = c.run("({ step: cur().wall.side + cur().wall.gap })");
   let row = 0;
   for (const b of c.$$(".wblock")) {
-    const t = [...b.children].find((x) => x.title.startsWith(title));
+    const t = [...b.children].find((x) => label(x).startsWith(title));
     if (t) return 300 - c.$("#view").scrollTop + (row + parseInt(t.style.gridArea, 10) - 1) * w.step;
     row += Math.max(...[...b.children].map((x) => { const [r, , h] = x.style.gridArea.match(/\d+/g).map(Number); return r - 1 + h; }));
   }

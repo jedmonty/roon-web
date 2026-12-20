@@ -681,12 +681,12 @@ button.sr-name { text-align: left; }
 .gh-pic { position: relative; flex: 1 1 0; min-height: 0; width: 100%; overflow: hidden; text-align: left; }
 .gh-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .gh-pic img.person { object-position: center 25%; } /* the face rather than the middle */
-/* What it opens: shown when pointing at it, with the keyboard on it, or when its picture is missing */
-.gh-name { position: absolute; inset: auto 0 0; padding: 34px 14px 12px; font-size: 13px; line-height: 1.3; opacity: 0; transition: opacity .15s;
-  background: linear-gradient(transparent, rgba(var(--gp-dark), .84)); text-shadow: 0 1px 6px rgba(0,0,0,.5); }
+/* What it opens: shown when pointing at it, with the keyboard on it, or when its picture is missing. The image wall (.wt) has it too */
+:is(.gh-name, .wt-name) { position: absolute; inset: auto 0 0; padding: 34px 14px 12px; font-size: 13px; line-height: 1.3; opacity: 0; transition: opacity .15s;
+  background: linear-gradient(transparent, rgba(var(--gp-dark, 8, 8, 8), .84)); text-shadow: 0 1px 6px rgba(0,0,0,.5); }
 .gh-name > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gh-name b { font-size: 15px; }
-.gh-pic:hover .gh-name, .gh-pic:focus-visible .gh-name, .gh-pic:not(:has(img)) .gh-name { opacity: 1; }
+:is(.gh-pic, .wt):is(:hover, :focus-visible, :not(:has(img))) > span { opacity: 1; }
 .no-photo .gh-name { inset: 0 0 auto; padding: 12px 14px 34px; background: linear-gradient(rgba(var(--gp-dark), .84), transparent); } /* clear of the words */
 /* Inside its edges: the banner would cut off one around it, and its look (greys) would take the colour out */
 :is(.gh-pic, .wt):focus-visible { outline: none; }
@@ -903,12 +903,16 @@ button.sr-name { text-align: left; }
 /* ---------- the image wall (Albums, Artists, Composers): see wall.js ---------- */
 /* Blocks of pictures from edge to edge, --n squares across; --sq is a square's side */
 .wall { --g: 8px; container-type: inline-size; display: grid; gap: var(--g); overflow-anchor: none; } /* wall.js keeps the place itself */
+.view:has(.wall) .fsortbar { box-shadow: 1px 0 var(--bg), -1px 0 var(--bg); } /* or a hair of the pictures passing under it shows at its end, when its width isn't whole */
 .view:has(.wall) { scrollbar-gutter: stable; } /* a page without its scroll bar, while it's redrawn, would be wider and have another wall */
 .wall > * { --sq: calc((100cqi - (var(--n) - 1) * var(--g)) / var(--n)); }
 .wblock { display: grid; gap: var(--g); grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-auto-rows: var(--sq); content-visibility: auto; }
 .wt { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--card); }
 .wt img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; transition: transform .4s; } /* people: the face rather than the middle */
 .wt:hover img { transform: scale(1.03); }
+.wt-name { text-align: left; color: #fff; overflow-wrap: anywhere; font-size: calc(11px + var(--s) * 2px); } /* --s: 1, 2 or 3 squares */
+.wt-name > * { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.wt-name b { font-size: calc(13px + var(--s) * 2px); -webkit-line-clamp: 3; }
 .wall-end { margin: 24px 0 8px; text-align: center; color: var(--muted); font-size: 14px; }
 @media (max-width: 820px) { .wall { --g: 4px; } }
 .ftable .earlier { margin: 14px auto 6px; }

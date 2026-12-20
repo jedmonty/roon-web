@@ -1,11 +1,11 @@
 "use strict";
-// Roon Web: the image wall: Albums, Artists and Composers as a mosaic of pictures without any text.
+// Roon Web: the image wall: Albums, Artists and Composers as a mosaic of pictures.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 /* Each of these pages shows either covers with their names (library.js, lists.js) or an image wall,
    as chosen with the button beside its title or in Settings; remembered per page. A wall has the same
    list in the same order, left to right and down, as pictures of different sizes; one opens what it
-   shows, as its cover does. What has no picture isn't on it (a line at the end says how many). */
+   shows, as its cover does, and says what that is when you point at it. What has no picture isn't on it (a line at the end says how many). */
 const WALL = {
   square: 150, share: .052,  // how wide a square is, about: this, or on a very wide page this share of it
   phone: 108, narrow: 600,   // …and on a page narrower than `narrow`
@@ -152,8 +152,9 @@ function wallTileHTML(page, t, { x, i }) {
   const open = page.kind === "list" ? `data-i="${i}"${album ? "" : ' data-round="1"'}` : album ? `data-fav-open="${i}"` : `data-lib-artist="${i}"`;
   const src = (w) => (x.image_key ? img(x.image_key, w) : thumb(x.image_src, w));
   const across = Math.ceil((page.wall.side + page.wall.gap) * Math.max(t.w, t.h) * (album ? 1 : 1.35)); // a photo that isn't square covers more
-  return `<button class="wt" ${open} style="grid-area:${t.r + 1} / ${t.c + 1} / span ${t.h} / span ${t.w}" aria-label="${esc(by ? `${name} by ${by}` : name)}" title="${esc(by ? `${name} · ${by}` : name)}">`
-    + `<img loading="lazy" decoding="async" data-optional alt="" src="${esc(src(400))}" srcset="${esc([256, 400, 640, 1280].map((w) => `${src(w)} ${w}w`).join(", "))}" sizes="${across}px"></button>`;
+  return `<button class="wt" ${open} style="grid-area:${t.r + 1} / ${t.c + 1} / span ${t.h} / span ${t.w};--s:${Math.min(t.w, t.h)}" aria-label="${esc(by ? `${name} by ${by}` : name)}">`
+    + `<img loading="lazy" decoding="async" data-optional alt="" src="${esc(src(400))}" srcset="${esc([256, 400, 640, 1280].map((w) => `${src(w)} ${w}w`).join(", "))}" sizes="${across}px">`
+    + `<span class="wt-name"><b>${esc(name)}</b>${by ? `<span>${esc(by)}</span>` : ""}</span></button>`; // shown when you point at it
 }
 // (Its height is said outright: what's further down keeps its place while a block isn't drawn.)
 const wallBlockHTML = (page, entries, b) => `<div class="wblock" style="height:calc(${b.rows} * (var(--sq) + var(--g)) - var(--g))">${

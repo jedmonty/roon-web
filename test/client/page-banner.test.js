@@ -272,11 +272,11 @@ test("the large picture's frame takes the picture's own shape; a page without a 
 
 /* ---------- the artist's large photo takes turns with a mosaic of others ---------- */
 
-// Pictures "load" at once here (jsdom doesn't load any), except ones named dead. Roon's is square.
+// Pictures "load" at once here (jsdom doesn't load any), except ones named dead, or slow and how many ms. Roon's is square.
 const loadPictures = `window.Image = function () {
   const im = document.createElement("img");
   Object.defineProperty(im, "naturalWidth", { value: 1600 }); Object.defineProperty(im, "naturalHeight", { get: () => (im.src.includes("wide") ? 800 : 1600) });
-  setTimeout(() => im.dispatchEvent(new Event(im.src.includes("dead") ? "error" : "load")));
+  setTimeout(() => im.src && setTimeout(() => im.dispatchEvent(new Event(im.src.includes("dead") ? "error" : "load")), Number((/slow([0-9]+)/.exec(im.src) || [])[1]) || 0));
   return im;
 }; SidePhotos.after = 0; SidePhotos.every = 1e6;`; // the tests take the turns themselves
 const others = { photos: [
@@ -323,6 +323,53 @@ test("an artist's large photo takes turns: Roon's own, then a mosaic of the othe
   c.run("render()");
   assert.ok(isRoon(c));
   assert.equal(asksFor(c).length, 1, "asked once for each visit");
+});
+
+// What showed when: [milliseconds since the one before, "roon" or the number in the mosaic]
+const watchTurns = `window.turns = []; { let last = null, at = performance.now();
+  setInterval(() => { const b = document.querySelector(".side-cover-box:not(.off)"); if (!b || b === last) return;
+    const now = performance.now(); turns.push([Math.round(now - at), b.querySelectorAll(".photo-mosaic a").length || "roon"]); last = b; at = now; }, 5); }`;
+
+test("each picture gets its full time from when it appears, also after one that came late", async (t) => {
+  // The others take 500 ms to find; a turn is 300
+  const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/artist-images/largest": async () => { await new Promise((r) => setTimeout(r, 500)); return { photos: others.photos.slice(2) }; } } });
+  t.after(c.close);
+  c.run(loadPictures);
+  c.run("SidePhotos.every = 300");
+  c.run(watchTurns);
+  c.run(artistPage);
+  c.run('document.querySelector(".side-cover-box img").dispatchEvent(new Event("load"))');
+  await c.until(() => c.run("turns.length") >= 4);
+  const [, late, roon, again] = JSON.parse(c.run("JSON.stringify(turns)"));
+  assert.ok(late[0] >= 480 && late[1] !== "roon", `the first mosaic as soon as it's ready: ${late}`);
+  assert.ok(roon[0] >= 290 && roon[1] === "roon", `it isn't cut short for being late: ${roon}`);
+  assert.ok(again[0] >= 290 && again[1] !== "roon", `${again}`);
+});
+
+test("a mosaic doesn't wait for slow photos when it has enough others, and waits while you're pointing at it", async (t) => {
+  const quick = [1, 2, 3].map((n) => ({ url: `https://p/${n}.jpg`, credit: "Deezer", page: `https://p/${n}`, width: 1000, height: 1000 }));
+  const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/artist-images/largest": () => ({ photos: [{ url: "https://p/slow60000.jpg", credit: "", width: 3000, height: 3000 }, ...quick] }) } });
+  t.after(c.close);
+  c.run(loadPictures);
+  c.run("SidePhotos.patience = 50; SidePhotos.linger = 100");
+  c.run(artistPage);
+  await c.until(() => c.run("!!cur().mosaic"));
+  await turn(c);
+  assert.ok(tiles(c).length >= 2 && !tiles(c).some((a) => a.innerHTML.includes("slow")));
+  for (const a of tiles(c)) {
+    assert.deepEqual([a.target, a.rel], ["_blank", "noopener noreferrer"], "a click opens where it came from in a tab of its own");
+    assert.ok(a.querySelector(".side-credit svg"), "and it says so");
+  }
+  // Pointing (jsdom has no mouse)
+  c.run('{ const stack = document.querySelector(".side-cover-stack"), was = stack.matches.bind(stack); stack.matches = (q) => (q === ":hover" ? window.pointing : was(q)); window.pointing = true; nextPhoto(cur()); }');
+  await new Promise((r) => setTimeout(r, 400));
+  assert.ok(tiles(c).length, "stays");
+  c.run("window.pointing = false");
+  await c.until(() => isRoon(c));
+  // Pointing at Roon's own photo holds nothing up
+  c.run("window.pointing = true");
+  await turn(c);
+  assert.ok(tiles(c).length);
 });
 
 test("the mosaic is about the shape of Roon's photo, its pictures hardly trimmed, whatever there is to choose from", async (t) => {

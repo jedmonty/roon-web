@@ -28,10 +28,22 @@ const ARTIST_IMG_NONE_TTL = 86400000;       // nothing found, or a source couldn
 const ARTIST_IMG_VERSION = 5;               // older entries (no fingerprints, so repeats kept) are looked up again
 const artistStore = jsonStore(path.join(DATA_DIR, "artist-images.json"));
 const artistImages = artistStore.data;
-let artistQueue = Promise.resolve();
-const artistImgPending = new Map();
+const artistImgPending = new Map(); // artist -> { answer, run }
+// One artist at a time, spaced out: TheAudioDB allows ~30 requests a minute.
+const artistQueue = [];
+let artistBusy = false;
+async function runArtistQueue() {
+  if (artistBusy) return;
+  artistBusy = true;
+  while (artistQueue.length) {
+    await artistQueue.shift()();
+    await new Promise((res) => setTimeout(res, 2100));
+  }
+  artistBusy = false;
+}
 
-function fetchArtistImages(name) {
+// `first`: someone is looking at this artist's page, so it goes ahead of tracks' artists.
+function fetchArtistImages(name, { first = false } = {}) {
   const key = name.toLowerCase();
   const hit = artistImages[key];
   const fresh = hit && hit.v === ARTIST_IMG_VERSION
@@ -39,9 +51,21 @@ function fetchArtistImages(name) {
   const saved = () => ({ images: hit ? hit.images : [], credits: (hit && hit.credits) || {}, pages: (hit && hit.pages) || {}, sizes: (hit && hit.sizes) || {}, prints: (hit && hit.prints) || {} });
   if (fresh) return Promise.resolve(saved());
   if (/^(off|false|0|no)$/i.test(process.env.ARTIST_IMAGES || "")) return Promise.resolve({ images: [], credits: {}, pages: {}, sizes: {}, prints: {} });
-  if (artistImgPending.has(key)) return artistImgPending.get(key);
-  const lookup = () => findArtistPhotos(name);
-  const p = artistQueue.then(lookup, lookup).then(({ images, credits, pages, sizes, prints, failed, merged }) => {
+  const asked = artistImgPending.get(key);
+  if (asked) {
+    const at = artistQueue.indexOf(asked.run);
+    if (first && at > 0) artistQueue.unshift(...artistQueue.splice(at, 1));
+    return asked.answer;
+  }
+  let run;
+  const answer = new Promise((done) => { run = () => { const p = lookUpArtist(name, key, saved); done(p); return p; }; });
+  artistImgPending.set(key, { answer, run });
+  if (first) artistQueue.unshift(run); else artistQueue.push(run);
+  runArtistQueue();
+  return answer;
+}
+function lookUpArtist(name, key, saved) { // never rejects
+  return findArtistPhotos(name).then(({ images, credits, pages, sizes, prints, failed, merged }) => {
     if (failed.length) console.warn(`[artist images] ${name}: ${failed.join("; ")}`);
     if (merged) console.log(`[artist images] ${name}: ${merged} repeated photo${merged === 1 ? "" : "s"} left out`);
     const old = saved();
@@ -57,10 +81,6 @@ function fetchArtistImages(name) {
     console.warn(`[artist images] ${name}: ${e.message}`);
     return saved();
   }).finally(() => artistImgPending.delete(key));
-  // One artist at a time, spaced out: TheAudioDB allows ~30 requests a minute, MusicBrainz one a second.
-  artistQueue = p.then(() => new Promise((res) => setTimeout(res, 2100)));
-  artistImgPending.set(key, p);
-  return p;
 }
 
 // Roon's own artist images go first in the slideshow, and the web often has
@@ -122,7 +142,8 @@ async function largestPhotos(found, key) {
 router.get("/api/artist-images/largest", wrap(async (req, res) => {
   const name = primaryArtist(req.query.name);
   const [key] = roonKeys([String(req.query.key || "")]);
-  res.json({ artist: name || null, photos: name ? await largestPhotos(await fetchArtistImages(name), key) : [] });
+  if (name && key) roonPrint(key); // ready by the time the others are found
+  res.json({ artist: name || null, photos: name ? await largestPhotos(await fetchArtistImages(name, { first: true }), key) : [] });
 }));
 
 /* ---------- technical details of what's playing ---------- */

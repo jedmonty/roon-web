@@ -142,3 +142,27 @@ test("inspectPhoto downloads the photo once for its size and fingerprint, and gi
   assert.equal(await inspectPhoto("http://192.168.1.1/x", local), null);
   assert.equal(local.asked.length, 0);
 });
+
+test("the artist whose page is open is looked up before the artists of tracks that have started", async () => {
+  const { startServer, stopServer } = require("../helpers/server");
+  const { SOURCES } = require("../../lib/artist-photos");
+  const order = [];
+  let letGo;
+  const held = new Promise((r) => { letGo = r; });
+  SOURCES.wikimedia = SOURCES.deezer = async () => [];
+  SOURCES.theaudiodb = async (name) => { order.push(name); await held; return []; };
+  try {
+    const s = await startServer();
+    const ask = (path) => fetch(s.base + path).then((r) => r.json());
+    const first = ask("/api/artist-images?name=Playing%20now");
+    while (!order.length) await new Promise((r) => setTimeout(r, 10));
+    ask("/api/artist-images?name=Next%20track").catch(() => {});
+    await new Promise((r) => setTimeout(r, 100));
+    const page = ask("/api/artist-images/largest?name=Open%20page");
+    await new Promise((r) => setTimeout(r, 100));
+    letGo();
+    await first;
+    assert.deepEqual((await page).photos, []);
+    assert.deepEqual(order, ["Playing now", "Open page"]);
+  } finally { await stopServer(); } // the stand-ins stay: the queued one may still be looked up
+});

@@ -13,7 +13,7 @@
 const WINDOW_MIN = 300;
 const WINDOW_MARGIN = "3000px 0px";
 const WINDOW_MARGIN_ACROSS = "0px 3000px";
-const WINDOW_ITEM = ".frow, .row, .card, .wblock"; // what a list is made of (not its header, nor its end marker); an image wall: blocks of pictures
+const WINDOW_ITEM = ".frow, .row, .card, .wblock, .fgroup"; // what a list is made of (not its header, nor its end marker); an image wall: blocks of pictures; Tracks: an album's group
 
 const windowing = {
   observer: null,

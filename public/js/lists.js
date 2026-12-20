@@ -264,7 +264,7 @@ function trackTableRowHTML(item, i, x) {
   const t = clean(item.title);
   const artist = x.artist || clean(item.subtitle); // Deep Roon's performers rather than every credit
   const art = item.image_key ? img(item.image_key, 128) : thumb(x.image_src, 128);
-  return `<div class="frow" data-i="${i}" tabindex="0" role="button" aria-label="${esc(t)}">
+  return `<div class="frow${isPlayingTrack({ title: t, album: x.album }) ? " playing" : ""}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(t)}">
     ${art ? `<img class="f-art" loading="lazy" decoding="async" src="${esc(art)}" alt="">` : `<span class="f-art"></span>`}
     <span class="f-title"><span class="f-name">${esc(t)}</span><span class="f-mobile">${trackLinksHTML(artist, x.album, x.album_artist)}</span></span>
     <span class="f-artist">${artistLinks(artist)}</span>

@@ -8,6 +8,14 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **After A–Z, the list scrolls back as well as on**: what comes before the letter loads by itself as you scroll up (or left, scrolling across), with what you're looking at kept still, instead of waiting behind a *Show earlier* button. The letter's covers still start a row of their own.
 
 ### Added
+- **A livelier Tracks page**:
+  - **Sorted by album**, each album's tracks come under its cover, shown once and large, with the album's name, artist and year above them. The cover stays beside its tracks as they scroll past, and opens the album. Sorted by artist, tracks are grouped the same way when Roon keeps each album's tracks together.
+  - **Headings in the list** that stay at the top while their tracks pass under them: a letter (by name), a year (by year), a time (by last played: *Today*, *Yesterday*, *This week*, then each month for a year, then each year) or a count of plays (by plays).
+  - **Play** and **Shuffle** beside the title play the whole list as it's sorted and filtered, not only what has loaded: its first 1,000 tracks in order, or 250 drawn from all of it at random. Either replaces the queue, with Undo. Needs the updated connector.
+  - In each row:
+    - a bar under the number of plays;
+    - a badge beside the title for a high-resolution file (*24/96*, *DSD64*);
+    - the track playing now in the accent colour, with small bars before its name.
 - **A–Z on Composers**: beside the filter box, as on Albums and Artists. Picking a letter scrolls to the first composer whose surname is under it (or the next letter's, when none is): to the top of the page, the start of the strip when scrolling across, or the letter's tile on the image wall. With the filter box, among the composers it shows.
 - **Albums, Artists and Composers can scroll horizontally**: a button beside the image wall's (also on the Settings page, as *Scrolling*) puts the list in one strip that fills the window below the title, moving across instead of down. Covers with their names come in rows, as many as the window's height takes, and the image wall stands its blocks side by side. The mouse wheel, a swipe, Page Up / Page Down, Home and End move it; more loads as you near its end; A–Z, Show earlier and Back keep their places along it. Each page remembers its own choice.
 - **The size of each track's file on the Tracks page**, in KB, in a *Size* column beside *Format* when the table is wide enough for it (also on an artist's *All tracks*). Streaming tracks have none. (This adds the size to the patch of Deep Roon, so restart Roon Web after updating.)

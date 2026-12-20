@@ -412,6 +412,8 @@ function renderPlayer() {
   renderNowPlaying();
   // keep the "playing" highlight in track lists current
   const page = cur();
+  // track tables (Tracks, an artist's tracks, playlists): by name and album (tracks-view.js)
+  if (page && page.npRows !== `${l1}\n${l3}`) { page.npRows = `${l1}\n${l3}`; markPlayingTracks(); }
   if (page && page.kind === "list" && page.lastNp !== l1) {
     page.lastNp = l1;
     view.querySelectorAll(".row").forEach((r) => {

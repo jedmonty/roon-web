@@ -51,7 +51,7 @@ test("a long list swaps far-off rows for placeholders and puts them back unchang
   await loadAll(c);
   assert.equal(c.$$(".ftable .frow").length, 400);
   const rows = c.$$(".ftable .frow");
-  const before = rows[250].outerHTML;
+  const before = rows[250].outerHTML, at = c.$$(".ftable > *").indexOf(rows[250]); // (after the header, and the letter's heading)
   io.report(rows.slice(100), false);
   assert.equal(c.$$(".ftable .frow").length, 100);
   assert.equal(c.$$(".ftable .wph").length, 300);
@@ -59,7 +59,7 @@ test("a long list swaps far-off rows for placeholders and puts them back unchang
   assert.equal(c.$(".wph").getAttribute("aria-hidden"), "true");
   // Row 250 comes back near: the same row is drawn again, in the same place
   io.report([c.$$(".ftable .wph")[150]], true);
-  assert.equal(c.$$(".ftable > *")[250 + 1].outerHTML, before); // +1: the header row
+  assert.equal(c.$$(".ftable > *")[at].outerHTML, before);
   assert.equal(c.$$(".ftable .wph").length, 299);
 });
 

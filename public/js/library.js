@@ -51,7 +51,7 @@ const fullDate = (ms) => (ms ? new Date(ms).toLocaleString() : "");
 const fmtKB = (bytes) => (bytes ? `${fmtNum(Math.max(1, Math.round(bytes / 1024)))} KB` : "");
 function extraCellsHTML(t) {
   return `<span class="f-x f-year">${esc(t.year || "")}</span>
-    <span class="f-x f-plays">${fmtPlays(t.plays)}</span>
+    <span class="f-x f-plays">${fmtPlays(t.plays)}${playsBarHTML(t.plays)}</span>
     <span class="f-x f-last" title="${esc(fullDate(t.last_played))}">${esc(fmtLast(t.last_played))}</span>
     <span class="f-x f-format" title="${esc(t.format || "")}">${esc(t.format || "")}</span>`;
 }
@@ -209,33 +209,35 @@ async function loadEarlier(page) {
   try {
     const r = await api(`/api/favourites?${listQuery(page, { offset: from })}`);
     if (cur() !== page || gen !== (page.gen || 0)) return;
-    page.items = r.rows.slice(0, page.start - from).concat(page.items);
+    const added = page.start - from;
+    page.items = r.rows.slice(0, added).concat(page.items);
     page.start = from;
     // What was on screen stays there: the same row or cover at the same place. (A wall's blocks are as
     // high as they'll be when drawn, so there the same distance from the end will do.)
     const was = view.querySelector(".wall") ? null : rowInView();
     const strip = stripOf(), after = strip ? strip.scrollWidth - strip.scrollLeft : view.scrollHeight - view.scrollTop;
     renderFavourites(page);
-    if (was) return backToRow(was);
+    if (was) return backToRow(was, added);
     const now = stripOf();
     if (now) now.scrollLeft = now.scrollWidth - after;
     else view.scrollTop = view.scrollHeight - after;
   } catch (e) { toast(e.message); }
   finally { if (gen === (page.gen || 0)) page.loading = false; }
 }
-// The first row or cover in view (along a strip, scrolling across), and how far it is from the start of the view
+// The first row or cover in view (along a strip, scrolling across), which of the page's items it is, and how
+// far it is from the start of the view. (By item: in album groups one element holds several rows.)
+const shownRows = () => [...view.querySelectorAll(".fgrid .card, .ftable .frow")];
+const itemOfRow = (el) => Number(el.matches(".frow") ? el.dataset.favTrack : (el.querySelector("[data-fav-open]") || el).dataset.favOpen);
 function rowInView() {
-  const a = listAxis(), list = longList();
-  if (!list) return null;
-  const top = a.box.getBoundingClientRect()[a.from], rows = list.children.filter((el) => el.matches(".card, .frow, .wph"));
-  const k = rows.findIndex((el) => el.getBoundingClientRect()[a.to] > top);
-  return k < 0 ? null : { k, of: rows.length, at: rows[k].getBoundingClientRect()[a.from] - top };
+  const a = listAxis(), top = a.box.getBoundingClientRect()[a.from];
+  const el = shownRows().find((x) => x.getBoundingClientRect()[a.to] > top);
+  return el ? { i: itemOfRow(el), at: el.getBoundingClientRect()[a.from] - top } : null;
 }
-// …and the same one back there once rows came in before it. Covers off screen have only a guessed size
+// …and the same one back there once `added` items came in before it. Covers off screen have only a guessed size
 // (content-visibility in app.css): those near it are drawn now, at their real size, and it's put back again.
-function backToRow(was) {
-  const a = listAxis(), list = longList(), box = a.box.getBoundingClientRect(), top = box[a.from], size = box[a.size];
-  const rows = list ? list.children.filter((el) => el.matches(".card, .frow, .wph")) : [], el = rows[was.k + rows.length - was.of];
+function backToRow(was, added) {
+  const a = listAxis(), box = a.box.getBoundingClientRect(), top = box[a.from], size = box[a.size];
+  const rows = shownRows(), el = rows.find((x) => itemOfRow(x) === was.i + added);
   if (!el) return;
   const land = () => { a.box[a.pos] += el.getBoundingClientRect()[a.from] - top - was.at; };
   land();
@@ -273,10 +275,11 @@ function appendFavourites(page, from) {
   const box = view.querySelector(page.favKind === "tracks" ? ".ftable" : isWall(page) ? ".wall" : ".fgrid .grid:not(.before)");
   if (!box) return false;
   if (isWall(page)) growWall(page);
+  else if (page.favKind === "tracks") { appendTracks(page, from, box); windowing.watch(box); } // in album groups, or with headings: tracks-view.js
   else {
-    const rowHTML = { tracks: favTrackRowHTML, albums: favAlbumCardHTML, artists: libArtistCardHTML }[page.favKind];
+    const rowHTML = { albums: favAlbumCardHTML, artists: libArtistCardHTML }[page.favKind];
     box.insertAdjacentHTML("beforeend", page.items.slice(from).map((x, k) => rowHTML(x, from + k)).join(""));
-    if (page.favKind === "tracks") windowing.watch(box); else watchCards();
+    watchCards();
   }
   pager.added(page, "#fSentinel", () => loadFavourites(page, false), moreBelow(page));
   return true;
@@ -303,10 +306,12 @@ const libArtistCardHTML = (a, i) => coverCard({
   sub: a.albums ? `${fmtNum(a.albums)} album${a.albums === 1 ? "" : "s"}` : "",
   open: `data-lib-artist="${i}"`,
 });
-function favTrackRowHTML(t, i) {
-  return `<div class="frow" data-fav-track="${i}" tabindex="0" role="button" aria-label="${esc(t.title)}">
+// inGroup: under its album's cover (tracks-view.js). On a phone its line then says only who, if that's not whose album it is.
+function favTrackRowHTML(t, i, inGroup) {
+  const by = inGroup === true ? (clean(t.artist || "") && clean(t.artist) !== clean(t.album_artist || t.artist) ? artistLinks(t.artist) : "") : trackLinksHTML(t.artist, t.album, t.album_artist);
+  return `<div class="frow${isPlayingTrack(t) ? " playing" : ""}" data-fav-track="${i}" tabindex="0" role="button" aria-label="${esc(t.title)}">
     ${t.image_src ? `<img class="f-art" loading="lazy" decoding="async" src="${esc(thumb(t.image_src, 128))}" alt="">` : `<span class="f-art"></span>`}
-    <span class="f-title"><span class="f-name">${esc(t.title)}</span><span class="f-mobile">${trackLinksHTML(t.artist, t.album, t.album_artist)}</span></span>
+    <span class="f-title"><span class="f-line"><span class="f-name">${esc(t.title)}</span>${hiResBadgeHTML(t.format)}</span>${by ? `<span class="f-mobile">${by}</span>` : ""}</span>
     <span class="f-artist">${artistLinks(t.artist || "")}</span>
     <span class="f-album">${albumLink(t.album, t.album_artist || t.artist)}</span>
     ${extraCellsHTML(t)}
@@ -327,8 +332,7 @@ function renderFavourites(page) {
   const names = LIB_SORTS[page.favKind] || {};
   const sortHead = (by) => sortButtonHTML(names, by, page.sort, "data-fav-sort");
   const az = items && canJump(page) ? azButtonHTML() : "";
-  const head = page.favKind === "tracks"
-    ? `<div class="fhead">${az || "<span></span>"}${sortHead("title")}${sortHead("artist")}${sortHead("album")}<span class="f-x f-year">${sortHead("released")}</span><span class="f-x f-plays">${sortHead("most_played")}</span><span class="f-x f-last">${sortHead("last_played")}</span><span class="f-x f-format">Format</span><span class="f-x f-size">Size</span><span class="f-len-head">Length</span><span></span></div>`
+  const head = page.favKind === "tracks" ? trackHeadHTML(page, az, sortHead) // tracks-view.js
     : `<div class="fsortbar"><span class="fsortbar-label">Sort by</span>${Object.keys(names).map(sortHead).join("")}${az}</div>`;
   const earlier = items && items.length && page.start ? `<div class="sentinel" id="fEarlier"></div>` : ""; // opened at a letter: the marker for what's before it
   // Scrolling across (sideways.js): the covers or the wall in a strip, with the markers for what's before and after in it
@@ -342,12 +346,12 @@ function renderFavourites(page) {
   else if (isWall(page)) body = `<div class="fgrid">${head}${list(wallBoxHTML)}</div>`;
   else if (page.favKind === "albums") body = `<div class="fgrid">${head}${list(cardGrids(page, favAlbumCardHTML))}</div>`;
   else if (page.favKind === "artists") body = `<div class="fgrid">${head}${list(cardGrids(page, libArtistCardHTML))}</div>`;
-  else body = `<div class="ftable sized">${head}${earlier}${items.map(favTrackRowHTML).join("")}</div>`;
+  else body = tracksTableHTML(page, head, earlier);
   windowing.reset();
   // The title and the filter box are drawn once and stay, so typing in the box is never interrupted.
   if (!Library.frame || Library.frame.page !== page || !Library.frame.el.isConnected) {
     view.innerHTML = `<div class="page wide${FULL_WIDTH.has(page.favKind) ? " full" : ""}">
-      <div class="title-row"><h1 class="page-title">${esc(title)}</h1><span class="title-btns">${FAV_PAGES[page.favKind] ? favToggleHTML(page.favKind, page.only ? !page.all : undefined) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) + sidewaysToggleHTML(wallId(page)) : ""}</span>
+      <div class="title-row"><h1 class="page-title">${esc(title)}</h1><span class="title-btns">${FAV_PAGES[page.favKind] ? favToggleHTML(page.favKind, page.only ? !page.all : undefined) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) + sidewaysToggleHTML(wallId(page)) : ""}${page.favKind === "tracks" ? tracksPlayHTML() : ""}</span>
         <label class="lib-filter">${icon("search")}<input id="libFilter" type="search" placeholder="Filter ${unit}s" aria-label="Filter ${unit}s" value="${esc(page.q)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label></div>
       <p class="page-sub" role="status"></p>
       <div class="fav-body"></div>
@@ -359,7 +363,7 @@ function renderFavourites(page) {
   keepFocus(bodyEl, () => { bodyEl.innerHTML = body + (items && moreBelow(page) && !across ? sentinelHTML("fSentinel") : ""); });
   fitStrip();
   if (view.querySelector(".wall")) drawWall(page);
-  else if (view.querySelector(".ftable")) windowing.watch(view.querySelector(".ftable"));
+  else if (view.querySelector(".ftable")) { windowing.watch(view.querySelector(".ftable")); fitTrackHead(); }
   else watchCards();
   pager.watch(page, "#fSentinel", () => loadFavourites(page, false));
   pagerBefore.watch(page, "#fEarlier", () => loadEarlier(page));

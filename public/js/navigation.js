@@ -127,7 +127,7 @@ function keepPlace(page, under = 0) { // under: rather the first that starts at 
   if (a.box !== view) under = 0; // nothing in front of a strip
   if (along && view.querySelector(".wall")) { page.place = wallPlace(page, under); return; } // wall.js
   const list = along ? longList() : null, top = a.box.getBoundingClientRect()[a.from];
-  const n = list ? [...list.children].findIndex((el) => el.matches(".card, .frow, .hrow, .wph") && (under ? el.getBoundingClientRect()[a.from] >= top + under - 1 : el.getBoundingClientRect()[a.to] > top)) : -1;
+  const n = list ? [...list.children].findIndex((el) => el.matches(".card, .frow, .hrow, .wph, .fgroup") && (under ? el.getBoundingClientRect()[a.from] >= top + under - 1 : el.getBoundingClientRect()[a.to] > top)) : -1;
   page.place = n < 0 ? null : { n, top: list.children[n].getBoundingClientRect()[a.from] - top };
 }
 function returnToPlace(page) {

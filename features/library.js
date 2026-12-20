@@ -8,7 +8,7 @@ const deep = require("../deeproon");
 const { libraryChanged } = require("../lib/freshness");
 const { requireCore, wrap, needDeep, zoneOf } = require("../lib/http");
 const { dimg, same } = require("../lib/text");
-const { playKeys, modeOf } = require("../lib/play-keys");
+const { playKeys, modeOf, PLAY_MAX } = require("../lib/play-keys");
 const { trackRow } = require("./track-extras");
 const { LETTERS, findLetter } = require("../lib/jump");
 const { undoable } = require("./undo");
@@ -114,4 +114,30 @@ router.post("/api/favourites/play", requireCore, wrap(async (req, res) => {
   res.json(await undoable(z.zone_id, run, { replacing: mode === "now" }));
 }));
 
-module.exports = { router };
+// Play and Shuffle on the Tracks page (public/js/tracks-view.js): the whole list as it's sorted and
+// filtered, not only what the page has loaded. Play: its first PLAY_MAX tracks, in order. Shuffle:
+// SHUFFLE_MAX drawn from all of it in a random order, from up to SHUFFLE_BLOCKS blocks of 100 picked
+// at random over the list (all of a short one). Either replaces the queue, with Undo.
+const SHUFFLE_MAX = 250, SHUFFLE_BLOCKS = 10;
+const shuffled = (a) => {
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+};
+router.post("/api/favourites/play-list", requireCore, wrap(async (req, res) => {
+  const b = req.body || {};
+  const { kind, fetchPage } = listOf(req.query);
+  if (kind !== "tracks") return res.status(400).json({ error: "Only a list of tracks plays from here" });
+  const z = zoneOf(b.zone_id);
+  needDeep("Playing the list needs");
+  const blocks = Math.ceil((Number((await fetchPage(0)).total) || 0) / 100);
+  const keysOf = async (block) => ((await fetchPage(block * 100)).rows || []).map((x) => x.key).filter(Boolean);
+  const read = async (list) => (await Promise.all(list.map(keysOf))).flat();
+  const keys = b.shuffle === true
+    ? shuffled(await read(shuffled([...Array(blocks).keys()]).slice(0, SHUFFLE_BLOCKS))).slice(0, SHUFFLE_MAX)
+    : (await read([...Array(Math.min(blocks, Math.ceil(PLAY_MAX / 100))).keys()])).slice(0, PLAY_MAX);
+  if (!keys.length) return res.status(404).json({ error: "No tracks to play" });
+  const run = async () => ({ ok: true, count: keys.length, result: await playKeys(keys, z.display_name, "now") });
+  res.json(await undoable(z.zone_id, run, { replacing: true }));
+}));
+
+module.exports = { router, SHUFFLE_MAX };

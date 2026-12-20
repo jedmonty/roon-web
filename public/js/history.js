@@ -174,9 +174,12 @@ function trackLinksHTML(artist, album, albumArtist, cls = "artist-link") {
 // albums with the same title.
 function albumLink(title, artist, cls = "artist-link") {
   const t = clean(title);
-  if (!t) return "";
+  return t ? `<button class="${cls}" ${albumAttrs(t, artist)} title="Go to ${esc(t)}">${esc(t)}</button>` : "";
+}
+// What opens an album's page: also on the Tracks page's album covers (tracks-view.js)
+function albumAttrs(title, artist) {
   const by = /^various artists$/i.test(clean(artist)) ? clean(artist) : splitArtists(artist)[0] || "";
-  return `<button class="${cls}" data-action="open-album" data-title="${esc(t)}" data-artist="${esc(by)}" title="Go to ${esc(t)}">${esc(t)}</button>`;
+  return `data-action="open-album" data-title="${esc(clean(title))}" data-artist="${esc(by)}"`;
 }
 
 // Roon's history rows get length, year and format from album details the

@@ -60,6 +60,13 @@ test("the albums of a genre, label or decade are asked for as Deep Roon's filter
   assert.deepEqual(asked, ["{}", '{"genre":"Folk","year_from":1970,"year_to":1979}', '{"label":"North"}'], "(an impossible decade is the whole list, already read)");
 });
 
+test("the artists of a genre too; they have no label or decade, and tracks aren't narrowed", async () => {
+  stubDeep(srv.deep, libraryTools());
+  for (const q of ["artists&genre=Folk&label=North&decade=1970", "artists&genre=Folk&q=mar&favourites=1", "tracks&genre=Folk"]) assert.equal((await api(env.base, `/api/favourites?kind=${q}&all=1`)).status, 200);
+  assert.deepEqual(srv.deep.calls.map(({ tool, args: { genre, label, year_from, text } }) => JSON.stringify({ tool, genre, label, year_from, text })),
+    ['{"tool":"roon_artists","genre":"Folk"}', '{"tool":"roon_artists","genre":"Folk","text":"mar"}', '{"tool":"roon_tracks"}']);
+});
+
 /* ---------- Roon Web's addition to Deep Roon ---------- */
 
 // The function it adds, cut from a patched copy and run on a made-up answer from Roon.

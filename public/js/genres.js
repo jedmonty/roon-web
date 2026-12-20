@@ -195,12 +195,24 @@ async function loadGenreShelves(page) {
 }
 
 Object.assign(ACTIONS, {
-  "genre-more": (a) => openGenreChild(a.dataset.kind),
+  "genre-more": (a) => openGenreMore(a.dataset.kind),
   "genre-open": (a) => openGenreChild(a.dataset.kind, a.dataset.title, a.dataset.sub),
   "shelf-scroll": (a) => scrollStrip(document.getElementById(a.dataset.target), a.dataset.dir),
 });
 
-// From a genre page, open its Albums/Artists list, and optionally one item in
+// More on a shelf: the Albums or Artists page, narrowed to this genre (library.js). Its first rows are asked
+// for before leaving: when Deep Roon can't give them, Roon's own list of them opens instead.
+async function openGenreMore(kind) {
+  const from = cur(), t = ++S.token, only = { genre: clean(from.list.title) };
+  setBusy(true);
+  let any = false;
+  try { any = (await api(`/api/favourites?${listQuery(narrowedPage(only, kind), { offset: 0 })}`)).total > 0; } catch { /* Roon's own */ }
+  finally { setBusy(false); }
+  if (t !== S.token || cur() !== from) return;
+  return any ? openNarrowed(only, kind) : openGenreChild(kind);
+}
+
+// From a genre page, open Roon's own list of its albums or artists, and optionally one item in
 // it. Titles repeat ("Greatest Hits" by several artists), so the artist is
 // matched too where it can be. Back from the album returns to the genre, not
 // its Albums list.

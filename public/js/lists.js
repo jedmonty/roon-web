@@ -62,7 +62,7 @@ function renderList(page) {
     const sub = page.subOverride || (isRoot && page.nav && page.nav.unit
       ? `${fmtNum(list.count)} ${page.nav.unit}`
       : clean(list.subtitle) || (list.count ? `${fmtNum(list.count)} items` : ""));
-    const heart = (isRoot && page.nav && FAV_PAGES[page.nav.id] ? favToggleHTML(page.nav.id) : "") + (wallId(page) ? wallToggleHTML(wallId(page)) : "");
+    const heart = `<span class="title-btns">${isRoot && page.nav && FAV_PAGES[page.nav.id] ? favToggleHTML(page.nav.id) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) : ""}</span>`;
     header = `<div class="title-row"><h1 class="page-title">${esc(title)}</h1>${heart}<span id="pageHeart"></span></div>
       ${sub ? `<p class="page-sub">${esc(sub)}</p>` : ""}
       ${playItem ? `<div class="actions-row">${playButtonsHTML()}</div>` : ""}`;

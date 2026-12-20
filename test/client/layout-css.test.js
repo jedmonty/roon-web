@@ -74,6 +74,10 @@ test("Settings: the groups in as many columns as fit, none split over two; the v
   assert.match(css, /\.set-list \{[^}]*grid-template-columns: repeat\(auto-fit, minmax\(280px, 1fr\)\);/);
 });
 
+test("the heart and image wall buttons stay together when a long title takes the whole row", () => {
+  assert.match(css, /\.title-btns \{ display: flex; gap: 4px; flex: none; \}/);
+});
+
 test("genre photos: every look offered in Settings has its styles, and only Violet and Warm colour them", () => {
   const offered = [...fs.readFileSync(path.join(__dirname, "..", "..", "public", "js", "choices.js"), "utf8").match(/id: "genrephotos"[\s\S]*?list: \(\) => (\[\[.*?\]\])/)[1].matchAll(/\["(\w+)",/g)].map((m) => m[1]);
   const looks = Object.fromEntries([...css.matchAll(/:root\[data-genre-photos="(\w+)"\] :is\(\.gfy-grid, \.genre-hero, \.k-genre\) \{([^}]*)\}/g)].map((m) => [m[1], m[2]]));

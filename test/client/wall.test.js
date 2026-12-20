@@ -109,7 +109,7 @@ test("the button beside the title turns Albums into a wall: covers only, in the 
   assert.equal(c.window.localStorage.getItem("roonweb.wall.albums"), "off");
 });
 
-test("each page remembers its own; Tracks has no wall, and an album list opened from Discover keeps its names", async (t) => {
+test("each page remembers its own; Tracks has no wall; the albums of a genre or decade are shown as Albums is", async (t) => {
   const c = await boot(t, { storage: { "roonweb.wall.albums": "on" } });
   await open(c, "albums");
   assert.ok(c.$(".wt"));
@@ -119,8 +119,11 @@ test("each page remembers its own; Tracks has no wall, and an album list opened 
   await c.until(() => c.$(".frow"));
   assert.equal(c.$(".wall-toggle"), null);
   c.run("openNarrowed({ decade: 2000 }); 0");
-  await c.until(() => c.$(".card"));
-  assert.equal(c.$(".wall-toggle"), null);
+  await c.until(() => c.$(".wt"));
+  c.click(".wall-toggle");
+  assert.ok(c.$(".card") && !c.$(".wt"));
+  await open(c, "albums");
+  assert.ok(c.$(".card"), "one choice for both");
 });
 
 test("more of the list is added at the end; the pictures there stay as they are", async (t) => {
@@ -331,9 +334,9 @@ test("Back returns to the same pictures at the same place; another width keeps t
   const title = c.run("cur().items[wallPlace(cur()).n].title"), at = atTop(c, title);
   assert.ok(at > -600 && at < 200, `${at}`);
   c.run("openNarrowed({ decade: 2000 }); 0");
-  await c.until(() => c.$(".card"));
+  await c.until(() => c.run("cur().only && cur().items") && c.$(".wt"));
   c.window.history.back();
-  await c.until(() => c.$(".wt"));
+  await c.until(() => !c.run("cur().only") && c.$(".wt"));
   assert.equal(Math.round(atTop(c, title)), Math.round(at));
   assert.equal(view.scrollTop, 4321);
   for (const [width, cols] of [[1200, 8], [700, 4], [2400, 15]]) {

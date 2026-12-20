@@ -241,11 +241,52 @@ test("picking one of two same-named albums opens the right one (title and artist
   assert.equal(c.text(".gh-title"), "R&B");
 });
 
-test("More on a shelf opens the genre's full Albums list", async (t) => {
-  const c = await boot();
+test("More on a shelf opens the Albums or Artists page with only that genre: its sorting, heart and image wall, and a title that says so", async (t) => {
+  const asked = [], rows = {
+    albums: [{ key: "1", title: "Stars", artist: "Simply Red", year: 1991, image_src: "/api/dimage/s" }, { key: "2", title: "Fresh", artist: "Sly", year: 1973, image_src: "/api/dimage/f" }],
+    artists: [{ key: "3", name: "Simply Red", albums: 4, image_src: "/api/dimage/r" }],
+  };
+  const c = await bootClient({
+    server: env.base, zones: [makeZone()], storage: { "roonweb.wall.artists": "on" },
+    routes: { "/api/genre-images": () => ({ images: {} }), "/api/favourites": ({ query: q }) => { asked.push(q); return { kind: q.kind, total: rows[q.kind].length, offset: 0, rows: rows[q.kind] }; } },
+  });
   t.after(c.close);
   await openGenres(c);
   await openGenreTile(c, "R&B");
+  c.click('[data-action="genre-more"][data-kind="albums"]');
+  await c.until(() => c.text(".page-title") === "R&B Albums" && c.$$(".card").length === 2);
+  assert.ok(asked.every((q) => q.genre === "R&B" && q.all === "1"));
+  assert.ok(c.$('[data-fav-sort="released"]') && c.$("#libFilter") && c.$(".wall-toggle"));
+  assert.equal(c.window.location.hash, "#/only/genre/R%26B");
+  // The heart: the genre's favourites, on this page only
+  c.click('[data-action="fav-toggle"]');
+  await c.until(() => c.text(".page-sub") === "2 favourite albums");
+  assert.equal(asked.at(-1).genre, "R&B");
+  assert.equal(asked.at(-1).all, undefined);
+  assert.equal(c.text(".page-title"), "R&B Albums");
+  assert.equal(c.$('[data-action="fav-toggle"]').getAttribute("aria-pressed"), "true");
+  assert.equal(c.run("Library.favOn.albums"), false, "the Albums page keeps its own");
+  c.window.history.back();
+  await c.until(() => c.$("#genreShelves .shelf"));
+  c.click('[data-action="genre-more"][data-kind="artists"]');
+  await c.until(() => c.text(".page-title") === "R&B Artists" && c.$(".wt"));
+  assert.equal(c.window.location.hash, "#/only/artists/genre/R%26B");
+  // …and at that address
+  c.run('S.stack = [{ kind: "home" }]; render(); openRoute("/only/artists/genre/R%26B"); 0');
+  await c.until(() => c.text(".page-title") === "R&B Artists" && c.$(".wt"));
+});
+
+test("without Deep Roon, or if it doesn't know the genre, More opens Roon's own list of its albums", async (t) => {
+  let answer = () => ({ __status: 503, body: { error: "Deep Roon isn’t running", deep: false } });
+  const c = await bootClient({ server: env.base, zones: [makeZone()], routes: { "/api/genre-images": () => ({ images: {} }), "/api/favourites": () => answer() } });
+  t.after(c.close);
+  await openGenres(c);
+  await openGenreTile(c, "R&B");
+  c.click('[data-action="genre-more"][data-kind="albums"]');
+  await c.until(() => c.text(".page-title") === "Albums" && c.$$(".card").length === 2);
+  c.window.history.back();
+  await c.until(() => c.$("#genreShelves .shelf"));
+  answer = () => ({ kind: "albums", total: 0, offset: 0, rows: [] });
   c.click('[data-action="genre-more"][data-kind="albums"]');
   await c.until(() => c.text(".page-title") === "Albums" && c.$$(".card").length === 2);
 });

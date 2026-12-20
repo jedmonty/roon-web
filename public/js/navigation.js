@@ -253,6 +253,7 @@ function openAt(route) {
      #/composer/<name>           a composer opened by name
      #/genre/Pop%2FRock/Art%20Rock  a genre opened from a pill (and pages opened from it)
      #/only/genre/Art%20Rock/1970   the albums of a genre, a label or neither ("only/decade/1970"), from one decade or any
+     #/only/artists/genre/Art%20Rock  the artists of a genre
    A title that appears twice in its list carries its subtitle ("~~Simply Red");
    "@" marks an artist page opened from a list. Now Playing gets an entry too. */
 const LOAD_ID = Math.random().toString(36).slice(2, 8); // entries from another page load never match ours
@@ -322,7 +323,7 @@ async function openRoute(route) {
   } else if (kind === "only" && narrowFrom(segs.slice(1).map(dec))) {
     S.navId = null; renderNav();
     S.stack = [{ kind: "home" }];
-    return openNarrowed(narrowFrom(segs.slice(1).map(dec)));
+    return openNarrowed(narrowFrom(segs.slice(1).map(dec)), a === "artists" ? "artists" : "albums");
   } else if (NAV.some((n) => n.id === kind)) {
     // A short address for a sidebar page (#/history for #/nav/history); the address bar gets the full one
     await openNav(kind); rest = segs.slice(1);

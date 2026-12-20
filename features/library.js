@@ -23,12 +23,13 @@ const LIB_SORTS = {
   albums: ["title", "artist", "released", "added", "most_played"], artists: ["name", "albums"],
   tracks: ["title", "artist", "album", "released", "most_played", "last_played"],
 };
-// Albums narrowed to a genre, a label and/or a decade, as opened from Discover: Deep Roon's
-// names for what was asked (none for a list that isn't narrowed, and only albums can be).
+// Albums narrowed to a genre, a label and/or a decade, or artists to a genre, as opened from Discover
+// or a genre's page: Deep Roon's names for what was asked (none for a list that isn't narrowed).
 function narrowing(query, kind) {
-  if (kind !== "albums") return {};
   const name = (v) => (typeof v === "string" ? v.trim().slice(0, 100) : "");
   const genre = name(query.genre), label = name(query.label), decade = Number(query.decade);
+  if (kind === "artists") return genre ? { genre } : {};
+  if (kind !== "albums") return {};
   return { ...(genre ? { genre } : {}), ...(label ? { label } : {}), ...(isDecade(decade) ? { year_from: decade, year_to: decade + 9 } : {}) };
 }
 // The list a request is about: what's in it and in which order, and how to read 100 rows of it.

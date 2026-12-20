@@ -21,9 +21,9 @@ const Wall = {
   on: Object.fromEntries([...FULL_WIDTH].map((id) => [id, lsGet(`roonweb.wall.${id}`) === "on"])),
   sizes: null, // watches its width
 };
-// The page's name if it's one that can be a wall (not the albums of one genre or decade, opened from Discover).
+// The page's name if it's one that can be a wall. The albums or artists of one genre, or decade, are like the whole list.
 const wallId = (page) => {
-  const id = !page ? null : page.kind === "favs" ? !page.only && page.favKind : page.kind === "list" && S.stack[0] === page && page.nav && page.nav.id;
+  const id = !page ? null : page.kind === "favs" ? page.favKind : page.kind === "list" && S.stack[0] === page && page.nav && page.nav.id;
   return FULL_WIDTH.has(id) ? id : null;
 };
 const isWall = (page) => !!Wall.on[wallId(page)];

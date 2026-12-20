@@ -844,6 +844,8 @@ button.sr-name { text-align: left; }
 
 /* ---------- favourites filter (Albums / Tracks) ---------- */
 .title-row { display: flex; align-items: center; gap: 14px; }
+.title-btns { display: flex; gap: 4px; flex: none; } /* together, also where a long title leaves no room beside it */
+.title-btns:empty { display: none; }
 .fav-toggle { width: 40px; height: 40px; margin-top: 14px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); flex: none; }
 .fav-toggle:hover { background: var(--card); color: var(--text); }
 .fav-toggle svg { width: 24px; height: 24px; }
@@ -903,7 +905,6 @@ button.sr-name { text-align: left; }
 .az-grid button { height: 44px; border-radius: 8px; background: var(--card); font-size: 16px; font-weight: 700; }
 .az-grid button:hover { background: var(--accent-fill); color: var(--accent-ink); }
 .earlier { display: block; margin: 0 auto 18px; }
-.title-row .wall-toggle { margin-left: -10px; } /* beside the heart */
 
 /* ---------- the image wall (Albums, Artists, Composers): see wall.js ---------- */
 /* Blocks of pictures from edge to edge, --n squares across; --sq is a square's side */

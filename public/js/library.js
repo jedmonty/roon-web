@@ -11,12 +11,11 @@ const Library = {
   // The heart on Albums / Tracks, remembered per page
   favOn: Object.fromEntries(Object.keys(FAV_PAGES).map((id) => [id, lsGet(`roonweb.fav.${id}`) === "on"])),
 };
-function favToggleHTML(id) {
-  const on = !!Library.favOn[id];
+function favToggleHTML(id, on = !!Library.favOn[id]) {
   const label = on ? `Showing favourite ${id} only; show all` : `Show favourite ${id} only`;
   return `<button class="fav-toggle${on ? " on" : ""}" data-action="fav-toggle" data-nav="${id}" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon("heart")}</button>`;
 }
-ACTIONS["fav-toggle"] = (a) => toggleFavourites(a.dataset.nav);
+ACTIONS["fav-toggle"] = (a) => (cur().only ? favouritesHere(cur()) : toggleFavourites(a.dataset.nav));
 function toggleFavourites(id) {
   if (!FAV_PAGES[id]) return;
   Library.favOn[id] = !Library.favOn[id];
@@ -24,6 +23,13 @@ function toggleFavourites(id) {
   Library.refresh = true; // the next load reads the list afresh: the heart doubles as a refresh
   S.replaceNext = true; // same page, filtered: no new history entry
   openNav(id);
+}
+// On the albums or artists of one genre (or decade …) the heart is for that page only, and not remembered.
+function favouritesHere(page) {
+  page.all = !page.all;
+  Library.refresh = true;
+  Library.frame = null; // the title row too, for its button
+  loadAfresh(page);
 }
 // Sortable library pages (Albums, Artists, Tracks): the columns or
 // fields each can sort by, first = default. Clicking one sorts by it A to Z
@@ -68,6 +74,9 @@ function sortLibrary(page, by) {
   if (!LIB_SORTS[page.favKind] || !LIB_SORTS[page.favKind][by]) return;
   page.sort = page.sort && page.sort.by === by ? { by, asc: !page.sort.asc } : { by, asc: !mostFirst(page.favKind, by) };
   if (!page.only) lsSet(`roonweb.sort.${page.favKind}`, JSON.stringify(page.sort));
+  loadAfresh(page);
+}
+function loadAfresh(page) {
   page.items = null;
   page.total = 0;
   page.start = 0;
@@ -99,28 +108,30 @@ function listQuery(page, extra) {
   return q;
 }
 
-/* The albums of one genre, label and/or decade ({ genre, label, decade }), as opened from Discover:
-   the Albums page, with only those. */
-function narrowName({ genre, label, decade }) {
-  if (genre) return `${decade ? `${decade}s ` : ""}${genre}`;
+/* The albums of one genre, label and/or decade ({ genre, label, decade }), or the artists of a genre, as
+   opened from Discover or with More on a genre's page: the Albums or Artists page, with only those. */
+function narrowName({ genre, label, decade }, kind) {
+  if (genre) return `${decade ? `${decade}s ` : ""}${genre} ${kind === "artists" ? "Artists" : "Albums"}`;
   if (label) return decade ? `${label} in the ${decade}s` : label;
   return `The ${decade}s`;
 }
-const narrowRoute = ({ genre, label, decade }) => `/only/${[...(genre ? ["genre", genre] : label ? ["label", label] : ["decade"]), ...(decade ? [decade] : [])].map(enc).join("/")}`;
+const narrowRoute = ({ genre, label, decade }, kind) => `/only/${kind === "artists" ? "artists/" : ""}${[...(genre ? ["genre", genre] : label ? ["label", label] : ["decade"]), ...(decade ? [decade] : [])].map(enc).join("/")}`;
 // …and back from an address: ["genre", "Art Rock", "1970"] (null if it makes no sense)
 function narrowFrom([what, ...rest]) {
+  if (what === "artists") return rest[0] === "genre" && rest[1] ? { genre: rest[1] } : null;
   const decade = (d) => (/^\d{3}0$/.test(d || "") ? { decade: Number(d) } : {});
   if (what === "decade") return /^\d{3}0$/.test(rest[0] || "") ? decade(rest[0]) : null;
   return (what === "genre" || what === "label") && rest[0] ? { [what]: rest[0], ...decade(rest[1]) } : null;
 }
-function openNarrowed(only) {
+const narrowedPage = (only, kind) => ({ kind: "favs", nav: NAV.find((n) => n.id === kind), favKind: kind, all: true, only, sort: libSort(kind), items: null, total: 0, start: 0, q: "" });
+function openNarrowed(only, kind = "albums") {
   const from = cur();
   ++S.token;
   keepPlace(from);
-  S.stack.push({ kind: "favs", nav: NAV.find((n) => n.id === "albums"), favKind: "albums", all: true, only, sort: libSort("albums"), items: null, total: 0, start: 0, q: "" });
+  S.stack.push(narrowedPage(only, kind));
   render();
   view.scrollTop = 0;
-  navigated(cur(), narrowRoute(only));
+  navigated(cur(), narrowRoute(only, kind));
   return loadFavourites(cur(), true);
 }
 
@@ -238,7 +249,7 @@ function favTrackRowHTML(t, i) {
 }
 function renderFavourites(page) {
   const nav = page.nav;
-  const title = page.only ? narrowName(page.only) : nav.pageTitle || nav.title;
+  const title = page.only ? narrowName(page.only, page.favKind) : nav.pageTitle || nav.title;
   setTitle(title);
   const items = page.items;
   const unit = { albums: "album", artists: "artist", tracks: "track" }[page.favKind];
@@ -256,7 +267,7 @@ function renderFavourites(page) {
   if (items == null) body = head + `<div class="spinner"></div>`;
   else if (page.error && !items.length) body = `<div class="empty"><div><h2>Couldn’t load ${page.all ? `${unit}s` : "favourites"}</h2><p>${esc(page.error)}</p></div></div>`;
   else if (!items.length && page.q) body = `<div class="empty"><div><h2>Nothing matches “${esc(page.q)}”</h2><p>The filter looks for words in ${page.favKind === "artists" ? "the artist’s name" : "the title and the artist"}.</p></div></div>`;
-  else if (!items.length) body = page.all ? `<div class="empty"><p>No ${unit}s.</p></div>` : `<div class="empty"><div><h2>No favourite ${unit}s yet</h2><p>Heart ${unit}s in Roon and they’ll show up here.</p></div></div>`;
+  else if (!items.length) body = page.all ? `<div class="empty"><p>No ${unit}s.</p></div>` : `<div class="empty"><div><h2>No favourite ${unit}s ${page.only ? "here" : "yet"}</h2><p>Heart ${unit}s in Roon and they’ll show up here.</p></div></div>`;
   else if (isWall(page)) body = `<div class="fgrid">${head}${earlier}${wallBoxHTML}</div>`;
   else if (page.favKind === "albums") body = `<div class="fgrid">${head}${earlier}<div class="grid">${items.map(favAlbumCardHTML).join("")}</div></div>`;
   else if (page.favKind === "artists") body = `<div class="fgrid">${head}${earlier}<div class="grid">${items.map(libArtistCardHTML).join("")}</div></div>`;
@@ -265,7 +276,7 @@ function renderFavourites(page) {
   // The title and the filter box are drawn once and stay, so typing in the box is never interrupted.
   if (!Library.frame || Library.frame.page !== page || !Library.frame.el.isConnected) {
     view.innerHTML = `<div class="page wide${FULL_WIDTH.has(page.favKind) ? " full" : ""}">
-      <div class="title-row"><h1 class="page-title">${esc(title)}</h1>${FAV_PAGES[page.favKind] && !page.only ? favToggleHTML(page.favKind) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) : ""}
+      <div class="title-row"><h1 class="page-title">${esc(title)}</h1><span class="title-btns">${FAV_PAGES[page.favKind] ? favToggleHTML(page.favKind, page.only ? !page.all : undefined) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) : ""}</span>
         <label class="lib-filter">${icon("search")}<input id="libFilter" type="search" placeholder="Filter ${unit}s" aria-label="Filter ${unit}s" value="${esc(page.q)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label></div>
       <p class="page-sub" role="status"></p>
       <div class="fav-body"></div>

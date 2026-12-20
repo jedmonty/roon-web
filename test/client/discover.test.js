@@ -85,9 +85,9 @@ test("a genre from one decade opens its albums, at an address of its own; an alb
   const q = c.callsTo("/api/favourites")[0].query;
   assert.match(q.genre, /^genre \d+$/);
   assert.equal(q.decade, "1970");
-  assert.match(c.text(".page-title"), /^1970s genre/);
+  assert.match(c.text(".page-title"), /^1970s genre \d+ Albums$/);
   assert.match(c.window.location.hash, /^#\/only\/genre\/genre%20\d+\/1970$/);
-  assert.equal(c.$(".fav-toggle"), null);
+  assert.ok(c.$(".fav-toggle") && c.$(".wall-toggle"), "the Albums page, with only those");
   await c.close();
 });
 

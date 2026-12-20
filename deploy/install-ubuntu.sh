@@ -66,7 +66,7 @@ fi
 
 [[ "$NODE_MAJOR" -ge 18 ]] || die "Node.js 18 or newer is needed (found $("$NODE_BIN" -v)). Install Node.js 22+ system-wide and run this again."
 if [[ "$NODE_MAJOR" -lt 22 ]]; then
-  warn "Node.js $("$NODE_BIN" -v) is older than 22. Roon Web starts on it, but Deep Roon (history, bios, formats, waveform, signal path) needs Node.js 22 or later: install it system-wide (see the README) and run this again."
+  warn "Node.js $("$NODE_BIN" -v) is older than 22. Roon Web may start on it, but Deep Roon (history, bios, formats, waveform, signal path) needs Node.js 22 or later: install it system-wide (see the README) and run this again."
 fi
 # npm from the same installation as that node.
 NPM_BIN="$(dirname "$NODE_BIN")/npm"
@@ -119,6 +119,9 @@ if [[ ! -f "$ENV_FILE" ]]; then
 # Extra names on your network you open this connector's page by (its IP
 # addresses, localhost and this machine's name always work).
 #ALLOWED_HOSTS=roon.lan
+#
+# Pages that may show Roon Web inside them, such as a home dashboard
+#FRAME_ANCESTORS=http://dashboard.lan:8123
 #
 # Serve over HTTPS (browsers want it before they install Roon Web as an app)
 #TLS_CERT=/etc/roon-web/cert.pem

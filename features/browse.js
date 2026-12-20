@@ -131,9 +131,9 @@ router.post("/api/quickplay", requireCore, wrap(async (req, res) => {
 
 // "Play From Here" (Roon's API has no such action): Play Now on the chosen
 // track, then Add Next on each later track in the same list, last one first,
-// so they end up straight after it in album/playlist order. Whatever was
-// already queued stays, after them. Each step goes back to the list level and
-// reads that one row afresh, because running an action can re-key the list.
+// so they end up straight after it in album/playlist order. Each step goes back
+// to the list level and reads that one row afresh, because running an action
+// can re-key the list.
 const { PLAY_GROUP } = require("../public/js/shared"); // rows that play a whole album, artist …
 router.post("/api/play-from-here", requireCore, wrap(async (req, res) => {
   const b = req.body || {};

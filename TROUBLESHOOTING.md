@@ -14,6 +14,7 @@
 - [Deep Roon features missing](#deep-roon-features-missing)
 - [Genre photos are blank](#genre-photos-are-blank)
 - [Can't open Roon Web at this address](#cant-open-roon-web-at-this-address)
+- [Roon Web is blank inside a dashboard](#roon-web-is-blank-inside-a-dashboard)
 - [The browser shows an old version](#the-browser-shows-an-old-version)
 - [Things that look like bugs but aren't](#things-that-look-like-bugs-but-arent)
 - [Stopping a local copy](#stopping-a-local-copy)
@@ -24,7 +25,7 @@
 
 ### Node.js on Ubuntu
 
-**Use Node.js 22 or later.** Roon Web itself starts on 18, but Deep Roon needs 22: on Node 18 (Ubuntu 24.04's own package) it returned no tools and all its features stopped. The installer and `/api/diagnostics` warn about anything older than 22.
+**Use Node.js 22 or later.** Roon Web may start on an older one, but covers aren't made smaller (sharp, which does that, needs 20.9) and Deep Roon needs 22: on Node 18 (Ubuntu 24.04's own package) it returned no tools and all its features stopped. The installer and `/api/diagnostics` warn about anything older than 22.
 
 **Install Node system-wide.** Don't install it with nvm: the install script runs under `sudo`, which doesn't see a Node in your home folder, and the `roonweb` service user can't run it either. The script then quietly uses Ubuntu's old `/usr/bin/node`. Symptom: you upgraded Node, but the script still reports the old version.
 
@@ -85,7 +86,7 @@ journalctl -u roon-web -n 40 --no-pager
 
 | Log says | Cause | Fix |
 |---|---|---|
-| `EADDRINUSE … :3000` | Something else uses the port | [Port already in use](#port-already-in-use) |
+| `Port 3000 is already in use` (`EADDRINUSE` in older versions) | Something else uses the port | [Port already in use](#port-already-in-use) |
 | `fetch is not defined` / `AbortSignal.timeout is not a function` | Node.js too old | [Node.js on Ubuntu](#nodejs-on-ubuntu) |
 | `Cannot find module …` | Dependencies missing | `cd /opt/roon-web && sudo -u roonweb -H npm ci --omit=dev` |
 | `ENOENT … .pem` | `TLS_CERT`/`TLS_KEY` point to a missing file | Fix the path in `/etc/roon-web.env` or comment the lines out |
@@ -146,8 +147,8 @@ Symptoms:
 - History shows only recent plays;
 - no bios, reviews, formats, waveform, signal path, DSP presets or favourites filter;
 - genre photos are missing;
-- Genres for you is absent;
-- Clear queue fails;
+- Daily Mixes and Genres for you are absent;
+- Discover and Folders say they need Deep Roon, and so do *Clear* and moving tracks in the queue;
 - the sidebar shows **"⚠ Deep Roon isn't working"**.
 
 Click **Why?** in the sidebar, or open `/api/diagnostics` and read `deep_roon`:
@@ -156,8 +157,9 @@ Click **Why?** in the sidebar, or open `/api/diagnostics` and read `deep_roon`:
 |---|---|
 | `enabled_in_roon` isn't `true` / problem says *isn't enabled in Roon* | Roon → Settings → Extensions → **Enable** next to Deep Roon MCP |
 | `warning` about the Node.js version, `tools: 0` or a `tools_error` | Install Node.js 22+ system-wide ([Node.js on Ubuntu](#nodejs-on-ubuntu)), then rerun the installer |
-| `internal_protocol` isn't `works` | The connector can't reach the Core's port 9332: run it on the Core's machine or open that port on your network |
-| `running: false` | Check `journalctl -u roon-web | grep deep-roon`, and that `DEEP_ROON` isn't `off` |
+| `internal_protocol` says Roon was *just updated* or isn't tested yet | Nothing: it tests itself again a few minutes after a Roon update |
+| `internal_protocol` says anything else but `works` | The connector can't reach the Core's port 9332: run it on the Core's machine or open that port on your network |
+| `running: false` | Check `journalctl -u roon-web -g deep-roon`, and that `DEEP_ROON` isn't `off` |
 
 Deep Roon has no network port of its own (the connector talks to it directly), so ask through the connector, from the connector machine:
 
@@ -189,9 +191,7 @@ You opened the connector by a name it doesn't know, e.g. `http://roon.lan:3000` 
 - Open it by its IP address, e.g. `http://192.168.1.20:3000`, or
 - add the name to `ALLOWED_HOSTS` (comma-separated; `.home.lan` covers every name ending in it), in `/etc/roon-web.env` for the service, then `sudo systemctl restart roon-web`.
 
-If the message says Roon Web **only works on your home network** (the API answers `403` with `outside`), the request came in from the internet through a tunnel or proxy. Roon Web has no password, so it refuses those: see [Who can open it](README.md#who-can-open-it).
-
----
+If the message says Roon Web **only works on your home network** (the API answers `403` with `outside`), the request came in from the internet: through a tunnel or proxy, or a port opened on the router. Roon Web has no password, so it refuses those: see [Who can open it](README.md#who-can-open-it).
 
 If it says so although you're at home, your browser may have connected with a public IPv6 address of another network: open Roon Web by its IPv4 address, e.g. `http://192.168.1.20:3000`.
 
@@ -211,20 +211,20 @@ Reload the page; if that doesn't help, hard refresh with <kbd>Ctrl</kbd>+<kbd>Sh
 
 ## Things that look like bugs but aren't
 
-- **Music keeps going after the queue ends, with Roon Radio off.** That's a **radio session**, started by *Start Radio* on a track, album or artist (in Roon Web or Roon). A session keeps choosing tracks whatever the Roon Radio switch says; the switch only decides what happens when a normal queue runs out. Use **Play now** on something else, or pause, to end it. Roon Web has no Roon Radio button; change the setting in Roon's queue screen.
+- **Music keeps going after the queue ends, with Auto radio off.** That's a **radio session**, started by *Start Radio* on a track, album or artist (in Roon Web or Roon). A session keeps choosing tracks whatever the switch says; that only decides what happens when a normal queue runs out. Use **Play now** on something else, or pause, to end it. (*Auto radio*, beside the volume control, is the setting Roon's own app calls *Roon Radio*.)
 - **Signal path says "Start playback in this zone to see it".** Roon only reports the signal path while audio is playing. After that it stays shown while paused on the same track.
 - **The DSP popup says Deep Roon is running read-only.** Older versions could pick up a Deep Roon left on port 3101 by an earlier Roon Web (started read-only); the connector now always starts its own. Restart Roon Web, and end any leftover `deep-roon-mcp` node process the log mentions (see [Deep Roon features missing](#deep-roon-features-missing)). `/api/diagnostics` shows `dsp_presets_available: true` once it's right.
 - **The DSP popup has no presets.** Presets are saved in Roon (the zone's DSP Engine, *Presets* menu); Roon Web only lists and loads them. A ticked preset marked *edited* has been changed in Roon since it was loaded; loading it again resets those changes.
 - **An artist's page says "Loading artist info…" for a while.** Deep Roon answers one request at a time; for about a minute after the connector starts it's also counting plays (pages go first, but a request can still wait a second or two). If it never arrives, check Deep Roon in `/api/diagnostics`. "Roon has no biography for this artist" means Roon itself has none; Appearances and Similar artists still show if Roon has them.
 - **The seek bar is a plain line instead of a waveform.** Roon hasn't analysed that track yet: local files once analysed, streams after their first play. Roon Web checks again while it plays.
-- **The waveform's quiet passages look very short (or too tall), or the Now Playing level meter sits low in them.** The bars and the meter show true loudness, so a quiet intro is meant to look small next to the chorus. To change how much quiet parts shrink in both, edit `WAVE_DB` in `public/js/player.js`: smaller makes them taller, larger makes them shorter (40 by default).
+- **The waveform's quiet passages look very short (or too tall).** The bars show true loudness, so a quiet intro is meant to look small next to the chorus. To change how much quiet parts shrink, edit `WAVE_DB` in `public/js/player.js`: smaller makes them taller, larger makes them shorter (40 by default).
 - **Discover says it isn't available.** If it says Deep Roon isn't running, see [Deep Roon features missing](#deep-roon-features-missing). Otherwise restart the connector: the page needs a small addition to Deep Roon, made when the connector starts. If the log then says `discover unrecognised`, the installed Deep Roon is newer than Roon Web knows; if not, this version of Roon no longer answers the request. Nothing else is affected.
 - **A playlist's later rows have no album, length or plays.** Deep Roon gives the details for a playlist's first 300 tracks; rows after that show only the title and artist from Roon's own list. They still play normally.
 - **A History row says "Various Artists" at first.** For a compilation, the real performer comes from the album's details, which the connector looks up in the background the first time the album appears. The row changes within a minute, and stays right on later visits.
 - **The Now Playing backdrop doesn't change.** The slideshow needs at least two photos. Less-known artists often have none on TheAudioDB, Wikimedia Commons or Deezer, and then Roon's own artist image (or the blurred cover) stays. Artists not found, or looked up while a source couldn't be reached, are looked up again the next day. The sources match by exact name, so a credit like "Various Artists" or a misspelt name finds nothing.
 - **A zone shows the generic device icon.** Roon's API doesn't say what kind of device a zone is. Roon Web guesses from the zone's name (TV, clock, laptop, receiver, CCA …) and learns the connection type (Chromecast, AirPlay, USB …) the first time the zone plays. Play something on it once, or include a word like "TV" or "speaker" in the zone's name in Roon.
 - **"Couldn't open … directly; showing search results".** The album or artist couldn't be matched in your library (e.g. a similar artist you don't own), so search results are shown instead.
-- **Composer counts differ from Roon's app.** Roon Web shows what the API reports, which counts every credited composer.
+- **Composer counts differ from Roon's app.** Roon Web lists and counts only classical composers. Without Deep Roon it can't tell which those are, so it shows everyone Roon credits as a composer, songwriters included.
 
 Older versions had two navigation bugs, both now fixed: `InvalidItemKey` after playing a second track from the same album, and Back jumping to an Albums list instead of the genre or search results. If you still see them, reload the page so the current scripts load.
 

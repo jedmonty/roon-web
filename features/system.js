@@ -74,7 +74,7 @@ async function deepHealth() {
     last_error: deep.lastError || null,
   };
   const major = Number(process.versions.node.split(".")[0]);
-  if (major < 22) out.warning = `Node.js ${process.version} is older than 22: Roon Web starts on it, but Deep Roon needs Node.js 22 or later (on 18 it offered no tools).`;
+  if (major < 22) out.warning = `Node.js ${process.version} is older than 22: Roon Web may start on it, but Deep Roon needs Node.js 22 or later (on 18 it offered no tools).`;
   if (!deep.enabled) { out.problem = "Deep Roon is turned off (DEEP_ROON=off)."; return out; }
   if (!deep.ready) { out.problem = deep.lastError || "Deep Roon hasn't started (yet)."; return out; }
   try {

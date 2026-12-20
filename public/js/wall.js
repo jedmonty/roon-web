@@ -5,13 +5,15 @@
 /* Each of these pages shows either covers with their names (library.js, lists.js) or an image wall,
    as chosen with the button beside its title or in Settings; remembered per page. A wall has the same
    list in the same order, left to right and down, as pictures of different sizes; one opens what it
-   shows, as its cover does, and says what that is when you point at it. What has no picture isn't on it (a line at the end says how many). */
+   shows, as its cover does, and says what that is when you point at it. What has no picture isn't on it (a line at the end says how many).
+   In a list sorted by a name, a tile with the letter comes before the first picture of each letter. */
 const WALL = {
   square: 150, share: .052,  // how wide a square is, about: this, or on a very wide page this share of it
   phone: 108, narrow: 600,   // …and on a page narrower than `narrow`
   largest: 320,              // a short list has larger pictures, up to this much per square
   mix: 1.8,                  // squares per picture, about
   tries: 16,                 // arrangements of a block to choose the best from
+  letters: 60,               // …and how many to try for one where no letter falls on a larger place
   swap: 12,                  // a wall of this many blocks has the far-off ones taken out of the page (windowing.js)
 };
 const Wall = {
@@ -89,18 +91,27 @@ function lastWallBlock(n, cols, people, random) {
     }
   }
 }
-// Blocks for these places in the list, one after the other. More to come (`more`): the last ones
-// wait for it, so that there's always enough left for a good last block.
-function wallBlocks(places, cols, people, seed, more) {
-  const blocks = [];
-  for (let from = 0; from < places.length;) {
-    const random = seededRandom(seed + places[from] * 7919), left = places.length - from;
-    let block = wallBlock(cols, people, random);
-    if (left - block.tiles.length < cols * 2) {
-      if (more) break;
-      block = lastWallBlock(left, cols, people, random);
+// Blocks for these places in the list, one after the other, with a tile for each of `letters` (Map:
+// place -> letter) before the picture at its place. More to come (`more`): the last ones wait for it,
+// so that there's always enough left for a good last block. `then`: the place after these, already on
+// the wall, where a letter turns out to start: that one's tile is the last.
+function wallBlocks(places, cols, people, seed, more, letters = new Map(), then = null) {
+  const blocks = [], all = places.flatMap((place) => (letters.has(place) ? [{ place, letter: letters.get(place) }, { place }] : [{ place }]));
+  if (then !== null) all.push({ place: then, letter: letters.get(then) });
+  for (let from = 0; from < all.length;) {
+    const random = seededRandom(seed + all[from].place * 7919), left = all.length - from;
+    // Letters are small tiles, and rather not the last of a block, away from their first picture
+    const amiss = (b) => b.tiles.reduce((n, t, i) => (all[from + i].letter ? n + t.w * t.h - 1 + (i === b.tiles.length - 1 && from + i < all.length - 1 ? .5 : 0) : n), 0);
+    let block = null, worst = Infinity;
+    for (let k = 0; k < WALL.letters && worst; k++) {
+      let b = wallBlock(cols, people, random);
+      if (left - b.tiles.length < cols * 2) {
+        if (more) return blocks;
+        b = lastWallBlock(left, cols, people, random);
+      }
+      if (amiss(b) < worst) { block = b; worst = amiss(b); }
     }
-    block.tiles.forEach((t, i) => { t.place = places[from + i]; });
+    block.tiles.forEach((t, i) => Object.assign(t, all[from + i]));
     from += block.tiles.length;
     blocks.push(block);
   }
@@ -108,9 +119,9 @@ function wallBlocks(places, cols, people, seed, more) {
 }
 
 /* ---------- a page's wall ----------
-   page.wall: { cols, side, gap, width, filter, first, next, blocks }. Places count from the start of the
+   page.wall: { cols, side, gap, width, filter, first, next, blocks, letters }. Places count from the start of the
    whole list: it can start further on (A–Z) and have earlier ones added later. first…next is what the
-   blocks cover. Where it gets other rows (another order, a filter), library.js sets it to null. */
+   blocks cover; letters, where each letter starts (place -> letter). Where it gets other rows (another order, a filter), library.js sets it to null. */
 
 const wallPicture = (x) => x.image_src || x.image_key;
 // What the page lists, in order: { x: the album, artist or Roon's item, i: its place in page.items }.
@@ -119,46 +130,98 @@ const wallMore = (page) => (page.kind === "favs" ? moreBelow(page) : hasMore(pag
 
 const wallWidth = (el) => el.getBoundingClientRect().width; // not rounded: thousands of rows down, that adds up
 
+/* The letters: worked out from the names around each row (sort-letters.js), as the A–Z button does. */
+const LETTER_ROWS = 300; // how many rows before (or after) the new ones are read along, to tell
+// What the list is sorted by, if that's a name: { of(x): the name, asc }. Composers are always by last name.
+function wallNames(page) {
+  if (page.kind === "list") return { of: (x) => x.title, asc: true };
+  const { by, asc } = page.sort || {};
+  return (BY_NAME[page.favKind] || []).includes(by) ? { of: (x) => x[by], asc } : null;
+}
+// Adds where letters start among the places from…to. Each letter once: where the list starts halfway
+// a letter (Show earlier), that one waits for its first rows. Returns where the letters are certain up to:
+// when all that's loaded ends with a hundred albums by "The Lanterns", only the next artist shows whether
+// those are under L or T.
+function markLetters(page, entries, letters, from, to) {
+  const sort = wallNames(page), start = page.start || 0, { jumped } = page;
+  if (!sort || from >= to) return to;
+  const first = Math.max(start, from - LETTER_ROWS), last = Math.min(start + entries.length, to + LETTER_ROWS);
+  const names = entries.slice(first - start, last - start).map(({ x }) => SortLetters.plain(sort.of(x))), ranks = SortLetters.ranks(names, sort.asc);
+  const step = sort.asc ? 1 : -1, sign = (r) => SortLetters.LETTERS[r] || "…", used = new Set(letters.values());
+  // The letter the rows before are under
+  const before = !start ? -step * 99 : start === (jumped && jumped.place) ? SortLetters.LETTERS.indexOf(jumped.letter) - step : null;
+  let now = before;
+  ranks.forEach((r, i) => {
+    const place = first + i;
+    if (r === null || place >= to || (now !== null && (r - now) * step <= 0)) return;
+    if (now !== null && place >= from && !used.has(sign(r))) {
+      if (!wallPicture(entries[place - start].x)) return; // the next one under it
+      letters.set(place, sign(r));
+    }
+    now = r;
+  });
+  let run = names.length - 1; // where the rows with the last name start
+  while (run && names[run - 1] === names[run]) run--;
+  const prior = ranks.slice(0, run).filter((r) => r !== null).pop() ?? before ?? -step * 99;
+  const could = new Set(SortLetters.WAYS.map((way) => SortLetters.rank(way(names[run]))).filter((r) => (r - prior) * step >= 0));
+  return could.size > 1 ? Math.max(from, Math.min(to, first + run)) : to;
+}
+
 // Arrange what isn't yet, for the width the page has now. Returns the blocks added at the end, or null if it's all to be drawn again.
 function layWall(page, el, entries) {
   const people = wallId(page) !== "albums", more = wallMore(page), start = page.start || 0, end = start + entries.length;
   const places = (from, to) => Array.from({ length: to - from }, (_, k) => from + k).filter((p) => wallPicture(entries[p - start].x));
   const gap = parseFloat(getComputedStyle(el).rowGap) || 8, width = wallWidth(el) || 1200;
-  const cols = wallColumns(width, roomBelow(el).height, gap, !more && !start ? places(start, end).length : 0);
+  let wall = page.wall, again = false;
+  const same = wall && wall.filter === page.filter && wall.next <= end, letters = same ? wall.letters : new Map(); // (another width: the letters stay)
+  // The ones after what's on the wall again: they were at the end, with nothing after them to go by
+  const next = same ? wall.next : start, tail = same && wall.blocks.length ? wall.blocks[wall.blocks.length - 1].tiles.slice(-1)[0] : null;
+  for (const place of [...letters.keys()]) if (place >= next && !(tail && tail.letter && tail.place === place)) letters.delete(place);
+  let then = null;
+  if (same && start < wall.first) { // …up to the first picture there: its letter wasn't known to start with it
+    const top = places(wall.first, end)[0] ?? wall.first, had = letters.has(top);
+    markLetters(page, entries, letters, start, top + 1);
+    if (!had && letters.has(top)) then = top;
+  }
+  const certain = markLetters(page, entries, letters, next, end), upTo = more ? certain : end; // the rest waits for what comes next
+  const cols = wallColumns(width, roomBelow(el).height, gap, !more && !start ? places(start, end).length + letters.size : 0);
   const size = { width, gap, side: (width - (cols - 1) * gap) / cols };
   page.seed = page.seed || 1 + Math.floor(Math.random() * 1e9); // another arrangement each time the page is opened; the same one on the way back
-  let wall = page.wall, again = false;
-  if (!wall || wall.cols !== cols || wall.filter !== page.filter || wall.next > end) {
-    wall = page.wall = { cols, filter: page.filter, first: start, next: start, blocks: [] };
+  if (!same || wall.cols !== cols) {
+    wall = page.wall = { cols, filter: page.filter, first: start, next: start, blocks: [], letters };
     again = true;
   }
   Object.assign(wall, size);
   if (start < wall.first) { // Show earlier: blocks of their own, above the others
-    const above = wallBlocks(places(start, wall.first), cols, people, page.seed, false);
+    const above = wallBlocks(places(start, wall.first), cols, people, page.seed, false, letters, then);
     if (above.some((b) => b.empty)) { page.wall = null; return layWall(page, el, entries); } // a hole halfway: all of it again
     wall.blocks.unshift(...above);
     wall.first = start;
     again = true;
   }
-  const added = wallBlocks(places(wall.next, end), cols, people, page.seed, more);
+  // (A letter can be the last tile there, with its first picture still to come: not again)
+  const todo = tail && tail.letter && wall.blocks.length ? new Map([...letters].filter(([place]) => place !== tail.place)) : letters;
+  const added = wallBlocks(places(wall.next, upTo), cols, people, page.seed, more, todo);
   wall.blocks.push(...added);
-  if (added.length) wall.next = added[added.length - 1].tiles.slice(-1)[0].place + 1;
+  if (added.length) { const t = added[added.length - 1].tiles.slice(-1)[0]; wall.next = t.place + (t.letter ? 0 : 1); }
   if (!more) wall.next = end;
   return again ? null : added;
 }
 
+const wallArea = (t) => `grid-area:${t.r + 1} / ${t.c + 1} / span ${t.h} / span ${t.w}`;
+const wallLetterHTML = (t) => `<div class="wl" role="heading" aria-level="2" style="${wallArea(t)}"${t.letter === "#" ? ' aria-label="Numbers and symbols"' : t.letter === "…" ? ' aria-label="Other alphabets"' : ""}>${t.letter}</div>`;
 function wallTileHTML(page, t, { x, i }) {
   const id = wallId(page), album = id === "albums", name = clean(x.title || x.name), by = album ? clean(x.artist || x.subtitle || "") : "";
   const open = page.kind === "list" ? `data-i="${i}"${album ? "" : ' data-round="1"'}` : album ? `data-fav-open="${i}"` : `data-lib-artist="${i}"`;
   const src = (w) => (x.image_key ? img(x.image_key, w) : thumb(x.image_src, w));
   const across = Math.ceil((page.wall.side + page.wall.gap) * Math.max(t.w, t.h) * (album ? 1 : 1.35)); // a photo that isn't square covers more
-  return `<button class="wt" ${open} style="grid-area:${t.r + 1} / ${t.c + 1} / span ${t.h} / span ${t.w};--s:${Math.min(t.w, t.h)}" aria-label="${esc(by ? `${name} by ${by}` : name)}">`
+  return `<button class="wt" ${open} style="${wallArea(t)};--s:${Math.min(t.w, t.h)}" aria-label="${esc(by ? `${name} by ${by}` : name)}">`
     + `<img loading="lazy" decoding="async" data-optional alt="" src="${esc(src(400))}" srcset="${esc([256, 400, 640, 1280].map((w) => `${src(w)} ${w}w`).join(", "))}" sizes="${across}px">`
     + `<span class="wt-name"><b>${esc(name)}</b>${by ? `<span>${esc(by)}</span>` : ""}</span></button>`; // shown when you point at it
 }
 // (Its height is said outright: what's further down keeps its place while a block isn't drawn.)
 const wallBlockHTML = (page, entries, b) => `<div class="wblock" style="height:calc(${b.rows} * (var(--sq) + var(--g)) - var(--g))">${
-  b.tiles.map((t) => wallTileHTML(page, t, entries[t.place - (page.start || 0)])).join("")}</div>`;
+  b.tiles.map((t) => (t.letter ? wallLetterHTML(t) : wallTileHTML(page, t, entries[t.place - (page.start || 0)]))).join("")}</div>`;
 
 const wallBoxHTML = `<div class="wall"></div><p class="wall-end" hidden></p>`;
 // Into the wall's box on the page: all of it…
@@ -192,11 +255,11 @@ function sayWithout(page, entries) {
 /* ---------- where you are on it ----------
    Every row is as high as a square is wide, so places are worked out rather than measured. */
 const wallTop = () => view.querySelector(".wall").getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
-// Each picture with the row it starts on, counted from the top of the wall; stops at the first that `is` the one.
+// Each picture (not the letters) with the row it starts on, counted from the top of the wall; stops at the first that `is` the one.
 function findOnWall(wall, is) {
   let row = 0;
   for (const b of wall.blocks) {
-    const t = b.tiles.find((x) => is(x, row + x.r));
+    const t = b.tiles.find((x) => !x.letter && is(x, row + x.r));
     if (t) return { t, row: row + t.r };
     row += b.rows;
   }

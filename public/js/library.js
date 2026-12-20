@@ -147,7 +147,7 @@ async function jumpToLetter(page, letter) {
     const r = await api(`/api/favourites?${listQuery(page, { offset })}`);
     if (!wanted()) return;
     // (gen: rows still on their way for the old place are dropped)
-    Object.assign(page, { items: r.rows, total: r.total, start: offset, error: null, loading: false, gen: gen + 1, wall: null });
+    Object.assign(page, { items: r.rows, total: r.total, start: offset, jumped: { place: offset, letter }, error: null, loading: false, gen: gen + 1, wall: null });
     renderFavourites(page);
     showListStart();
   } catch (e) { if (wanted()) toast(e.message); }

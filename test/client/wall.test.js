@@ -32,6 +32,12 @@ const open = async (c, id) => {
 };
 const label = (e) => e.getAttribute("aria-label");
 const names = (c) => c.$$(".wt").map((e) => e.querySelector(".wt-name b").textContent);
+const letters = (c) => c.$$(".wl").map((e) => e.textContent).join("");
+// Each letter tile with the picture after it: "A Album 0000"
+const starts = (c) => c.$$(".wl").map((e) => {
+  const all = c.$$(".wl, .wt"), next = all[all.indexOf(e) + 1];
+  return `${e.textContent} ${next ? next.querySelector("b").textContent : ""}`;
+});
 const shown = (from, to) => albums.slice(from, to).filter((x) => x.image).map((x) => x.title);
 
 /* ---------- the mosaic ---------- */
@@ -125,9 +131,76 @@ test("more of the list is added at the end; the pictures there stay as they are"
   const after = c.$$(".wblock");
   assert.ok(after.length > before.length && before.every((b, i) => after[i] === b));
   while (c.$("#fSentinel")) await c.run("loadFavourites(cur(), false)");
-  const every = JSON.parse(c.run("JSON.stringify(cur().wall.blocks.flatMap((b) => b.tiles.map((t) => cur().items[t.place].title)))"));
+  const every = JSON.parse(c.run("JSON.stringify(cur().wall.blocks.flatMap((b) => b.tiles.filter((t) => !t.letter).map((t) => cur().items[t.place].title)))"));
   assert.deepEqual(every, shown(0, 1300), "to the end, each once");
   assert.equal(c.text(".wall-end"), "130 albums without a picture aren’t on the wall.");
+  assert.equal(letters(c), L, "every letter once, however much was loaded at a time");
+});
+
+/* ---------- the letters ---------- */
+
+test("sorted by a name: a tile with the letter before the first picture of each; by anything else: none", async (t) => {
+  const c = await boot(t, { storage: { "roonweb.wall.albums": "on" } });
+  await open(c, "albums");
+  assert.deepEqual(starts(c), ["A Album 0000", "B Blbum 0050"]);
+  const a = c.$(".wl");
+  assert.equal(a.tagName, "DIV", "nothing to click");
+  assert.equal(a.getAttribute("role"), "heading");
+  assert.match(a.style.gridArea, /^1 \/ 1 \/ span 1 \/ span 1$/, "a small one, at the very start");
+  c.click('[data-fav-sort="title"]');
+  await c.until(() => names(c)[0] === "Zlbum 1298");
+  assert.equal(starts(c)[0], "Z Zlbum 1298", "Z to A too");
+  c.click('[data-fav-sort="artist"]');
+  await c.until(() => c.text(".fsort.on") === "Artist▲" && c.$(".wl"));
+  for (const by of ["released", "added", "most_played"]) {
+    c.click(`[data-fav-sort="${by}"]`);
+    await c.until(() => c.$(`.fsort.on[data-fav-sort="${by}"]`) && c.$(".wt"));
+    assert.equal(c.$(".wl"), null, by);
+  }
+});
+
+// What the page works out for these names, sorted by artist, when they come in parts ending at these places
+const marks = (c, list, ends = [list.length], o = {}) => JSON.parse(c.run(`(() => {
+  const all = ${JSON.stringify(list)}.map((n) => (typeof n === "string" ? { artist: n, image_src: "x" } : n)), letters = new Map(), ends = ${JSON.stringify(ends)};
+  let next = 0, certain = [];
+  for (const end of ends) {
+    const page = { kind: "favs", favKind: "albums", start: 0, sort: { by: "artist", asc: true }, ...${JSON.stringify(o)} };
+    for (const p of [...letters.keys()]) if (p >= next) letters.delete(p);
+    const sure = markLetters(page, all.slice(0, end).map((x, i) => ({ x, i })), letters, page.start + next, page.start + end);
+    certain.push(sure); next = Math.min(sure, end);
+  }
+  return JSON.stringify({ at: [...letters].map(([p, l]) => l + p).join(" "), certain });
+})()`));
+
+test("letters follow the list's own order: The, last names, accents, digits, other alphabets, and what has no picture", async (t) => {
+  const c = await boot(t), at = (...a) => marks(c, ...a).at;
+  assert.equal(at(["10cc", "1975", "Abba", "The Animals", "The Beatles", "Blur", "Can"]), "#0 A2 B4 C6", "The doesn't count here");
+  assert.equal(at(["Ride", "Slint", "The Animals", "The Beatles", "The Cure", "Tool"]), "R0 S1 T2", "…and here it does");
+  assert.equal(at(["Johann Sebastian Bach", "Béla Bartók", "Johannes Brahms", "Frédéric Chopin", "Antonín Dvořák", "Edward Elgar"]), "B0 C3 D4 E5", "by last name");
+  assert.equal(at(["Dido", "Édith", "Eels", "Faust"]), "D0 E1 F3");
+  assert.equal(at(["Yes", "ZZ Top", "Кино", "Мумий"]), "Y0 Z1 …2");
+  assert.equal(at([{ artist: "Abba" }, "Air", { artist: "Blur" }, "Can"]), "A1 C3", "before the first one with a picture; none, no letter");
+  assert.equal(at(["Can", "Blur", "Air"], [3], { sort: { by: "artist", asc: false } }), "C0 B1 A2");
+  assert.equal(at(["Kinks", "Lamb", "Low", "Muse"], [4], { start: 500 }), "L501 M503", "started halfway the K's: K waits for its first rows");
+  assert.equal(at(["Muse", "Neu"], [2], { start: 600, jumped: { place: 600, letter: "M" } }), "M600 N601", "jumped to M: that's where it starts");
+});
+
+test("a loaded part that ends with names that could be under two letters waits for what comes next", async (t) => {
+  const c = await boot(t), list = ["Ida", "Juno", ...Array(60).fill("The Lanterns"), "Mara"];
+  assert.deepEqual(marks(c, list, [40, 62, 63]), { at: "I0 J1 L2 M62", certain: [2, 2, 63] });
+  assert.deepEqual(marks(c, ["Ida", "Juno", "Lamb"]), { at: "I0 J1 L2", certain: [3] });
+});
+
+test("the mosaic with letters: in the list's order, on small places, without holes", async (t) => {
+  const c = await boot(t);
+  for (const people of [false, true]) for (const cols of [3, 5, 8, 15]) {
+    const blocks = JSON.parse(c.run(`JSON.stringify(wallBlocks(Array.from({ length: 400 }, (_, i) => i), ${cols}, ${people}, 77, false, new Map([0, 1, 30, 31, 90, 200, 333, 399].map((p, i) => [p, "ABCDEFGH"[i]]))))`));
+    const tiles = blocks.flatMap((b) => b.tiles), what = `${people ? "photos" : "covers"}, ${cols} across`;
+    assert.deepEqual(tiles.filter((x) => !x.letter).map((x) => x.place), Array.from({ length: 400 }, (_, i) => i), what);
+    assert.equal(tiles.filter((x) => x.letter).map((x) => x.letter).join(""), "ABCDEFGH", what);
+    tiles.forEach((x, i) => { if (x.letter) assert.ok(!tiles[i + 1].letter && tiles[i + 1].place === x.place && x.w * x.h === 1, `${what}: ${x.letter}`); });
+    blocks.slice(0, -1).forEach((b) => assert.equal(b.tiles.reduce((n, x) => n + x.w * x.h, 0), b.rows * cols, `${what}: no holes`));
+  }
 });
 
 test("A–Z and Show earlier: the letter comes first, and what's before it is added above without a hole", async (t) => {
@@ -136,6 +209,7 @@ test("A–Z and Show earlier: the letter comes first, and what's before it is ad
   c.click('[data-action="letters"]');
   c.click('#popover [data-letter="M"]');
   await c.until(() => names(c)[0] === "Mlbum 0600");
+  assert.equal(starts(c)[0], "M Mlbum 0600");
   const there = c.$$(".wt").map((e) => [label(e), e.style.gridArea].join());
   c.click('[data-action="fav-earlier"]');
   await c.until(() => names(c)[0] === "Klbum 0500");
@@ -143,6 +217,10 @@ test("A–Z and Show earlier: the letter comes first, and what's before it is ad
   assert.deepEqual(now.slice(-there.length), there, "the ones there keep their arrangement");
   assert.deepEqual(names(c).slice(0, -there.length), shown(500, 600));
   assert.ok(c.run("cur().wall.blocks.every((b) => !b.empty)"));
+  assert.deepEqual(starts(c).slice(0, 2), ["L Llbum 0550", "M Mlbum 0600"], "…with their letters, M still once; whether the K's start here isn't known yet");
+  c.click('[data-action="fav-earlier"]');
+  await c.until(() => names(c)[0] === "Ilbum 0400");
+  assert.deepEqual(starts(c).slice(0, 4), ["J Jlbum 0450", "K Klbum 0500", "L Llbum 0550", "M Mlbum 0600"]);
   c.click(c.$$(".wt").find((e) => label(e).startsWith("Mlbum 0600"))); // still opens the right one
   await c.until(() => c.callsTo("/api/browse").some((x) => x.body.input === "Mlbum 0600"));
 });
@@ -173,6 +251,7 @@ test("Composers too: Roon's own list, with its filter; a photo opens the compose
   await open(c, "composers");
   const pictured = composers.filter((x) => x.image_key || x.image_src).map((x) => x.title), places = () => c.$$(".wt").map((e) => [label(e), e.style.gridArea].join()), first = places();
   assert.deepEqual(names(c), pictured);
+  assert.equal(starts(c)[0], "C Composer 01", "letters too: Roon's composers are always by name");
   assert.equal(c.text(".wall-end"), "10 composers without a picture aren’t on the wall.");
   assert.match(c.$(".wt img").getAttribute("src"), /^\/api\/image\/i1\?w=400$/, "Roon's picture");
   c.click(c.$$(".wt")[3]);
@@ -214,10 +293,10 @@ function layOut(c, width) {
 }
 // Where a picture is on the screen, worked out from the blocks and tiles on the page
 const atTop = (c, title) => {
-  const w = c.run("({ step: cur().wall.side + cur().wall.gap })");
+  const w = { step: c.run("cur().wall.side + cur().wall.gap") };
   let row = 0;
   for (const b of c.$$(".wblock")) {
-    const t = [...b.children].find((x) => label(x).startsWith(title));
+    const t = [...b.children].find((x) => x.matches(".wt") && label(x).startsWith(title));
     if (t) return 300 - c.$("#view").scrollTop + (row + parseInt(t.style.gridArea, 10) - 1) * w.step;
     row += Math.max(...[...b.children].map((x) => { const [r, , h] = x.style.gridArea.match(/\d+/g).map(Number); return r - 1 + h; }));
   }

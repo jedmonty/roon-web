@@ -60,6 +60,7 @@ test("the image wall: squares as wide as --n of them fit, and blocks whose heigh
   assert.match(css, /\.wall \{ --g: 8px; container-type: inline-size; [^}]*overflow-anchor: none; \}/, "wall.js keeps your place itself");
   assert.match(css, /\.wall > \* \{ --sq: calc\(\(100cqi - \(var\(--n\) - 1\) \* var\(--g\)\) \/ var\(--n\)\); \}/);
   assert.match(css, /\.wblock \{[^}]*grid-template-columns: repeat\(var\(--n\), minmax\(0, 1fr\)\); grid-auto-rows: var\(--sq\); content-visibility: auto; \}/);
+  assert.match(css, /\.wl \{[^}]*font: 600 calc\(var\(--sq\) \* \.56\)\/1 var\(--serif\);/, "a letter fits a square of any size");
   assert.match(css, /\.view:has\(\.wall\) \.fsortbar \{ box-shadow: 1px 0 var\(--bg\), -1px 0 var\(--bg\); \}/, "no pictures past the ends of the bar");
   assert.match(css, /\.view:has\(\.wall\) \{ scrollbar-gutter: stable; \}/, "the same width, and so the same wall, while it's redrawn");
   assert.match(css, /@media \(max-width: 820px\) \{ \.wall \{ --g: 4px; \} \}/);

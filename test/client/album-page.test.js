@@ -225,7 +225,7 @@ test("an artist's page shows Appearances above Similar artists; a cover opens th
   c.run(`S.stack = [{ kind: "home" }, makePage({ list: { title: "Benny Andersson", subtitle: "2 Albums", count: 1, level: 3, image_key: "b" }, items: [{ title: "Piano", subtitle: "Benny Andersson", hint: "list", item_key: "z", image_key: "p" }] }, { hierarchy: "browse", round: true })]; render();`);
   await c.until(() => c.$(".appears .app-card"));
   // top to bottom: Main albums (the artist's own), then Appearances, then Similar artists
-  assert.deepEqual(c.$$(".page .section-title").map((h) => h.textContent), ["Main albums", "Appearances", "Similar artists"]);
+  assert.deepEqual(c.$$(".page .section-title").map((h) => h.textContent), ["Main albums", "Tracks Top 10", "Appearances", "Similar artists"]);
   const pos = (el) => [...c.$(".page").querySelectorAll("*")].indexOf(el);
   assert.ok(pos(c.$("#listBody .card")) < pos(c.$(".appears")), "the albums come before Appearances");
   assert.ok(pos(c.$("#deepInfo")) < pos(c.$("#listBody")), "the biography stays above the albums");
@@ -285,7 +285,7 @@ test("an artist with no appearances has no Appearances section", async (t) => {
   t.after(c.close);
   c.run(`S.stack = [{ kind: "home" }, makePage({ list: { title: "X", subtitle: "1 Album", count: 1, level: 3, image_key: "b" }, items: [{ title: "A", hint: "list", item_key: "z", image_key: "p" }] }, { hierarchy: "browse", round: true })]; render();`);
   await c.until(() => c.$("#deepMore .section-title"));
-  assert.deepEqual(c.$$(".page .section-title").map((h) => h.textContent), ["Main albums", "Similar artists"]);
+  assert.deepEqual(c.$$(".page .section-title").map((h) => h.textContent), ["Main albums", "Tracks Top 10", "Similar artists"]);
 });
 
 test("closing a menu without choosing puts Roon's browse position back", async (t) => {

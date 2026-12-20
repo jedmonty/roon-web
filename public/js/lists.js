@@ -93,6 +93,7 @@ function renderList(page) {
       ${showFilter ? `<div class="toolbar"><label class="filter">${icon("search")}<input id="filterInput" type="search" placeholder="Filter" value="${esc(page.filter)}" aria-label="Filter this list"></label></div>` : ""}
       ${page.tracksInstead ? `<div id="tracksHead"></div>` : ""}
       <div id="listBody"></div>
+      ${artistPage && hasAlbums && page.hierarchy !== "composers" ? `<section id="topTracks"></section>` : ""}
       ${artistPage ? `<div id="deepMore"></div>` : ""}
       ${artKind && (hasAlbums || page.isAlbum || page.tracksInstead) ? listArtBtnHTML(artKind) : ""}
     </div>
@@ -104,6 +105,7 @@ function renderList(page) {
   page.playItem = playItem;
   if (page.tracksInstead) { drawArtistTracksHead(page); loadArtistTracks(page); }
   renderListBody(page);
+  drawTopTracks(page);
   loadPageHeart(page);
   if (!isRoot && page.round) loadDeepInfo(page, "artist", { name: title }); // with or without a photo
   else if (page.isAlbum) {

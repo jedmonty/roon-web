@@ -37,6 +37,7 @@ renderThemeBtn();
 $("#settingsBtn").innerHTML = icon("settings");
 $("#menuBtn").innerHTML = icon("menu");
 $("#backBtn").innerHTML = icon("back");
+$("#fwdBtn").innerHTML = icon("chevron");
 try { window.matchMedia("(display-mode: standalone)").addEventListener("change", updateBackBtn); } catch { /* no display-mode: the button stays hidden */ }
 $("#searchIcon").innerHTML = icon("search");
 $("[data-action=close-sidebar].icon-btn").innerHTML = icon("close");

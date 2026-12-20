@@ -128,7 +128,7 @@ document.addEventListener("click", (e) => {
   if (!page || page.kind !== "list") return;
   const ps = e.target.closest("[data-pl-sort]");
   if (ps) return page.tracksInstead ? sortArtistTracks(page, ps.dataset.plSort) : page.isPlaylist && sortPlaylist(page, ps.dataset.plSort);
-  const at = page.tracksInstead && e.target.closest("[data-fav-more], [data-fav-track]");
+  const at = (page.tracksInstead || page.topTracks) && e.target.closest("[data-fav-more], [data-fav-track]");
   if (at) return artistTrackMenu(page, Number(at.dataset.favMore ?? at.dataset.favTrack), at);
   const play = e.target.closest("[data-play]");
   if (play) return quickPlay(page.items[Number(play.dataset.play)], page);
@@ -191,6 +191,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === " " && !e.target.closest("button, [role=button]")) { e.preventDefault(); control("playpause"); }
   else if (e.key === "/") { e.preventDefault(); $("#searchInput").focus(); }
   else if (e.key === "Backspace" || (e.altKey && e.key === "ArrowLeft")) { e.preventDefault(); back(); }
+  else if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); ACTIONS.forward(); }
   else if (plainShift && e.key === "ArrowRight") { e.preventDefault(); control("next"); }
   else if (plainShift && e.key === "ArrowLeft") { e.preventDefault(); control("previous"); }
   else if (plainShift && e.key === "ArrowUp") { e.preventDefault(); stepVolume(1); }

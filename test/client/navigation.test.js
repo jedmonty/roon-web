@@ -283,10 +283,11 @@ test("name lookups don't reuse a browse session a page further back still relies
   assert.equal(c.run("lookupSession()"), s + ":j3", "wraps round, skipping j1 and j2 (in use)");
 });
 
-test("an installed app's window gets a Back button when there's somewhere to go back to; a browser tab doesn't", async (t) => {
+test("an installed app's window gets Back and Forward buttons when there's somewhere to go; a browser tab doesn't", async (t) => {
   const c = await bootClient({ server: base, zones: [makeZone()], routes: gimg });
   t.after(c.close);
-  const btn = () => c.$("#backBtn");
+  const btn = () => c.$("#backBtn"), fwd = () => c.$("#fwdBtn");
+  const active = () => c.text("#nav .nav-item.active");
   assert.equal(btn().hidden, true, "nothing to go back to on Home");
   // In a browser tab (display-mode: browser) the browser's own Back is there: no button
   c.window.matchMedia = (q) => ({ matches: /browser/.test(q) });
@@ -298,10 +299,31 @@ test("an installed app's window gets a Back button when there's somewhere to go 
   c.window.matchMedia = (q) => ({ matches: /standalone/.test(q) });
   c.run("updateBackBtn()");
   assert.equal(btn().hidden, false);
-  assert.ok(btn().querySelector("svg"), "has its arrow");
+  assert.ok(btn().querySelector("svg") && fwd().querySelector("svg"), "they have their arrows");
+  assert.deepEqual([fwd().hidden, btn().disabled, fwd().disabled], [false, false, true], "nothing to go forward to yet");
   // It goes back like the browser's Back
   c.click("#backBtn");
   await c.until(() => c.text("#nav .nav-item.active") === "Home");
-  c.run("updateBackBtn()");
-  assert.equal(btn().hidden, true, "back on Home, nothing further to go back to");
+  await c.until(() => btn().disabled);
+  assert.deepEqual([btn().hidden, fwd().hidden, fwd().disabled], [false, false, false], "they stay in place: only Forward has somewhere to go");
+  c.click("#fwdBtn");
+  await c.until(() => active() === "History" && fwd().disabled);
+  assert.equal(btn().disabled, false);
+  // Alt+→ does the same
+  c.click("#backBtn");
+  await c.until(() => active() === "Home" && !fwd().disabled);
+  c.window.document.body.dispatchEvent(new c.window.KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, bubbles: true, cancelable: true }));
+  await c.until(() => active() === "History" && fwd().disabled);
+  // A new page after going back: the ones that were ahead are gone
+  c.click("#backBtn");
+  await c.until(() => active() === "Home" && !fwd().disabled);
+  c.run("openSettings()");
+  await c.until(() => fwd().disabled && !btn().disabled);
+  // Now Playing has a step of its own: closing it leaves it ahead
+  c.run("S.zoneId = S.zoneId || 'z1'; openNowPlaying(); updateBackBtn()");
+  if (!c.$("#nowPlaying").hidden) {
+    assert.equal(fwd().disabled, true);
+    c.run("closeNowPlaying()");
+    await c.until(() => !fwd().disabled);
+  }
 });

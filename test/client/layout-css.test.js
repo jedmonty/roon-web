@@ -171,7 +171,7 @@ test("phones show the library counts as one slim row, without icons", () => {
 test("phones: the search box text is 16px (no zoom on tap in iOS), and while searching it takes the whole bar with Cancel", () => {
   const phone = [...css.matchAll(/@media \(max-width: 820px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
   assert.match(phone, /\.search input \{[^}]*font-size: 16px;/);
-  assert.match(phone, /\.topbar\.searching #menuBtn, \.topbar\.searching #backBtn, \.topbar\.searching \.topbar-title \{ display: none; \}/);
+  assert.match(phone, /\.topbar\.searching #menuBtn, \.topbar\.searching \.back-btn, \.topbar\.searching \.topbar-title \{ display: none; \}/);
   assert.match(phone, /\.topbar\.searching \.search \{ max-width: none;/);
   assert.match(phone, /\.topbar\.searching \.search-cancel \{ display: block; \}/);
   assert.match(css, /\.search-cancel \{ display: none;/, "no Cancel on wider screens");

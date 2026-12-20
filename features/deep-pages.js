@@ -6,7 +6,7 @@
 const express = require("express");
 const deep = require("../deeproon");
 const { wrap } = require("../lib/http");
-const { dimg, same } = require("../lib/text");
+const { dimg, same, songKey } = require("../lib/text");
 const { trackExtras, trackRow } = require("./track-extras");
 
 const router = express.Router();
@@ -124,26 +124,65 @@ router.get("/api/deep/featuring", wrap(async (req, res) => {
 // albums of their own (it lists these instead).
 const ARTIST_TRACK_PAGES = 10; // of 100 tracks
 const byTitle = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+const artistTracks = (name) => deep.cached(`artisttracks:${name.toLowerCase()}`, 3600000, async () => {
+  const rows = [];
+  let total = 0;
+  for (let p = 0; p < ARTIST_TRACK_PAGES; p++) {
+    const r = await deep.call("roon_tracks", { artist: name, sort: "title", ascending: true, limit: 100, offset: p * 100 });
+    if (!r.matched || !same(r.matched.artist || "", name)) return { found: false }; // a part of another name
+    const got = r.rows || [];
+    rows.push(...got.filter((x) => x.key));
+    total = Number(r.total) || rows.length;
+    if (got.length < 100) break;
+  }
+  return { found: true, total, rows: rows.sort((a, b) => byTitle.compare(a.title || "", b.title || "")) };
+});
 router.get("/api/deep/artist-tracks", wrap(async (req, res) => {
   const name = String(req.query.name || "").trim();
   if (!name || !deep.ready) return res.json({ found: false });
   let data;
-  try {
-    data = await deep.cached(`artisttracks:${name.toLowerCase()}`, 3600000, async () => {
-      const rows = [];
-      let total = 0;
-      for (let p = 0; p < ARTIST_TRACK_PAGES; p++) {
-        const r = await deep.call("roon_tracks", { artist: name, sort: "title", ascending: true, limit: 100, offset: p * 100 });
-        if (!r.matched || !same(r.matched.artist || "", name)) return { found: false }; // a part of another name
-        const got = r.rows || [];
-        rows.push(...got.filter((x) => x.key));
-        total = Number(r.total) || rows.length;
-        if (got.length < 100) break;
-      }
-      return { found: true, total, rows: rows.sort((a, b) => byTitle.compare(a.title || "", b.title || "")) };
-    });
-  } catch { return res.json({ found: false }); } // the page does without
+  try { data = await artistTracks(name); } catch { return res.json({ found: false }); } // the page does without
   res.json(data.found ? { ...data, rows: data.rows.map(trackRow) } : data); // plays change as music plays: added now
+}));
+
+// An artist's top 10, from all the library's albums they're credited on: Roon's most popular; if that
+// isn't enough to fill it (Roon knows no popularity for some), the ones played most here, then A–Z.
+const TOP = 10;
+const popularTracks = (name) => deep.cached(`artistpopular:${name.toLowerCase()}`, 3600000, async () => {
+  const r = await deep.call("roon_tracks", { artist: name, sort: "popular", ascending: false, limit: 100, offset: 0 });
+  if (!r.matched || !same(r.matched.artist || "", name)) return { found: false }; // a part of another name
+  return { found: true, rows: (r.rows || []).filter((x) => x.key && x.popularity > 0) };
+});
+router.get("/api/deep/artist-top", wrap(async (req, res) => {
+  const name = String(req.query.name || "").trim();
+  if (!name || !deep.ready) return res.json({ found: false });
+  const rows = [], by = [], songs = new Set();
+  // The same song from another album isn't listed twice: the first (its most popular, or most played) stands for it.
+  const fill = (from, list) => {
+    for (const x of list) {
+      if (rows.length >= TOP) break;
+      const song = songKey(x.title);
+      if (songs.has(song)) continue;
+      songs.add(song);
+      rows.push(x);
+      if (!by.includes(from)) by.push(from);
+    }
+  };
+  let found = false;
+  try {
+    const p = await popularTracks(name);
+    found = p.found;
+    fill("popular", (p.rows || []).map(trackRow));
+  } catch { /* from the plays, then */ }
+  if (rows.length < TOP) {
+    try {
+      const all = await artistTracks(name), list = (all.rows || []).map(trackRow);
+      found = found || all.found;
+      fill("played", list.filter((x) => x.plays > 0).sort((a, b) => b.plays - a.plays || (b.last_played || 0) - (a.last_played || 0)));
+      fill("title", list);
+    } catch { /* as many as there are */ }
+  }
+  res.json(found ? { found, by, rows } : { found: false });
 }));
 
 // Play count and last played for one track (from the connector's play stats).

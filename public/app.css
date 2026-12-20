@@ -749,6 +749,13 @@ button.sr-name { text-align: left; }
 /* An artist with no albums of their own: Play all, the count and the filter above their tracks */
 .at-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 12px; color: var(--muted); font-size: 14px; }
 .at-bar .filter { margin-left: auto; }
+/* An artist's top tracks, folded up below Main albums: the heading is the button */
+.fold-btn { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.fold-btn svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .2s; }
+.fold-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.fold-btn:hover svg { color: var(--text); }
+.fold-note { font-size: 13px; color: var(--muted); }
+@media (max-width: 760px) { .fhead.plain { display: none; } } /* its columns aren't there on a phone */
 @media (max-width: 760px) { .at-bar { gap: 10px; } .at-bar .filter input { width: 76px; } } /* on one line on a phone */
 /* An album opened from an artist's Appearances: that artist and their tracks on it, above the full list */
 .featuring { background: var(--card); border-left: 3px solid var(--accent); border-radius: 10px; padding: 16px 18px 12px; margin: 18px 0 26px; }
@@ -1440,7 +1447,7 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
   .search input { flex: 1; min-width: 0; height: 40px; border-radius: 20px; font-size: 16px; }
   .search-icon { top: 11px; }
   /* While searching, the box takes the whole bar; Cancel puts it back (suggest.js) */
-  .topbar.searching #menuBtn, .topbar.searching #backBtn, .topbar.searching .topbar-title { display: none; }
+  .topbar.searching #menuBtn, .topbar.searching .back-btn, .topbar.searching .topbar-title { display: none; }
   .topbar.searching .search { max-width: none; margin-left: 0; }
   .topbar.searching .search-cancel { display: block; }
   .sg-opt { padding: 8px 16px; } /* bigger rows for fingers */

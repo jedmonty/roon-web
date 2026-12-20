@@ -1,6 +1,7 @@
 "use strict";
-// Roon Web: The tracks of an artist with no albums of their own (only appearances on others'),
-// listed where Main albums would be and played like an album's (Deep Roon).
+// Roon Web: An artist's tracks (Deep Roon). With no albums of their own (only appearances on others')
+// they're all listed where Main albums would be, and played like an album's; otherwise their top 10
+// are folded up below Main albums.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 // Whether a page shows tracks in place of albums (page.tracksInstead, set as it's drawn).
@@ -62,18 +63,61 @@ function drawArtistTracks(page, body) {
   return true;
 }
 
-// Play what's shown, in its order.
+/* ---------- the top 10, below Main albums ----------
+   page.topOpen: unfolded (kept while the page is in memory); page.topTracks: { by, rows } once here,
+   asked for when it's first unfolded. `by` says what they're in the order of (features/deep-pages.js). */
+const TOP_BY = { popular: "most popular", played: "most played by you", title: "in alphabetical order" };
+const topByText = (by) => { const s = (by || []).map((x) => TOP_BY[x]).filter(Boolean).join(", then "); return s.charAt(0).toUpperCase() + s.slice(1); };
+function drawTopTracks(page) {
+  const el = $("#topTracks");
+  if (!el) return;
+  const open = !!page.topOpen, top = page.topTracks, n = top ? top.rows.length : 0;
+  const body = !open ? "" : !top ? `<p class="deep-loading">Finding their top tracks…</p>`
+    : !n ? `<p class="deep-none">Couldn’t find their tracks.</p>`
+    : `<div class="at-bar">
+        <div class="split"><button data-action="artist-tracks-play">${icon("play")}<span>Play all</span></button><button data-action="artist-tracks-menu" aria-label="More play options">${icon("down")}</button></div>
+        <span class="at-count">${esc(topByText(top.by))}</span>
+      </div>
+      <div class="ftable ptable">${TOP_HEAD}${top.rows.map(favTrackRowHTML).join("")}</div>`;
+  el.innerHTML = `<h2 class="section-title"><button class="fold-btn" data-action="top-tracks" aria-expanded="${open}" aria-controls="topBody">${icon("down")}<span>Tracks</span> <span class="fold-note">${n && n < 10 ? `${n} track${n === 1 ? "" : "s"}` : "Top 10"}</span></button></h2>
+    <div id="topBody"${open ? "" : " hidden"}>${body}</div>`;
+}
+const TOP_HEAD = `<div class="fhead plain"><span></span><span>Title</span><span>Artist</span><span>Album</span>`
+  + `<span class="f-x f-year">Year</span><span class="f-x f-plays">Plays</span><span class="f-x f-last">Last played</span>`
+  + `<span class="f-x f-format">Format</span><span class="f-len-head">Length</span><span></span></div>`;
+async function loadTopTracks(page) {
+  if (page.topTracks || page.topBusy) return;
+  page.topBusy = true;
+  let d;
+  try { d = await api(`/api/deep/artist-top?${new URLSearchParams({ name: pageTitle(page) })}`); } catch { d = {}; }
+  page.topBusy = false;
+  page.topTracks = { by: d.by || [], rows: d.rows || [] };
+  if (cur() === page) drawTopTracks(page);
+}
+ACTIONS["top-tracks"] = () => {
+  const page = cur();
+  if (!page || page.kind !== "list") return;
+  page.topOpen = !page.topOpen;
+  if (page.topOpen && page.topTracks && !page.topTracks.rows.length) page.topTracks = null; // nothing last time: ask again
+  if (page.topOpen) loadTopTracks(page);
+  drawTopTracks(page);
+  $("#topTracks .fold-btn").focus({ preventScroll: true });
+};
+
+// The tracks a page lists: all of them as shown, or the top 10.
+const listedArtistTracks = (page) => (page.tracksInstead ? shownArtistTracks(page) : (page.topTracks && page.topTracks.rows) || []);
+// Play them, in their order.
 function playArtistTracks(page, mode) {
-  const keys = shownArtistTracks(page).map((t) => t.key);
+  const keys = listedArtistTracks(page).map((t) => t.key);
   if (!keys.length) return toast("No tracks to play");
   const n = `${fmtNum(keys.length)} track${keys.length === 1 ? "" : "s"}`;
   playFavourites({ kind: "tracks", keys, mode }, { now: `Playing ${n}`, next: `Add Next: ${n}`, queue: `Queued ${n}` }[mode]);
 }
 Object.assign(ACTIONS, {
-  "artist-tracks-play": () => { const p = cur(); if (p && p.artistTracks) playArtistTracks(p, "now"); },
+  "artist-tracks-play": () => { const p = cur(); if (p) playArtistTracks(p, "now"); },
   "artist-tracks-menu": (a) => {
     const p = cur();
-    if (!p || !p.artistTracks) return;
+    if (!p || !listedArtistTracks(p).length) return;
     actionMenu(a, pageTitle(p), [
       { title: "Play Now", run: () => playArtistTracks(p, "now") },
       { title: "Add Next", run: () => playArtistTracks(p, "next") },
@@ -82,4 +126,4 @@ Object.assign(ACTIONS, {
   },
 });
 // A row, or its …: the track's menu (Play From Here goes on to the end of the list).
-const artistTrackMenu = (page, i, anchor) => showFavTrackActions({ items: shownArtistTracks(page) }, i, anchor, Infinity);
+const artistTrackMenu = (page, i, anchor) => showFavTrackActions({ items: listedArtistTracks(page) }, i, anchor, Infinity);

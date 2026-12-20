@@ -177,8 +177,19 @@ function back() {
   if (i >= 0) popTo(i);
 }
 
-// A Back button in the top bar, only in an installed app's window (no browser
-// Back arrow there), and only when there is somewhere to go back to.
+// The browser doesn't say whether there's a page to go forward to, so the place
+// of the newest entry is remembered (for this window, also over a reload): a new
+// page drops the ones after it, going back and forth doesn't.
+let newestPos = 0;
+try { newestPos = Number(sessionStorage.getItem("roonweb.newest")) || 0; } catch { /* no storage: known until a reload */ }
+function noteNewest(pos) {
+  newestPos = pos;
+  try { sessionStorage.setItem("roonweb.newest", String(pos)); } catch { /* as above */ }
+}
+
+// Back and Forward buttons in the top bar, only in an installed app's window (no
+// browser arrows there), and only when there's somewhere to go. They come and go
+// together, the one with nowhere to go greyed, so neither moves under the pointer.
 const inAppWindow = () => {
   try {
     return window.navigator.standalone === true
@@ -186,12 +197,19 @@ const inAppWindow = () => {
   } catch { return false; }
 };
 function updateBackBtn() {
-  const b = $("#backBtn");
-  if (!b) return;
-  const canGo = !!(history.state && history.state.app && history.state.pos > 0) || S.stack.length > 1;
-  b.hidden = !(inAppWindow() && canGo);
+  const b = $("#backBtn"), f = $("#fwdBtn");
+  if (!b || !f) return;
+  const st = history.state && history.state.app ? history.state : null;
+  const canBack = !!(st && st.pos > 0) || S.stack.length > 1, canForward = !!st && st.pos < newestPos;
+  b.hidden = f.hidden = !(inAppWindow() && (canBack || canForward));
+  const had = document.activeElement;
+  b.disabled = !canBack;
+  f.disabled = !canForward;
+  if (had === b && b.disabled && canForward) f.focus(); // the keyboard's place isn't lost
+  else if (had === f && f.disabled && canBack) b.focus();
 }
 ACTIONS.back = () => back();
+ACTIONS.forward = () => history.forward();
 const markTransit = (page) => { if (page && page.kind === "list") page.transit = true; };
 
 // Back to S.stack[i]: drop the pages above it and pop Roon's browse stack by
@@ -231,6 +249,7 @@ async function refreshCurrent() {
 // Open an address into the current history entry (no new entry).
 function openAt(route) {
   const st = history.state && history.state.app ? history.state : null;
+  if (!st) noteNewest(0);
   restoring = { seq: (st && st.seq) || `${LOAD_ID}.${++navN}`, pos: st ? st.pos : 0 };
   return openRoute(route).finally(() => { restoring = null; });
 }
@@ -283,6 +302,7 @@ function navigated(page, route) {
     S.replaceNext = false;
     st = { app: true, seq: `${LOAD_ID}.${++navN}`, pos: replace ? (now ? now.pos : 0) : now.pos + 1 };
     (replace ? history.replaceState : history.pushState).call(history, st, "", url);
+    if (!replace || !now) noteNewest(st.pos);
   }
   page.seq = st.seq;
   updateBackBtn();
@@ -396,6 +416,7 @@ async function onHistory(st) {
     return;
   }
   // Not in memory (Forward after Back, an address typed or reloaded): open it again.
+  if (!(st && st.app)) noteNewest(0); // typed
   restoring = st && st.app ? { seq, pos: st.pos } : { seq: `${LOAD_ID}.${++navN}`, pos: 0 };
   try { await openRoute(location.hash.replace(/^#/, "")); } finally { restoring = null; }
 }

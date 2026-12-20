@@ -100,3 +100,58 @@ test("an artist with albums and a composer don't ask; no tracks says so", async 
   await c.until(() => /Nothing here/.test(c.text("#listBody")));
   assert.deepEqual(c.$$(".page .section-title").map((h) => h.textContent).filter((x) => x === "Tracks"), []);
 });
+
+/* ---------- the top 10, folded up below Main albums ---------- */
+const ALBUMS = [{ title: "Solo", subtitle: "Benny Andersson", hint: "list", image_key: "s", item_key: "1" }, { title: "Piano", subtitle: "Benny Andersson", hint: "list", image_key: "p", item_key: "2" }];
+const topRows = (c) => c.$$("#topTracks .frow .f-name").map((x) => x.textContent);
+const fold = (c) => c.$("#topTracks .fold-btn");
+
+test("with albums of their own: the top 10 is folded up below them, asked for when it's unfolded", async (t) => {
+  const c = await boot(t, null, { "/api/deep/artist-top": () => ({ found: true, by: ["popular", "played"], rows: [ROWS[1], ROWS[0], ROWS[2]] }) });
+  c.run(page(ALBUMS));
+  await c.until(() => c.$(".appears"));
+  assert.deepEqual(c.$$(".page .section-title").map((h) => h.textContent), ["Main albums", "Tracks Top 10", "Appearances"]);
+  assert.equal(fold(c).getAttribute("aria-expanded"), "false");
+  assert.equal(c.$("#topBody").hidden, true);
+  assert.equal(c.callsTo("/api/deep/artist-top").length, 0, "not before");
+  c.click(fold(c));
+  assert.match(c.text("#topBody"), /Finding their top tracks/);
+  await c.until(() => topRows(c).length);
+  assert.equal(c.callsTo("/api/deep/artist-top")[0].query.name, "Benny Andersson");
+  assert.deepEqual(topRows(c), ["Chiquitita", "Arrival", "Tiger"], "in the connector's order");
+  assert.equal(c.text("#topTracks .at-count"), "Most popular, then most played by you");
+  assert.equal(c.text("#topTracks .fold-note"), "3 tracks", "fewer than ten");
+  assert.equal(fold(c).getAttribute("aria-expanded"), "true");
+  c.click(c.$('#topTracks [data-action="artist-tracks-play"]'));
+  await c.until(() => c.callsTo("/api/favourites/play").length);
+  assert.deepEqual([played(c).keys, played(c).mode], [["12", "11", "13"], "now"]);
+  c.click(c.$$("#topTracks .frow")[1]);
+  await c.until(() => menu(c, "Play From Here"));
+  c.click(menu(c, "Play From Here"));
+  await c.until(() => c.callsTo("/api/favourites/play").length === 2);
+  assert.deepEqual(played(c).keys, ["11", "13"]);
+  c.run("render()"); // coming back: still unfolded, not asked again
+  assert.equal(topRows(c).length, 3);
+  c.click(fold(c));
+  assert.deepEqual([topRows(c).length, c.$("#topBody").hidden], [0, true]);
+  c.click(fold(c));
+  assert.equal(topRows(c).length, 3);
+  assert.equal(c.callsTo("/api/deep/artist-top").length, 1);
+});
+
+test("nothing found says so and is asked for again; composers and artists with no albums have no top 10", async (t) => {
+  let rows = null;
+  const c = await boot(t, ROWS, { "/api/deep/artist-top": () => (rows ? { found: true, by: ["title"], rows } : { found: false }) });
+  c.run(page(ALBUMS));
+  c.click(fold(c));
+  await c.until(() => /Couldn’t find/.test(c.text("#topBody")));
+  rows = ROWS;
+  c.click(fold(c));
+  c.click(fold(c));
+  await c.until(() => topRows(c).length);
+  assert.equal(c.text("#topTracks .at-count"), "In alphabetical order");
+  c.run(page(ALBUMS, "composers"));
+  assert.equal(c.$("#topTracks"), null);
+  c.run(page());
+  assert.equal(c.$("#topTracks"), null);
+});

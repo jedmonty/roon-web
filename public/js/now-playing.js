@@ -132,7 +132,10 @@ function openNowPlaying(o = {}) {
   applyNpCoverSize();
   startAmbient();
   tick(); // on phones the seek bar only shows now
-  if (!o.fromHistory) history.pushState({ ...(history.state || {}), np: true, pos: ((history.state && history.state.pos) || 0) + 1 }, "", location.href);
+  if (!o.fromHistory) {
+    history.pushState({ ...(history.state || {}), np: true, pos: ((history.state && history.state.pos) || 0) + 1 }, "", location.href);
+    noteNewest(history.state.pos);
+  }
 }
 // o.fromHistory: Back already left its entry. o.leaving: another page is about
 // to open; it takes over Now Playing's entry instead of adding one.

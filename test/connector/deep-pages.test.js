@@ -149,3 +149,55 @@ test("every track that credits an artist, by title, for an artist with no albums
   srv.deep.ready = false;
   assert.deepEqual(await get("Björn Example"), { found: false });
 });
+
+test("an artist's top 10: Roon's most popular, then the most played here, then A–Z, each song once", async (t) => {
+  const keep = { ...tools }, stats = [srv.playStats.byKey, srv.playStats.byName];
+  t.after(() => { srv.deep.ready = true; for (const k of Object.keys(tools)) delete tools[k]; Object.assign(tools, keep); [srv.playStats.byKey, srv.playStats.byName] = stats; });
+  srv.deep.ready = true;
+  srv.playStats.byKey = new Map(); srv.playStats.byName = new Map();
+  const song = (key, title, popularity, album = "One") => ({ key, title, artist: "X", album, ...(popularity ? { popularity } : {}) });
+  let all = [];
+  tools.roon_tracks = (a) => {
+    const rows = [...all].sort(a.sort === "popular" ? (p, q) => (q.popularity || 0) - (p.popularity || 0) : (p, q) => p.title.localeCompare(q.title));
+    return { matched: { artist: a.artist }, total: rows.length, rows: rows.slice(a.offset, a.offset + a.limit) };
+  };
+  const get = async (name) => (await api(env.base, `/api/deep/artist-top?${new URLSearchParams({ name })}`)).body;
+
+  // Plenty that are popular: ten of those, and nothing else is asked
+  all = [...Array.from({ length: 14 }, (_, i) => song(`p${i}`, `Song ${i}`, 0.9 - i / 100)), song("live", "Song 0 (Live at Home)", 0.895, "Live"), song("the", "The Song 1 - 2011 Remaster", 0.885, "Best Of")];
+  const before = srv.deep.calls.length;
+  const a = await get("Plenty");
+  assert.deepEqual([a.by, a.rows.map((x) => x.key)], [["popular"], Array.from({ length: 10 }, (_, i) => `p${i}`)]);
+  assert.deepEqual(srv.deep.calls.slice(before).map((x) => x.args), [{ artist: "Plenty", sort: "popular", ascending: false, limit: 100, offset: 0 }]);
+  await get("Plenty");
+  assert.equal(srv.deep.calls.length, before + 1, "kept");
+
+  // One popular; two played (as often: the latest first), the rest by title
+  all = [song("z", "Zebra", 0.5), song("m1", "Middle"), song("n1", "Night"), song("z2", "Zebra (Live)"), ...["Apple", "Berry", "Cherry", "Damson", "Elder", "Fig", "Grape", "Hazel"].map((x) => song(x, x))];
+  srv.addPlays([{ track_key: "m1", title: "Middle", artist: "X", at: "2026-11-01 10:00" }, { track_key: "n1", title: "Night", artist: "X", at: "2026-11-03 10:00" }, { track_key: "z2", title: "Zebra (Live)", artist: "X", at: "2026-11-04 10:00" }]);
+  const b = await get("Mixed");
+  assert.deepEqual([b.by, b.rows.map((x) => x.key)], [["popular", "played", "title"], ["z", "n1", "m1", "Apple", "Berry", "Cherry", "Damson", "Elder", "Fig", "Grape"]]);
+  srv.addPlays([{ track_key: "m1", title: "Middle", artist: "X", at: "2026-11-01 11:00" }]);
+  assert.equal((await get("Mixed")).rows[1].key, "m1", "plays are counted as music plays");
+
+  // Roon knows no popularity (or the patch isn't in), and nothing has been played
+  srv.playStats.byKey = new Map(); srv.playStats.byName = new Map();
+  all = [song("2", "Two"), song("1", "One")];
+  const n = await get("Unknown");
+  assert.deepEqual([n.by, n.rows.map((x) => x.key)], [["title"], ["1", "2"]]);
+
+  tools.roon_tracks = () => ({ matched: { artist: "Someone Else" }, rows: [song("1", "One", 0.9)] });
+  assert.deepEqual(await get("Someone"), { found: false }, "only part of a name");
+  tools.roon_tracks = () => { throw new Error("no"); };
+  assert.deepEqual(await get("Broken"), { found: false });
+  srv.deep.ready = false;
+  assert.deepEqual(await get("Plenty"), { found: false });
+});
+
+test("the same song on different albums has one key; parts of a work keep their own", () => {
+  const { songKey } = require("../../lib/text");
+  for (const x of ["Logical Song", "The Logical Song (2010 Remastered)", "Logical Song [Live]", "Logical Song - Live In Paris"]) assert.equal(songKey(x), "logical song", x);
+  assert.notEqual(songKey("The Wall (Part 1)"), songKey("The Wall (Part 2)"));
+  assert.equal(songKey("Live and Let Live"), "live and let live");
+  assert.ok(songKey("(Remix)"));
+});

@@ -47,6 +47,7 @@ test("Roon Web's patch fits the installed Deep Roon (favourite artists, and hear
   assert.doesNotMatch(patchDeepRoon(copy), /unrecognised|failed/);
   assert.equal(patchDeepRoon(copy), "already", "patching twice changes nothing");
   const code = fs.readFileSync(copy, "utf8");
+  assert.match(code, /r\.popularity = field2\(o, "Popularity"\); \/\/ roon-web patch/);
   assert.match(code, /enum\(\["album", "track", "artist", "composer"\]\)/);
   execFileSync(process.execPath, ["--check", copy]); // still a valid program
 });

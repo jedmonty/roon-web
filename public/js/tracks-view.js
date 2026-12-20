@@ -221,23 +221,28 @@ async function readShelves(page) {
 }
 const showsShelves = (page) => page.favKind === "tracks" && !page.q && !page.start && !(page.items && !page.items.length);
 const trackShelvesBoxHTML = (page) => (showsShelves(page) ? `<div class="tshelves" id="tShelves" aria-label="Your listening"></div>` : "");
+// Each shelf folds away to its heading (the arrow beside its name); this browser remembers which.
+const shelfOpen = (id) => lsGet(`roonweb.tshelf.${id}`) !== "closed";
 function trackShelvesHTML(shelves) {
-  return shelves.map((s) => `<section class="shelf tshelf" data-shelf="${s.id}">
+  return shelves.map((s) => {
+    const open = shelfOpen(s.id);
+    return `<section class="shelf tshelf${open ? "" : " closed"}" data-shelf="${s.id}">
     <div class="shelf-head">
-      <h2>${esc(s.title)}${s.note ? `<span class="tshelf-note">${esc(s.note)}</span>` : ""}</h2>
+      <h2><button class="fold-btn" data-action="tshelf-fold" data-shelf="${s.id}" aria-expanded="${open}" aria-controls="tshelf-${s.id}">${icon("down")}<span class="tshelf-label"><span class="tshelf-title">${esc(s.title)}</span>${s.note ? `<span class="tshelf-note">${esc(s.note)}</span>` : ""}</span></button></h2>
       <span class="shelf-nav">
         <button class="snav" data-action="shelf-scroll" data-target="tshelf-${s.id}" data-dir="-1" aria-label="Scroll left">${icon("back")}</button>
         <button class="snav" data-action="shelf-scroll" data-target="tshelf-${s.id}" data-dir="1" aria-label="Scroll right">${icon("chevron")}</button>
         <button class="more-btn" data-action="tshelf-play" data-shelf="${s.id}">${icon("play")} Play</button>
       </span>
     </div>
-    <div class="strip tstrip" id="tshelf-${s.id}">${s.rows.map((t, i) => stripCard({
+    <div class="strip tstrip" id="tshelf-${s.id}"${open ? "" : " hidden"}>${s.rows.map((t, i) => stripCard({
       src: thumb(t.image_src, 256), title: clean(t.title), sub: clean(t.artist || ""),
       kicker: s.id === "never" ? null : `${fmtNum(t.plays)} play${t.plays === 1 ? "" : "s"}`,
       attrs: `data-action="tshelf-open" data-shelf="${s.id}" data-i="${i}"`,
       play: `data-action="tshelf-quick" data-shelf="${s.id}" data-i="${i}"`,
     })).join("")}</div>
-  </section>`).join("");
+  </section>`;
+  }).join("");
 }
 // Fill the shelves' box: straight away when they're known for these filters, else once they're read.
 // What's in view stays still when they come in above it.
@@ -254,10 +259,17 @@ async function fillTrackShelves(page) {
   if (scrolled) view.scrollTop += el.offsetHeight - was;
 }
 const shelfOf = (a) => { const page = cur(), s = page && page.shelves && (page.shelves.list || []).find((x) => x.id === a.dataset.shelf); return s ? s.rows : []; };
+ACTIONS["tshelf-fold"] = (a) => {
+  const id = a.dataset.shelf, open = !shelfOpen(id), section = a.closest(".tshelf");
+  lsSet(`roonweb.tshelf.${id}`, open ? "open" : "closed");
+  a.setAttribute("aria-expanded", String(open));
+  section.classList.toggle("closed", !open);
+  section.querySelector(".tstrip").hidden = !open;
+};
 ACTIONS["tshelf-open"] = (a) => showFavTrackActions({ items: shelfOf(a) }, Number(a.dataset.i), a, SHELF.size);
 ACTIONS["tshelf-quick"] = (a) => { const t = shelfOf(a)[Number(a.dataset.i)]; if (t) playTracks([t.key], "now", `Playing ${clean(t.title)}`); };
 ACTIONS["tshelf-play"] = (a) => {
-  const rows = shelfOf(a), title = a.closest(".shelf").querySelector("h2").firstChild.textContent;
+  const rows = shelfOf(a), title = a.closest(".shelf").querySelector(".tshelf-title").textContent;
   if (rows.length) playTracks(rows.map((t) => t.key), "now", `Playing ${title}: ${rows.length} tracks`);
 };
 

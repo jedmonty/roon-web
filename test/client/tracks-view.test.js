@@ -185,7 +185,7 @@ const shelf = (c, id) => c.$$(`[data-shelf="${id}"] .strip-card .card-title`).ma
 test("shelves above the table: most played, not played lately, never played", async (t) => {
   const c = await bootLib(t);
   await c.until(() => c.$$(".tshelf").length === 3);
-  assert.deepEqual(c.$$(".tshelf h2").map((h) => h.firstChild.textContent), ["Your most played", "Not played lately", "Never played"]);
+  assert.deepEqual(c.$$(".tshelf .tshelf-title").map((h) => h.textContent), ["Your most played", "Not played lately", "Never played"]);
   assert.deepEqual(shelf(c, "most"), LIB.slice(0, 16).map((x) => x.title), "the 16 played most, most first");
   assert.equal(c.$('[data-shelf="most"] .kicker').textContent, "30 plays");
   assert.deepEqual(shelf(c, "lately"), ["Tune 18", "Tune 21", "Tune 24", "Tune 27"], "played often but long ago, and not already on the shelf above");
@@ -250,4 +250,25 @@ test("the mosaic with nothing played says so; the choice is on the Settings page
   await c.until(() => c.$(".lmosaic .empty"));
   assert.match(c.text(".lmosaic"), /Nothing played yet/);
   assert.ok(c.run('listChoices("tracks").some((x) => x.id === "wall-tracks")'));
+});
+
+test("a shelf folds away to its heading, and stays folded", async (t) => {
+  const c = await bootLib(t);
+  await c.until(() => c.$$(".tshelf").length === 3);
+  const fold = (id) => c.$(`[data-action="tshelf-fold"][data-shelf="${id}"]`);
+  assert.equal(fold("lately").getAttribute("aria-expanded"), "true");
+  c.click(fold("lately"));
+  assert.equal(fold("lately").getAttribute("aria-expanded"), "false");
+  assert.equal(c.$("#tshelf-lately").hidden, true, "its covers are put away");
+  assert.ok(c.$('[data-shelf="lately"].closed'));
+  assert.equal(c.$("#tshelf-most").hidden, false, "the others stay open");
+  assert.ok(c.$('[data-action="tshelf-play"][data-shelf="lately"]'), "it can still be played");
+  assert.equal(c.run('localStorage.getItem("roonweb.tshelf.lately")'), "closed");
+  // Remembered when the page is drawn again
+  c.run("Library.frame = null; renderFavourites(cur())");
+  await c.until(() => c.$("#tshelf-lately"));
+  assert.equal(c.$("#tshelf-lately").hidden, true);
+  c.click(fold("lately"));
+  assert.equal(c.$("#tshelf-lately").hidden, false);
+  assert.equal(c.run('localStorage.getItem("roonweb.tshelf.lately")'), "open");
 });

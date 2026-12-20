@@ -236,6 +236,12 @@ test("the listening mosaic: the most played, larger the more they've been played
   assert.equal(size(tiles[0]), 3);
   assert.equal(size(tiles.at(-1)), 1);
   assert.match(tiles[0].getAttribute("aria-label"), /Tune 00, Band 0, 30 plays/);
+  assert.equal(tiles[0].querySelector(".lm-name").textContent, "Tune 00", "the name on it");
+  assert.equal(c.$$(".lmosaic img").length, 0, "no covers: the tracks of an album would all look the same");
+  const colour = (x) => x.style.getPropertyValue("--c");
+  assert.match(colour(tiles[0]), /^hsl\(\d+ \d+% (7[89]|8\d)%\)$/, "a light colour");
+  assert.ok(new Set(tiles.map(colour)).size > 20, "of many hues");
+  assert.equal(c.run(`mosaicColour("k3")`), colour(tiles[3]), "the same for the same track each time");
   assert.match(c.text(".page-sub"), /Your 30 most played tracks/);
   c.click(tiles[4]);
   await c.until(() => c.$("#popover button"));

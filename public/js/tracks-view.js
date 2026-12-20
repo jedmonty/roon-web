@@ -275,10 +275,10 @@ ACTIONS["tshelf-play"] = (a) => {
 
 /* ---------- the listening mosaic ----------
    The other way to show Tracks (the button beside its title, or Settings): the tracks you've played most,
-   SHELF.top of them, as a mosaic of their covers, larger the more you've played them. They keep the
+   SHELF.top of them, as a mosaic of light-coloured tiles with their names, larger the more you've played them. They keep the
    order of their plays, left to right and down, as near as the sizes allow (the grid fills its gaps
-   with the smaller ones that come next). Point at one for its name, artist and plays; click for its
-   menu. With the list's filters: favourites only, or one artist's tracks. */
+   with the smaller ones that come next). Each says its artist and plays too (a small one, when pointed
+   at); click for its menu. With the list's filters: favourites only, or one artist's tracks. */
 
 const Mosaic = { on: lsGet("roonweb.wall.tracks") === "on" };
 const tracksMosaicOn = (page) => Mosaic.on && page && page.favKind === "tracks";
@@ -300,11 +300,18 @@ ACTIONS["tracks-mosaic"] = () => {
 // How many squares a track's picture takes across (and down): the most played few the most
 const mosaicSpan = (rank, n) => (rank < Math.max(1, Math.round(n * .012)) ? 3 : rank < Math.round(n * .12) ? 2 : 1);
 const mosaicBoxHTML = `<div class="lmosaic-wrap"><div class="lmosaic" aria-label="Your most played tracks"><div class="spinner"></div></div></div>`;
+// A tile's colour: light, of a hue picked at random but always the same for the same track (from its
+// key), so the mosaic looks the same each time. Covers aren't used: the tracks of one album share one.
+function mosaicColour(key) {
+  let h = 2166136261;
+  for (const ch of String(key)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return `hsl(${h % 360} ${52 + ((h >>> 9) % 28)}% ${78 + ((h >>> 17) % 9)}%)`;
+}
 function mosaicTileHTML(t, i, n) {
-  const span = mosaicSpan(i, n), src = thumb(t.image_src, span > 1 ? 640 : 300), name = clean(t.title);
-  return `<button class="lm-tile lm-s${span}${isPlayingTrack(t) ? " playing" : ""}" data-action="lm-open" data-i="${i}" data-title="${esc(name)}" data-album="${esc(clean(t.album || ""))}" aria-label="${esc(name)}, ${esc(clean(t.artist || ""))}, ${fmtNum(t.plays)} plays">
-    ${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="">` : `<span class="lm-none">${esc(name)}</span>`}
-    <span class="lm-over"><b>${esc(name)}</b><span>${esc(clean(t.artist || ""))}</span><span class="lm-plays">${fmtNum(t.plays)} play${t.plays === 1 ? "" : "s"}</span></span>
+  const span = mosaicSpan(i, n), name = clean(t.title), by = clean(t.artist || ""), plays = `${fmtNum(t.plays)} play${t.plays === 1 ? "" : "s"}`;
+  return `<button class="lm-tile lm-s${span}${isPlayingTrack(t) ? " playing" : ""}" style="--c:${mosaicColour(t.key || name)}" data-action="lm-open" data-i="${i}" data-title="${esc(name)}" data-album="${esc(clean(t.album || ""))}" aria-label="${esc(name)}, ${esc(by)}, ${plays}" title="${esc(name)} · ${esc(by)} · ${plays}">
+    <span class="lm-name">${esc(name)}</span>
+    <span class="lm-meta"><span class="lm-by">${esc(by)}</span><span class="lm-plays">${plays}</span></span>
   </button>`;
 }
 async function drawTracksMosaic(page) {

@@ -270,54 +270,85 @@ test("the large picture's frame takes the picture's own shape; a page without a 
   assert.equal(c.$(".side-cover-btn"), null);
 });
 
-/* ---------- the artist's large photo takes turns with others ---------- */
+/* ---------- the artist's large photo takes turns with a mosaic of others ---------- */
 
-// Pictures "load" at once here (jsdom doesn't load any), except ones named dead.
+// Pictures "load" at once here (jsdom doesn't load any), except ones named dead. Roon's is square.
 const loadPictures = `window.Image = function () {
   const im = document.createElement("img");
-  Object.defineProperty(im, "naturalWidth", { value: 1600 }); Object.defineProperty(im, "naturalHeight", { value: 800 });
+  Object.defineProperty(im, "naturalWidth", { value: 1600 }); Object.defineProperty(im, "naturalHeight", { get: () => (im.src.includes("wide") ? 800 : 1600) });
   setTimeout(() => im.dispatchEvent(new Event(im.src.includes("dead") ? "error" : "load")));
   return im;
 }; SidePhotos.after = 0; SidePhotos.every = 1e6;`; // the tests take the turns themselves
-const largest = { photos: [
+const others = { photos: [
   { url: "https://p/one.jpg", credit: "Photo: Ann <b> · CC BY 4.0 · Wikimedia Commons", page: "https://p/about", width: 3000, height: 2000 },
   { url: "https://p/dead.jpg", credit: "TheAudioDB", page: null, width: 2500, height: 2000 },
-  { key: "b", width: 2000, height: 2000 },
-  { url: "https://p/four.jpg", credit: "Deezer", page: null, width: 1000, height: 1000 },
-  { url: "https://p/five.jpg", credit: "Deezer", page: null, width: 900, height: 900 },
+  { url: "https://p/tall.jpg", credit: "Deezer", page: "javascript:alert(1)", width: 1000, height: 1500 },
+  { url: "https://p/wide.jpg", credit: "", page: null, width: null, height: null },
+  { url: "https://p/square.jpg", credit: "Deezer", page: null, width: 900, height: 900 },
 ] };
 const asksFor = (c) => c.callsTo("/api/artist-images/largest");
-const showing = (c) => c.$(".side-cover-box:not(.off) img").getAttribute("src");
-const turn = async (c) => { const was = showing(c); c.run("nextPhoto(cur())"); await c.until(() => showing(c) !== was); return showing(c); };
+const box = (c) => c.$(".side-cover-box:not(.off)");
+const tiles = (c) => [...box(c).querySelectorAll(".photo-mosaic a")];
+const isRoon = (c) => !tiles(c).length && /^\/api\/image\/b\?w=1500/.test(box(c).querySelector("img").getAttribute("src"));
+const turn = async (c) => { const was = box(c); c.run("nextPhoto(cur())"); await c.until(() => box(c) !== was); };
 
-test("an artist's large photo changes between the three largest, with their credits; one that won't load makes way for the next", async (t) => {
-  const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/artist-images/largest": () => largest } });
+test("an artist's large photo takes turns: Roon's own, then a mosaic of the others, and back", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/artist-images/largest": () => others } });
   t.after(c.close);
   c.run(loadPictures);
   c.run(artistPage);
-  assert.match(showing(c), /^\/api\/image\/b\?w=1500/, "Roon's own to start with");
-  await c.until(() => c.run("!!cur().photos"));
-  assert.equal(asksFor(c).length, 1);
-  assert.equal(await turn(c), "https://p/one.jpg");
-  const credit = c.$(".side-cover-box:not(.off) .side-credit");
-  assert.equal(credit.textContent, "Photo: Ann <b> · CC BY 4.0 · Wikimedia Commons");
-  assert.equal(credit.getAttribute("href"), "https://p/about");
-  assert.match(credit.title, /3000×2000/);
-  assert.equal(c.$(".side-cover-box:not(.off)").style.getPropertyValue("--ar"), "2.0000", "a frame of its own shape");
-  assert.ok(c.$(".side-cover-box:not(.off) .side-cover-btn"), "each has the button");
-  c.run("nextPhoto(cur())");
-  await c.until(() => c.run("cur().photos.length") === 4);
-  assert.equal(showing(c), "https://p/one.jpg", "the one that didn't load never shows");
-  assert.match(await turn(c), /^\/api\/image\/b\?w=1500/);
-  assert.equal(c.$(".side-cover-box:not(.off) .side-credit"), null, "Roon's own has no credit");
-  assert.equal(await turn(c), "https://p/four.jpg");
-  assert.equal(await turn(c), "https://p/one.jpg", "round again: never the fourth");
+  assert.ok(isRoon(c), "Roon's own to start with");
+  await c.until(() => c.run("!!cur().mosaic"));
+  const q = asksFor(c);
+  assert.equal(q.length, 1);
+  for (let i = 0; i < 3; i++) {
+    await turn(c);
+    const all = tiles(c), src = all.map((a) => a.querySelector("img").getAttribute("src"));
+    assert.ok(all.length >= 2 && all.length <= 4, "two or more");
+    assert.equal(new Set(src).size, src.length, "none twice");
+    assert.ok(!src.some((s) => /dead|api\/image/.test(s)), "neither one that won't load nor Roon's own");
+    const area = all.reduce((n, a) => n + parseFloat(a.style.width) * parseFloat(a.style.height), 0);
+    assert.ok(Math.abs(area - 10000) < 5, "together they fill the frame");
+    for (const a of all) {
+      const name = a.querySelector("img").getAttribute("src");
+      assert.equal(a.getAttribute("href"), name.includes("one") ? "https://p/about" : null, "opens where it came from, if that's a web page");
+      if (name.includes("one")) assert.equal(a.querySelector(".side-credit").textContent, "Photo: Ann <b> · CC BY 4.0 · Wikimedia Commons");
+      if (name.includes("wide")) assert.match(a.title, /1600×800/, "measured here when the connector couldn't");
+    }
+    assert.ok(box(c).querySelector(".side-cover-btn"), "the button is still there");
+    await turn(c);
+    assert.ok(isRoon(c));
+    assert.equal(box(c).style.getPropertyValue("--ar"), "1.0000");
+  }
   c.run("render()");
+  assert.ok(isRoon(c));
   assert.equal(asksFor(c).length, 1, "asked once for each visit");
 });
 
-test("the large photo stays put on albums, with the setting off, and when there's only one", async (t) => {
-  const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/artist-images/largest": () => ({ photos: [{ key: "b", width: 900, height: 900 }] }) } });
+test("the mosaic is about the shape of Roon's photo, its pictures hardly trimmed, whatever there is to choose from", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes });
+  t.after(c.close);
+  const shapes = { L: [1920, 1280], W: [1920, 1080], P: [1000, 1500], Q: [1000, 1000] };
+  const photos = (s) => [...s].map((k, i) => ({ url: `https://p/${i}`, width: shapes[k][0], height: shapes[k][1] }));
+  const arrange = (s, want) => JSON.parse(c.run(`JSON.stringify(arrangePhotos(${JSON.stringify(photos(s))}, ${want}))`));
+  const trimmed = (r) => Math.max(...r.tiles.map(({ photo, w, h }) => { const a = (w * r.shape) / h, b = photo.width / photo.height; return 1 - Math.min(a / b, b / a); }));
+  for (const want of [0.7, 1, 1.5]) {
+    for (const s of ["LLPQ", "WWWWWW", "WWWPLLQQLLP"]) {
+      for (let i = 0; i < 10; i++) {
+        const r = arrange(s, want);
+        assert.ok(r.tiles.length >= 2 && r.tiles.length <= 7);
+        assert.ok(r.shape / want < 1.13 && want / r.shape < 1.13, `${s} for ${want}: ${r.shape}`);
+        assert.ok(trimmed(r) < 0.151, `${s} for ${want}: ${trimmed(r)}`);
+      }
+    }
+    for (const s of ["LP", "WW", "PP"]) assert.ok(trimmed(arrange(s, want)) < 0.151, "two that don't go together get another frame rather than a cut");
+  }
+  const one = arrange("W", 1);
+  assert.deepEqual([one.tiles.length, one.shape.toFixed(3)], [1, "1.778"], "only one: whole, in its own shape");
+});
+
+test("the large photo stays put on albums, with the setting off, and when no others are found", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/artist-images/largest": () => ({ photos: [] }) } });
   t.after(c.close);
   c.run(loadPictures);
   c.run(albumPage);
@@ -333,7 +364,7 @@ test("the large photo stays put on albums, with the setting off, and when there'
   c.run("nextPhoto(cur())");
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(c.$$(".side-cover-box").length, 1);
-  assert.match(showing(c), /^\/api\/image\/b\?/);
+  assert.ok(isRoon(c));
 });
 
 test("the large cover shows only in a window with room for it, whatever the screen, half the page each (CSS)", () => {

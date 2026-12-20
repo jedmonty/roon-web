@@ -220,3 +220,19 @@ test("the Tracks page narrowed to an artist: only theirs, sorted and filtered as
   assert.equal(whole.total, 1, "the whole list isn't narrowed");
   assert.equal(whole.rows[0].size, 75282854, "the size of its file, in bytes");
 });
+
+test("a biography and a review are asked for and given whole, however long", async (t) => {
+  const kept = { ...tools };
+  t.after(() => Object.assign(tools, kept));
+  srv.deep.ready = true;
+  const long = Array.from({ length: 300 }, (_, i) => `Paragraph ${i} of an invented text that goes on and on.`).join("\n\n"); // over 15,000 characters
+  const asked = [], text = (a) => { asked.push(a); return { texts: [{ text: a.max_chars ? long.slice(0, a.max_chars) : long, author: "A Writer", source: "Roon" }] }; };
+  tools.roon_search = () => ({ rows: [{ kind: "artist", key: "77", name: "Long Story" }, { kind: "album", key: "78", title: "Long Album", artist: "Long Story" }] });
+  tools.roon_bio = (a) => ({ artist: { key: "77", name: "Long Story" }, ...text(a) });
+  tools.roon_review = text;
+  const artist = (await api(env.base, "/api/deep/artist?name=Long%20Story")).body;
+  assert.equal(artist.bio.text, long);
+  const album = (await api(env.base, "/api/deep/album?title=Long%20Album&artist=Long%20Story")).body;
+  assert.equal(album.review.text, long);
+  assert.deepEqual(asked, [{ key: "77" }, { key: "78" }]);
+});

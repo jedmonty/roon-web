@@ -96,13 +96,27 @@ const chipsHTML = (genres) => genres && genres.length
 // Long texts are set in columns where there's room (app.css), but no more than the text fills:
 // a short one over the whole width would be a line or two in each.
 const TEXT_PER_COLUMN = 700; // characters, at least about ten lines
+// A very long one goes in blocks, one below the other, each with its own columns: a column is then
+// about a screen high at most, not several to scroll back up for the next.
+const TEXT_PER_BLOCK = 2800;
+function textBlocks(paras) {
+  const blocks = [];
+  let len = Infinity;
+  for (const p of paras) {
+    if (len >= TEXT_PER_BLOCK) { blocks.push([]); len = 0; }
+    blocks[blocks.length - 1].push(p);
+    len += p.length;
+  }
+  if (blocks.length > 1 && len < TEXT_PER_BLOCK / 2) { const rest = blocks.pop(); blocks[blocks.length - 1].push(...rest); } // a little left over
+  return blocks;
+}
 function longTextHTML(t, label) {
   if (!t || !t.text) return "";
   const text = clean(t.text), cols = Math.min(5, Math.ceil(text.length / TEXT_PER_COLUMN) || 1);
-  const paras = text.split(/\n{2,}|\r?\n/).filter((p) => p.trim()).map((p) => `<p>${esc(p)}</p>`).join("");
+  const blocks = textBlocks(text.split(/\r?\n/).filter((p) => p.trim()));
   const by = [t.author, t.source].filter(Boolean).join(" · ");
   return `<div class="longtext">
-      <div class="lt-body" style="--cols:${cols}">${paras}</div>
+      ${blocks.map((b) => `<div class="lt-body" style="--cols:${cols}">${b.map((p) => `<p>${esc(p)}</p>`).join("")}</div>`).join("")}
       ${by ? `<div class="lt-by">${esc(label)} by ${esc(by)}</div>` : ""}
     </div>`;
 }

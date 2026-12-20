@@ -841,6 +841,7 @@ button.sr-name { text-align: left; }
    two or more. --cols: the most this text fills (artist-album.js); lines stay short enough to read. */
 .longtext { font-size: 15px; line-height: 1.65; }
 .lt-body { max-width: max(820px, var(--cols, 1) * 560px); columns: 400px var(--cols, 1); column-gap: 40px; }
+.lt-body + .lt-body { margin-top: 30px; } /* a very long text: more of it, in columns of its own */
 .lt-body p { margin: 0 0 12px; orphans: 2; widows: 2; }
 /* The genre row: the blind's button for the biography or review, then the genre pills flowing after it */
 .deep-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 4px; }

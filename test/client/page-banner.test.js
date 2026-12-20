@@ -74,6 +74,13 @@ test("an album's review is behind a blind too; year, label and genres stay visib
 test("a long text is set in columns, as many as it fills; an artist's facts are on a line above it", async (t) => {
   const c = await bootClient({ routes: { ...routes, "/api/deep/artist": () => ({ ...deepArtist, active_since: 1994 }) } });
   t.after(c.close);
+  // A very long one: blocks of about a screen, each in as many columns; nothing is left out
+  c.run('document.body.insertAdjacentHTML("beforeend", `<div id="lt">${longTextHTML({ text: Array.from({ length: 22 }, (_, i) => `${i} ${"y".repeat(990)}`).join("\\n\\n") }, "Biography")}</div>`)');
+  const blocks = c.$$("#lt .lt-body");
+  assert.deepEqual(blocks.map((b) => b.children.length), [3, 3, 3, 3, 3, 3, 4], "one paragraph left over joins the last");
+  assert.deepEqual(c.$$("#lt .lt-body p").map((p) => parseInt(p.textContent, 10)), Array.from({ length: 22 }, (_, i) => i), "in order");
+  assert.ok(blocks.every((b) => b.getAttribute("style") === "--cols:5"));
+  c.$("#lt").remove();
   const cols = (n) => c.run(`longTextHTML({ text: "x".repeat(${n}) }, "Review")`).match(/--cols:(\d+)"/)[1];
   assert.deepEqual([1, 700, 701, 2100, 6000].map(cols), ["1", "1", "2", "3", "5"], "a short one isn't spread thin");
   c.run(artistPage);

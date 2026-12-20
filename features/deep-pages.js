@@ -30,7 +30,7 @@ const artistInfo = (name) => deep.cached(`artist:${name.toLowerCase()}`, 3600000
   if (!hit) return { found: false };
   // No biography (or Roon couldn't give one) still leaves the rest to show.
   let b = {};
-  try { b = await deep.call("roon_bio", { key: hit.key, max_chars: 6000 }); } catch { /* keep going */ }
+  try { b = await deep.call("roon_bio", { key: hit.key }); } catch { /* keep going */ }
   const a = b.artist || {};
   const t = (b.texts || [])[0] || null;
   // Appearances: albums in the library that credit this artist (Roon's Focus
@@ -51,7 +51,7 @@ const artistInfo = (name) => deep.cached(`artist:${name.toLowerCase()}`, 3600000
     country: a.country, from: a.from, active_since: a.active_since,
     genres: a.genres || [],
     image_src: dimg(a.image || hit.image),
-    bio: t ? { text: t.text, author: t.author, source: t.source, truncated: !!t.truncated } : null,
+    bio: t ? { text: t.text, author: t.author, source: t.source } : null, // all of it: a well-known artist's can be 36,000 characters
     similar: (b.similar || []).slice(0, 12).map((x) => ({ name: x.name, image_src: dimg(x.image) })),
     appearances,
   };
@@ -73,9 +73,9 @@ router.get("/api/deep/album", wrap(async (req, res) => {
     if (!hit) return { found: false };
     let review = null;
     try {
-      const rv = await deep.call("roon_review", { key: hit.key, max_chars: 6000 });
+      const rv = await deep.call("roon_review", { key: hit.key });
       const t = (rv.texts || [])[0];
-      if (t) review = { text: t.text, author: t.author, source: t.source, truncated: !!t.truncated };
+      if (t) review = { text: t.text, author: t.author, source: t.source };
     } catch { /* no review for this album */ }
     // Each track's length, for the album page's Length column (Roon's browse rows have none).
     let tracks = [];

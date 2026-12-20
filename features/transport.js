@@ -7,6 +7,7 @@ const deep = require("../deeproon");
 const { state, broadcast } = require("../lib/context");
 const { requireCore, wrap, HttpError, NO_DEEP, zoneOf, outputOf } = require("../lib/http");
 const { cb2p } = require("../lib/browse");
+const { undoable } = require("./undo");
 
 const router = express.Router();
 
@@ -53,8 +54,8 @@ router.post("/api/transport/play_from_here", ...transportCall((b) =>
 router.post("/api/transport/clear_queue", requireCore, wrap(async (req, res) => {
   const z = zoneOf((req.body || {}).zone_id);
   if (!deep.ready) return res.status(503).json({ error: "Clearing the queue needs Deep Roon, which isn’t running", ...NO_DEEP });
-  const r = await deep.call("roon_queue_clear", { zone: z.display_name });
-  res.json({ ok: true, result: r });
+  const run = async () => ({ ok: true, result: await deep.call("roon_queue_clear", { zone: z.display_name }) });
+  res.json(await undoable(z.zone_id, run, { clear: true }));
 }));
 
 // MUSE (Roon's DSP) presets for a zone, through deep-roon (the official API

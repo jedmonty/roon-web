@@ -33,7 +33,7 @@ const posted = (c, p) => c.callsTo(p, "POST").map((x) => x.body);
 
 test("every zone shows play/pause and its own volume, whichever zone this tab controls", async (t) => {
   const c = await open(t);
-  assert.deepEqual(c.$$("#popover .room").map((r) => r.getAttribute("aria-label")), ["Office", "Kitchen", "Desk"]);
+  assert.deepEqual(c.$$("#popover .room").map((r) => r.getAttribute("aria-label")), ["Desk", "Kitchen", "Office"], "A to Z");
   assert.equal(c.$('[data-room-play="z1"]').getAttribute("aria-label"), "Pause Office");
   assert.equal(c.$('[data-room-play="z2"]').getAttribute("aria-label"), "Play Kitchen");
   assert.match(room(c, "Desk").textContent, /Fixed volume/);
@@ -50,6 +50,25 @@ test("every zone shows play/pause and its own volume, whichever zone this tab co
   await c.until(() => posted(c, "/api/transport/mute").length);
   assert.deepEqual(posted(c, "/api/transport/mute")[0], { output_id: "o2", how: "mute" });
   assert.equal(c.run("S.zoneId"), "z1", "none of that changed which zone this tab controls");
+});
+
+test("zones are listed A to Z whatever order Roon sends them in: panel, Group, Home and Settings", async (t) => {
+  const named = (name, i, can) => makeZone({ zone_id: `z${i}`, display_name: name, state: "paused", now_playing: null, outputs: [out(`o${i}`, name, vol(10), can)] });
+  const all = ["o1", "o2", "o3", "o4", "o5"];
+  const zones = ["Study 10", "kitchen", "Élan Room", "Study 2", "Attic"].map((n, i) => named(n, i + 1, all));
+  const sorted = ["Attic", "Élan Room", "kitchen", "Study 2", "Study 10"];
+  const c = await open(t, { zones });
+  const names = () => c.$$("#popover .room").map((r) => r.getAttribute("aria-label"));
+  assert.deepEqual(names(), sorted);
+  assert.equal(c.run("S.zoneId"), "z1", "which zone this tab starts with hasn't changed");
+  c.click(act(c, "group"));
+  assert.deepEqual(c.$$("#popover .room-pick span").map((x) => x.textContent), sorted.filter((n) => n !== "Study 10"));
+  c.click(act(c, "back"));
+  // Roon gives a regrouped zone a new place in its list: ours stays put
+  c.push({ type: "zones", zones: [...zones.slice(2), ...zones.slice(0, 2)] });
+  assert.deepEqual(names(), sorted);
+  assert.deepEqual(c.$$("#homeZones .zname").map((x) => x.textContent.trim()), sorted);
+  assert.equal(c.run(`JSON.stringify(CHOICES.flatMap((g) => g.rows).find((r) => r.id === "zone").list().map((z) => z[1]))`), JSON.stringify(sorted));
 });
 
 test("a zone update redraws the panel without losing the keyboard's place, and not while a slider is dragged", async (t) => {

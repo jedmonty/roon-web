@@ -143,7 +143,7 @@ test("changes made elsewhere show at once, and the controls aren't redrawn under
   c.run('setZone("z2")');
   assert.equal(shown(c, "zone"), "z2");
   c.push({ type: "zones", zones: [makeZone(), makeZone({ zone_id: "z2", display_name: "Kitchen" }), makeZone({ zone_id: "z3", display_name: "<b>Den</b>" })] });
-  assert.deepEqual([...zoneList.options].map((x) => x.textContent), ["Office", "Kitchen", "<b>Den</b>"]);
+  assert.deepEqual([...zoneList.options].map((x) => x.textContent), ["<b>Den</b>", "Kitchen", "Office"]);
   assert.equal(shown(c, "zone"), "z2");
   c.click("#settingsBtn"); // the versions are read again
   await c.until(() => c.callsTo("/api/versions").length === 2);

@@ -953,7 +953,7 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .zname { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
 .zname svg { width: 17px; height: 17px; flex: none; color: var(--muted); }
 .zname > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zone-card .card-title.zname { display: flex; }
+.zone-card .card-title.zname, .zitem .zname { display: flex; } /* a long name is cut short with … */
 .menu-item.sel .zname svg { color: var(--accent); }
 .zitem img, .zitem .ph { width: 44px; height: 44px; object-fit: cover; background: var(--card); }
 .zitem small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -988,6 +988,23 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
 .room-mins { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 4px 16px 12px; }
 .room-mins .room-act { min-height: 44px; border-radius: 22px; font-size: 14px; }
 @media (hover: none) { .room-act { min-height: 40px; } }
+/* With space beside a zone's details, its volume and buttons go there instead of
+   below: one above the other at first, then each in its own column. (The Group
+   and Sleep timer pages, which have no .room, stay narrow.) */
+@media (min-width: 700px) {
+  .popover.zones:has(.room) { width: min(700px, calc(100vw - 24px)); max-width: none; }
+  .room { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: center; column-gap: 8px; padding: 4px 12px 4px 0; }
+  .room-top { grid-row: 1 / span 2; padding-right: 0; }
+  .room-vols, .room-acts { grid-column: 2; }
+  .room-vol { padding: 0; }
+  .room-acts { padding: 2px 0 6px 6px; }
+}
+@media (min-width: 1040px) {
+  .popover.zones:has(.room) { width: 960px; }
+  .room { grid-template-columns: minmax(0, 1fr) 260px 272px; column-gap: 12px; }
+  .room-top { grid-row: auto; }
+  .room-acts { grid-column: 3; padding: 4px 0; }
+}
 .vol-out { padding: 10px 16px 14px; }
 .vol-out + .vol-out { border-top: 1px solid var(--line); }
 .vol-name { font-size: 13px; margin-bottom: 8px; display: flex; justify-content: space-between; color: var(--muted); }
@@ -1135,6 +1152,11 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 
 /* ---------- toast ---------- */
 .toast { position: fixed; left: 50%; bottom: calc(var(--player-h) + var(--tabs-h) + 18px); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 20px; font-size: 14px; z-index: 60; box-shadow: var(--shadow); max-width: calc(100vw - 32px); }
+.toast:has(button) { display: flex; align-items: center; gap: 6px; width: max-content; padding: 2px 6px 2px 18px; border-radius: 24px; }
+.toast:has(button) span { padding: 8px 0; }
+.toast button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 20px; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.toast button:hover { background: color-mix(in srgb, var(--bg) 16%, transparent); }
+.toast button:focus-visible { outline-color: var(--bg); outline-offset: -4px; }
 
 /* ---------- connection status (sidebar) ---------- */
 .core-status { flex-wrap: wrap; }

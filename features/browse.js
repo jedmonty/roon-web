@@ -12,6 +12,7 @@ const {
   inSession, browseP, loadP, browseBase, listOf, loadAll, browseAndLoad, browsePath,
   restoreTo, restoreAndReload, playItemKey,
 } = require("../lib/browse");
+const { undoable, replaces } = require("./undo");
 
 const router = express.Router();
 
@@ -95,17 +96,19 @@ router.post("/api/load", requireCore, wrap(async (req, res) => {
 }));
 
 // Run an action item (e.g. "Play Now") and put the browse stack back where the
-// page that triggered it expects it to be.
+// page that triggered it expects it to be. `title`: the item's name, which
+// tells whether it replaces the queue (a Live Radio station always does).
 router.post("/api/action", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
   const base = browseBase(b);
-  const result = await inSession(base.multi_session_key, async () => {
+  const run = () => inSession(base.multi_session_key, async () => {
     let r = { action: "none" };
     if (b.item_key) r = await browseP({ ...base, item_key: b.item_key });
     const back = await restoreAndReload(base, isComposersRestore(base, b) ? { ...b, reload: ALL_COMPOSERS } : b);
     return { action: r.action, message: r.message, is_error: r.is_error, ...(isComposersRestore(base, b) ? await onlyClassical(back, b.favorites === true) : back) };
   });
-  res.json(result);
+  const plays = b.item_key && (base.hierarchy === "internet_radio" || (b.title && replaces(b.title)));
+  res.json(await (plays ? undoable(b.zone_id, run) : run()));
 }));
 
 // Play an album/artist/playlist/track straight away: open it, find its
@@ -113,14 +116,14 @@ router.post("/api/action", requireCore, wrap(async (req, res) => {
 router.post("/api/quickplay", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
   const base = browseBase(b);
-  const result = await inSession(base.multi_session_key, async () => {
+  const run = () => inSession(base.multi_session_key, async () => {
     let r;
     try { r = await playItemKey(base, b.item_key, b.action); }
     catch (e) { r = { action: "message", message: e.message, is_error: true }; }
     const back = await restoreAndReload(base, isComposersRestore(base, b) ? { ...b, reload: ALL_COMPOSERS } : b);
     return { ...r, ...(isComposersRestore(base, b) ? await onlyClassical(back, b.favorites === true) : back) };
   });
-  res.json(result);
+  res.json(await (replaces(b.action) ? undoable(b.zone_id, run) : run()));
 }));
 
 // "Play From Here" (Roon's API has no such action): Play Now on the chosen
@@ -134,7 +137,7 @@ router.post("/api/play-from-here", requireCore, wrap(async (req, res) => {
   const base = browseBase(b);
   const level = Number(b.restore_level);
   if (!Number.isInteger(level) || level < 1) return res.status(400).json({ error: "restore_level required" });
-  const result = await inSession(base.multi_session_key, async () => {
+  const result = await undoable(b.zone_id, () => inSession(base.multi_session_key, async () => {
     const atList = async () => {
       if (!(await restoreTo(base, level))) throw new Error("The track list changed; open it again");
     };
@@ -184,7 +187,7 @@ router.post("/api/play-from-here", requireCore, wrap(async (req, res) => {
       ? `Playing from here, ${added} more track${added === 1 ? "" : "s"} queued${failed ? ` (${failed} couldn’t be added)` : ""}`
       : "Playing (no later tracks to queue)";
     return { action: "message", message: msg, is_error: false, ...(await restoreAndReload(base, b)) };
-  });
+  }));
   res.json(result);
 }));
 

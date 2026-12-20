@@ -104,7 +104,7 @@ async function playFolder(page, mode) {
   setBusy(true);
   try {
     const r = await api("/api/folders/play", { zone_id: S.zoneId, path: page.path, mode });
-    toast(`${mode === "queue" ? "Queued" : "Playing"} ${fmtNum(r.played)} track${r.played === 1 ? "" : "s"}${r.total > r.played ? ` (the first ${fmtNum(r.played)} of ${fmtNum(r.total)})` : ""}`);
+    toast(`${mode === "queue" ? "Queued" : "Playing"} ${fmtNum(r.played)} track${r.played === 1 ? "" : "s"}${r.total > r.played ? ` (the first ${fmtNum(r.played)} of ${fmtNum(r.total)})` : ""}`, r.undo);
   } catch (e) { toast(e.message); }
   finally { setBusy(false); }
 }

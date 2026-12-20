@@ -88,4 +88,4 @@ router.post("/api/queue/move", ...edit((b, zone) => {
   };
 }));
 
-module.exports = { router, matchRow, EDIT };
+module.exports = { router, matchRow, sameTitle, EDIT, DEEP_MAX };

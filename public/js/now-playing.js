@@ -55,7 +55,7 @@ function renderQueue() {
   if (!QueueEdit.drag) patch(d.querySelector(".drawer-body"), queueItemsHTML(items, 300, true));
 }
 
-// Clearing can't be undone, so it takes two taps within a few seconds.
+// Clearing takes two taps within a few seconds; the message that follows has an Undo.
 async function clearQueue() {
   const z = zone();
   if (!z) return;
@@ -70,8 +70,8 @@ async function clearQueue() {
   clearTimeout(NowPlaying.clearTimer);
   renderQueue();
   try {
-    await api("/api/transport/clear_queue", { zone_id: z.zone_id });
-    toast("Queue cleared");
+    const r = await api("/api/transport/clear_queue", { zone_id: z.zone_id });
+    toast("Queue cleared", r.undo);
   } catch (e) { toast(e.message); }
 }
 function setQueueOpen(open) {

@@ -252,8 +252,8 @@ async function playFavourites(body, done) {
   if (!S.zoneId) return toast("Pick a zone first");
   setBusy(true);
   try {
-    await api("/api/favourites/play", { zone_id: S.zoneId, ...body });
-    toast(done);
+    const r = await api("/api/favourites/play", { zone_id: S.zoneId, ...body });
+    toast(done, r.undo);
   } catch (e) { toast(e.message); }
   finally { setBusy(false); }
 }

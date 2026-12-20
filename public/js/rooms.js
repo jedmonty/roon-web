@@ -51,7 +51,7 @@ function roomHTML(z) {
       </button>
       <button class="icon-btn room-play" data-room-play="${esc(z.zone_id)}" aria-label="${playing ? "Pause" : "Play"} ${esc(z.display_name)}" ${canPlay ? "" : "disabled"}>${icon(playing ? "pause" : "play")}</button>
     </div>
-    ${outs.map((o) => roomVolumeHTML(o, outs.length > 1)).join("")}
+    <div class="room-vols">${outs.map((o) => roomVolumeHTML(o, outs.length > 1)).join("")}</div>
     ${acts.length ? `<div class="room-acts">${acts.join("")}</div>` : ""}
   </section>`;
 }
@@ -61,7 +61,8 @@ function groupChoices(z) {
   if (!main) return [];
   const can = new Set(main.can_group_with_output_ids || []);
   return [...S.zones.values()].flatMap((x) => (x.outputs || []).map((o) => ({ o, z: x })))
-    .filter(({ o }) => o.output_id !== main.output_id && (can.has(o.output_id) || own.some((x) => x.output_id === o.output_id)));
+    .filter(({ o }) => o.output_id !== main.output_id && (can.has(o.output_id) || own.some((x) => x.output_id === o.output_id)))
+    .sort((a, b) => byZoneName(a.o, b.o));
 }
 function groupHTML(z) {
   const main = (z.outputs || [])[0], rows = groupChoices(z);
@@ -86,7 +87,7 @@ function zonesHTML() {
   const z = zone();
   if (z && Rooms.view === "group") return groupHTML(z);
   if (z && Rooms.view === "sleep") return sleepHTML(z);
-  const zones = [...S.zones.values()];
+  const zones = zonesByName();
   return `<div class="pop-title">Zones</div>${zones.length ? zones.map(roomHTML).join("") : `<p class="menu-note">No zones available</p>`}`;
 }
 function renderZonesPopover() {

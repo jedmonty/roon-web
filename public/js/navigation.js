@@ -429,7 +429,7 @@ async function showActions(item, anchor) {
 async function runAction(item) {
   const page = cur();
   try {
-    const res = await api("/api/action", { ...bbase(page.hierarchy, page), item_key: item.item_key, restore_level: page.list.level, reload: page.items.length });
+    const res = await api("/api/action", { ...bbase(page.hierarchy, page), item_key: item.item_key, title: item.title, restore_level: page.list.level, reload: page.items.length });
     applyFresh(page, res);
     feedback(res, clean(item.title));
   } catch (e) { toast(e.message); }
@@ -486,7 +486,7 @@ function restoreQuiet(page, level) {
 }
 
 function feedback(res, fallback) {
-  if (res.message) toast(res.message);
+  if (res.message) toast(res.message, res.undo);
   else if (res.is_error) toast("Something went wrong");
-  else toast(fallback);
+  else toast(fallback, res.undo);
 }

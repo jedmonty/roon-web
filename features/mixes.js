@@ -6,6 +6,7 @@ const express = require("express");
 const deep = require("../deeproon");
 const { requireCore, wrap, HttpError, NO_DEEP, zoneOf } = require("../lib/http");
 const { dimg } = require("../lib/text");
+const { undoable } = require("./undo");
 
 const router = express.Router();
 
@@ -35,8 +36,11 @@ router.post("/api/mixes/play", requireCore, wrap(async (req, res) => {
     deep.invalidate("mixes"); // a new day: the page asks again
     throw new HttpError(404, "That mix isn’t there any more: Roon makes new ones every day");
   }
-  await deep.call("roon_play_mix", { key: mix.key, zone: zone.display_name, mode });
-  res.json({ ok: true });
+  const run = async () => {
+    await deep.call("roon_play_mix", { key: mix.key, zone: zone.display_name, mode });
+    return { ok: true };
+  };
+  res.json(await (mode === "now" ? undoable(zone.zone_id, run) : run()));
 }));
 
 // Any album in the library, each as likely as the next.

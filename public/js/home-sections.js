@@ -83,8 +83,8 @@ async function playMix(key, mode, done) {
   if (!S.zoneId) return toast("Pick a zone first");
   setBusy(true);
   try {
-    await api("/api/mixes/play", { zone_id: S.zoneId, key, mode });
-    toast(done);
+    const r = await api("/api/mixes/play", { zone_id: S.zoneId, key, mode });
+    toast(done, r.undo);
   } catch (e) { toast(e.message); loadMixes(); }
   finally { setBusy(false); }
 }

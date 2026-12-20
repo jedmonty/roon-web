@@ -15,6 +15,7 @@ const deep = require("../deeproon");
 const { wrap, requireCore, zoneOf, NO_DEEP } = require("../lib/http");
 const { dimg } = require("../lib/text");
 const { DATA_DIR } = require("../lib/context");
+const { undoable } = require("./undo");
 
 const router = express.Router();
 
@@ -201,10 +202,13 @@ router.post("/api/folders/play", requireCore, wrap(async (req, res) => {
   const all = tracksUnder(node);
   const keys = all.slice(0, PLAY_MAX).map((t) => t.key);
   if (!keys.length) return res.status(404).json({ error: "No tracks in that folder" });
-  for (let i = 0; i < keys.length; i += PLAY_AT_ONCE) {
-    await deep.call("roon_play_tracks", { keys: keys.slice(i, i + PLAY_AT_ONCE), zone: zone.display_name, mode: i === 0 ? mode : "queue" });
-  }
-  res.json({ ok: true, played: keys.length, total: all.length });
+  const run = async () => {
+    for (let i = 0; i < keys.length; i += PLAY_AT_ONCE) {
+      await deep.call("roon_play_tracks", { keys: keys.slice(i, i + PLAY_AT_ONCE), zone: zone.display_name, mode: i === 0 ? mode : "queue" });
+    }
+    return { ok: true, played: keys.length, total: all.length };
+  };
+  res.json(await (mode === "now" ? undoable(zone.zone_id, run) : run()));
 }));
 
 module.exports = { router, index };

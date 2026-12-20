@@ -358,7 +358,7 @@ async function openGenre(g) {
 function renderHomeZones() {
   const el = $("#homeZones");
   if (!el) return;
-  const zones = [...S.zones.values()];
+  const zones = zonesByName();
   if (!zones.length) { patch(el, `<p>No zones found. Make sure your audio devices are enabled in Roon.</p>`); return; }
   patch(el, zones.map((z) => {
     const np = z.now_playing;

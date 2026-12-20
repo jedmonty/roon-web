@@ -8,6 +8,7 @@ const { requireCore, wrap } = require("../lib/http");
 const { norm } = require("../lib/text");
 const { Memo } = require("../lib/memo");
 const { inSession, browseP, browseBase, browseAndLoad, inChild, playItemKey } = require("../lib/browse");
+const { undoable, replaces } = require("./undo");
 
 const router = express.Router();
 
@@ -173,7 +174,7 @@ router.post("/api/search-action", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
   const query = String(b.query || "").trim();
   const base = searchBase(b);
-  const result = await inSession(base.multi_session_key, async () => {
+  const run = () => inSession(base.multi_session_key, async () => {
     const root = await browseAndLoad({ ...base, pop_all: true, input: query }, 50);
     const gone = { action: "message", message: "That result isn’t there any more", is_error: true };
     let it;
@@ -192,7 +193,7 @@ router.post("/api/search-action", requireCore, wrap(async (req, res) => {
     try { return await playItemKey(base, it.item_key, b.action); }
     finally { await browseP({ ...base, pop_all: true, input: query }).catch(() => {}); }
   });
-  res.json(result);
+  res.json(await (replaces(b.action) ? undoable(b.zone_id, run) : run()));
 }));
 
 module.exports = { router, matchTrackRows };

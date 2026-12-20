@@ -41,7 +41,7 @@ const CHOICES = [
       get: () => document.documentElement.dataset.theme || "auto", set: (v) => setTheme(v) },
     { id: "wide", name: "Allow wide screen layouts", note: "A large cover or photo beside the list on album and artist pages. A window that’s too narrow for it has the normal layout.", options: ON_OFF,
       get: () => onOff(wideLayouts()), set: (v) => lsSet("roonweb.wide", v) },
-    { id: "zone", name: "Zone", note: "The one this browser controls", list: () => (S.zones.size ? [...S.zones.values()].map((z) => [z.zone_id, z.display_name]) : [["", "No zones"]]),
+    { id: "zone", name: "Zone", note: "The one this browser controls", list: () => (S.zones.size ? zonesByName().map((z) => [z.zone_id, z.display_name]) : [["", "No zones"]]),
       get: () => S.zoneId || "", set: (v) => setZone(v) },
   ] },
   { title: "Album pages", rows: pageChoices("album") },

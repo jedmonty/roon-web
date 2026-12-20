@@ -10,6 +10,7 @@ const { requireCore, wrap, NO_DEEP, zoneOf } = require("../lib/http");
 const { dimg } = require("../lib/text");
 const { trackExtras } = require("./track-extras");
 const { LETTERS, findLetter } = require("../lib/jump");
+const { undoable } = require("./undo");
 
 const router = express.Router();
 
@@ -95,12 +96,13 @@ router.post("/api/favourites/play", requireCore, wrap(async (req, res) => {
   if (!deep.ready) return res.status(503).json({ error: "Playing favourites needs Deep Roon, which isn’t running", ...NO_DEEP });
   const mode = ["now", "next", "queue"].includes(b.mode) ? b.mode : "now";
   const isKey = (k) => typeof k === "string" && /^[0-9a-f-]{1,64}$/i.test(k);
-  let r;
-  if (b.kind === "album" && isKey(b.key)) r = await deep.call("roon_play", { key: b.key, zone: z.display_name, mode });
+  let ask;
+  if (b.kind === "album" && isKey(b.key)) ask = ["roon_play", { key: b.key, zone: z.display_name, mode }];
   else if (b.kind === "tracks" && Array.isArray(b.keys) && b.keys.length && b.keys.every(isKey)) {
-    r = await deep.call("roon_play_tracks", { keys: b.keys.slice(0, 60), zone: z.display_name, mode });
+    ask = ["roon_play_tracks", { keys: b.keys.slice(0, 60), zone: z.display_name, mode }];
   } else return res.status(400).json({ error: "Give an album key or a list of track keys" });
-  res.json({ ok: true, result: r });
+  const run = async () => ({ ok: true, result: await deep.call(...ask) });
+  res.json(await (mode === "now" ? undoable(z.zone_id, run) : run()));
 }));
 
 module.exports = { router };

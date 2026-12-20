@@ -75,7 +75,8 @@ test("Zones lists every zone and tapping one selects it (remembered)", async (t)
   t.after(c.close);
   await c.until(() => c.$$("#homeZones .zone-card").length === 2);
   assert.match(c.text("#homeZones .zone-card.selected"), /Office/);
-  assert.match(c.$$("#homeZones .zone-card")[1].textContent, /Paused/);
+  assert.deepEqual(c.$$("#homeZones .zname").map((e) => e.textContent.trim()), ["Kitchen", "Office"], "A to Z, not Roon's order");
+  assert.match(c.$$("#homeZones .zone-card")[0].textContent, /Paused/);
   c.click('[data-action="select-zone"][data-id="z2"]');
   await c.until(() => c.$("#homeZones .zone-card.selected") && /Kitchen/.test(c.text("#homeZones .zone-card.selected")));
   assert.equal(c.run("S.zoneId"), "z2");

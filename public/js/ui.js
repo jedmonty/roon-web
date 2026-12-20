@@ -6,14 +6,52 @@
    Misc UI
    ====================================================================== */
 
+// A short message. With `undo` (the connector's answer to something that
+// replaced the queue) it has an Undo button and stays longer; null says there's
+// nothing to undo any more.
+const UNDO_MS = 10000;
 let toastTimer;
-function toast(msg) {
+let undoOffer = null; // { msg, undo, until }: the Undo on screen, or waiting for a shorter message to go
+function toast(msg, undo) {
+  if (undo !== undefined) undoOffer = undo && { msg, undo, until: Date.now() + UNDO_MS };
+  showToast(msg, undo ? undoOffer : null);
+}
+function showToast(msg, offer) {
   const t = $("#toast");
-  t.textContent = $("#announce").textContent = msg;
+  // (Screen readers hear it from #announce, so the text here is hidden from them; the button isn't.)
+  t.innerHTML = `<span aria-hidden="true">${esc(msg)}</span>${offer ? '<button data-action="undo">Undo</button>' : ""}`;
+  $("#announce").textContent = offer ? `${msg}. Undo is available, also with Control Z` : msg;
   t.hidden = false;
+  hideToastIn(offer ? offer.until - Date.now() : 2600);
+}
+function hideToastIn(ms) {
   clearTimeout(toastTimer);
-  // Emptied too, so the same message later on is read out again.
-  toastTimer = setTimeout(() => { t.hidden = true; $("#announce").textContent = ""; }, 2600);
+  toastTimer = setTimeout(() => {
+    const t = $("#toast"), was = !!t.querySelector("button");
+    t.hidden = true;
+    $("#announce").textContent = ""; // emptied too, so the same message later on is read out again
+    if (was) undoOffer = null;
+    else if (undoOffer && undoOffer.until - Date.now() > 1500) showToast(undoOffer.msg, undoOffer);
+  }, ms);
+}
+// The Undo waits while the pointer or the keyboard is on it.
+for (const on of ["mouseenter", "focusin"]) $("#toast").addEventListener(on, () => { if (undoOffer) clearTimeout(toastTimer); });
+for (const off of ["mouseleave", "focusout"]) $("#toast").addEventListener(off, () => { if (!$("#toast").hidden) hideToastIn(3000); });
+
+// Put back the queue that the last Play Now (or Clear) replaced.
+async function undoPlay() {
+  const offer = undoOffer;
+  if (!offer) return;
+  undoOffer = null;
+  setBusy(true);
+  toast("Putting your queue back…");
+  try {
+    const r = await api("/api/queue/undo", offer.undo);
+    if (!r.stopped) toast(r.restored < r.total ? `Put back ${fmtNum(r.restored)} of ${fmtNum(r.total)} tracks` : "Your queue is back");
+  } catch (e) {
+    // Gone (404, 409), or nothing changed and it can be tried again
+    toast(e.message, e.status === 404 || e.status === 409 ? null : offer.undo);
+  } finally { setBusy(false); }
 }
 
 function openSidebar() { $("#sidebar").classList.add("open"); $("#scrim").classList.add("show"); }
@@ -26,6 +64,7 @@ Object.assign(ACTIONS, {
   "close-sidebar": () => closeSidebar(),
   "focus-search": () => $("#searchInput").focus(),
   "toggle-theme": () => toggleTheme(),
+  undo: () => undoPlay(),
 });
 
 function onScroll() {
@@ -145,6 +184,7 @@ document.addEventListener("keydown", (e) => {
   // (A volume slider takes the arrow keys; Space and M still work as anywhere else.)
   const typing = e.target.closest("input, textarea, [contenteditable]");
   if (typing && (typing.type !== "range" || /^(Arrow|Backspace)/.test(e.key))) return;
+  if (undoOffer && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") { e.preventDefault(); return undoPlay(); }
   const plainShift = e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
   if (e.key === " " && !e.target.closest("button, [role=button]")) { e.preventDefault(); control("playpause"); }
   else if (e.key === "/") { e.preventDefault(); $("#searchInput").focus(); }

@@ -156,7 +156,7 @@ test("messages are read out by screen readers: the same text in a live region th
   c.window.setTimeout = real;
   assert.equal(c.text("#toast"), "Queue: Sunday");
   assert.equal(live.textContent, "Queue: Sunday");
-  assert.equal(c.$("#toast").getAttribute("aria-hidden"), "true", "not read twice");
+  assert.equal(c.$("#toast span").getAttribute("aria-hidden"), "true", "not read twice");
   later();
   assert.equal(c.$("#toast").hidden, true);
   assert.equal(live.textContent, "", "so the same message is read again next time");

@@ -170,5 +170,8 @@ const ON_MESSAGE = {};
 const view = $("#view");
 const cur = () => S.stack[S.stack.length - 1];
 const zone = () => S.zones.get(S.zoneId);
+// Every zone, A to Z. (S.zones has them in Roon's order, where a regrouped zone moves to the end.)
+const byZoneName = (a, b) => sortCollator.compare(a.display_name, b.display_name); // (sortCollator: lists.js)
+const zonesByName = () => [...S.zones.values()].sort(byZoneName);
 // An output (a device) in any zone, by its id.
 const outputById = (id) => [...S.zones.values()].flatMap((z) => z.outputs || []).find((o) => o.output_id === id);

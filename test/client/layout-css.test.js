@@ -86,6 +86,18 @@ test("phones: the closed side menu casts no shadow along the screen's edge", () 
   assert.match(phone, /\.sidebar\.open \{[^}]*box-shadow: var\(--shadow\);/);
 });
 
+test("zones panel: volume and buttons go beside the zone where there's space, below it on phones; its Group and Sleep pages stay narrow", () => {
+  const at = (px) => new RegExp(`@media \\(min-width: ${px}px\\) \\{\\n  \\.popover\\.zones([\\s\\S]*?)\\n\\}`).exec(css)[1];
+  assert.match(at(700), /^:has\(\.room\) \{ width: min\(700px, calc\(100vw - 24px\)\); max-width: none; \}/);
+  assert.match(at(700), /\.room \{ display: grid; grid-template-columns: minmax\(0, 1fr\) 300px;/);
+  assert.match(at(1040), /^:has\(\.room\) \{ width: 960px; \}/);
+  assert.match(at(1040), /\.room \{ grid-template-columns: minmax\(0, 1fr\) 260px 272px;/);
+  assert.match(at(1040), /\.room-acts \{ grid-column: 3;/);
+  assert.match(css, /\n\.popover\.zones \{ width: min\(380px, calc\(100vw - 24px\)\);/);
+  assert.match(css, /\n\.room \{ padding: 4px 0 10px; \}/, "one under the other otherwise");
+  assert.match(css, /\.zitem \.zname \{ display: flex; \}/, "a long zone name is cut short, not run over the play button");
+});
+
 const phoneCss = [...css.matchAll(/@media \(max-width: 820px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
 
 test("phones: tabs along the bottom, and what covers the page stops above them and the player bar", () => {

@@ -108,7 +108,7 @@ test("playing a folder plays everything under it, in folder order, on the chosen
   stubDeep(srv.deep, tools);
   srv.deep.calls = [];
   const r = await call("/api/folders/play", { zone_id: "z1", path: ["Rock"], mode: "now" });
-  assert.deepEqual(r.body, { ok: true, played: 3, total: 3 });
+  assert.deepEqual(r.body, { ok: true, played: 3, total: 3, undo: null });
   const play = srv.deep.calls.filter((c) => c.tool === "roon_play_tracks");
   assert.equal(play.length, 1);
   assert.deepEqual(play[0].args, { keys: ["2", "1", "3"], zone: "Office", mode: "now" });

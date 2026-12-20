@@ -20,7 +20,7 @@ A browser remote for Roon, for desktop and phone, modelled on Roon's own app. A 
 - **Album, artist, composer and genre pages** with Roon's reviews and biographies, credits, appearances and similar artists, and a heart to add an album, artist, composer or the playing track to your Roon favourites.
 - **Sortable tables** for Tracks, History and playlists, with play counts, last played, year and format (headings stay pinned as you scroll, and a click on a row opens its menu), plus a favourites filter on Albums, Artists, Composers and Tracks, and an A–Z jump and a filter box for long lists.
 - **Your real Roon play history**, with how much of each track was heard, sortable by any column.
-- **Full playback control**: Play Now, Add Next, Queue, Start Radio and Play From Here; *Add to playlist* in a track's menu; a seek bar drawn from Roon's real waveform; a queue you can reorder, trim or clear.
+- **Full playback control**: Play Now, Add Next, Queue, Start Radio and Play From Here; *Add to playlist* in a track's menu; a seek bar drawn from Roon's real waveform; a queue you can reorder, trim or clear; and *Undo* when Play Now has replaced it.
 - **Every zone in one panel**: play/pause and volume for each, move the music from one to another, group them, and a sleep timer.
 - **Now Playing** full screen, with lyrics that follow the music, an artist photo slideshow and a quiet mode.
 - **Signal path and DSP**: Roon's signal path for the playing track, and the zone's MUSE DSP: switch presets, or any one part (headroom, crossfeed, EQ …), and see each part's values.

@@ -12,6 +12,7 @@ const { requireCore, wrap } = require("../lib/http");
 const { dimg, parseRoonTime, norm } = require("../lib/text");
 const { inSession, browseBase, browseAndLoad, playItemKey } = require("../lib/browse");
 const { trackExtras } = require("./track-extras");
+const { undoable, replaces } = require("./undo");
 
 const router = express.Router();
 
@@ -100,7 +101,7 @@ router.post("/api/history/play", requireCore, wrap(async (req, res) => {
   if (!b.title) return res.status(400).json({ error: "title required" });
   const base = browseBase(b, { hierarchy: "search", session: `${b.session || "default"}:history` });
   const firstArtist = String(b.artist || "").split(" / ")[0];
-  const result = await inSession(base.multi_session_key, async () => {
+  const run = () => inSession(base.multi_session_key, async () => {
     const root = await browseAndLoad({ ...base, pop_all: true, input: `${b.title} ${firstArtist}`.trim() }, 50);
     const tracksList = (root.items || []).find((i) => i.hint === "list" && /^tracks$/i.test(i.title));
     if (!tracksList) return { action: "message", message: "Couldn’t find that track in your library", is_error: true };
@@ -113,7 +114,7 @@ router.post("/api/history/play", requireCore, wrap(async (req, res) => {
     if (!best || score(best) < 2) return { action: "message", message: "Couldn’t find that track in your library", is_error: true };
     return playItemKey(base, best.item_key, b.action);
   });
-  res.json(result);
+  res.json(await (replaces(b.action) ? undoable(b.zone_id, run) : run()));
 }));
 
 module.exports = { router, history, HISTORY_NOTIFY };

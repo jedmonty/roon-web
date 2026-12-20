@@ -944,7 +944,6 @@ button.sr-name { text-align: left; }
 .az-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 4px 14px 14px; }
 .az-grid button { height: 44px; border-radius: 8px; background: var(--card); font-size: 16px; font-weight: 700; }
 .az-grid button:hover { background: var(--accent-fill); color: var(--accent-ink); }
-.earlier { display: block; margin: 0 auto 18px; }
 
 /* ---------- the image wall (Albums, Artists, Composers): see wall.js ---------- */
 /* Blocks of pictures from edge to edge, --n squares across; --sq is a square's side */
@@ -977,15 +976,16 @@ button.sr-name { text-align: left; }
 .hstrip > .wall { align-self: stretch; display: flex; container-type: normal; }
 .hstrip > .wall > * { --sq: calc((var(--h) - (var(--n) - 1) * var(--g)) / var(--n)); height: 100%; }
 .hstrip .wblock { grid-template-columns: none; grid-template-rows: repeat(var(--n), var(--sq)); grid-auto-columns: var(--sq); }
-.hstrip > :is(.wall-end, .earlier) { margin: 0; max-width: 16em; }
+.hstrip > .wall-end { margin: 0; max-width: 16em; }
 .hstrip > .spinner { margin: 0 32px; }
 .hstrip > .sentinel { width: 1px; }
-.ftable .earlier { margin: 14px auto 6px; }
 .frow { padding: 8px 0; cursor: pointer; }
 /* Long lists: the browser skips laying out and painting rows and cards that
    are off screen (it remembers each one's size once it has been shown). */
 .frow, .hrow { content-visibility: auto; contain-intrinsic-size: auto 66px; }
 .fgrid .card { content-visibility: auto; contain-intrinsic-size: auto 240px; }
+.fgrid .grid.before { margin-bottom: 28px; } /* the covers before a letter (A–Z), as far from its covers as a row from the next */
+.hstrip > .grid.before { margin: 0; }
 .frow:hover, .frow:focus-visible { background: linear-gradient(90deg, transparent, var(--card) 4%, var(--card) 96%, transparent); outline: none; }
 .f-art { width: 50px; height: 50px; object-fit: cover; background: var(--card); display: block; }
 .f-title { min-width: 0; }

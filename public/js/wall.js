@@ -189,7 +189,7 @@ function wallSort(page) {
   return (BY_NAME[page.favKind] || []).includes(by) ? { ...byName((x) => x[by]), asc } : null;
 }
 // Adds where letters (or years) start among the places from…to. Each once: where the list starts halfway
-// a letter (Show earlier), that one waits for its first rows. Returns where the letters are certain up to:
+// a letter (the rows before it, loading as you scroll up), that one waits for its first rows. Returns where the letters are certain up to:
 // when all that's loaded ends with a hundred albums by "The Lanterns", only the next artist shows whether
 // those are under L or T.
 function markLetters(page, entries, letters, from, to) {
@@ -238,7 +238,7 @@ function layWall(page, el, entries) {
     again = true;
   }
   Object.assign(wall, size);
-  if (start < wall.first) { // Show earlier: blocks of their own, above the others
+  if (start < wall.first) { // the rows before a letter: blocks of their own, above the others
     const above = wallBlocks(places(start, wall.first), cols, people, page.seed, false, letters, then);
     if (above.some((b) => b.empty)) { page.wall = null; return layWall(page, el, entries); } // a hole halfway: all of it again
     wall.blocks.unshift(...above);

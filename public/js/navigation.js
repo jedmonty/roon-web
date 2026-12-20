@@ -109,7 +109,11 @@ function makePage(r, ctx) {
    screen. In a long list the position alone isn't enough: the browser only guesses the height of what it
    hasn't drawn (content-visibility in app.css), and after Back that's all of it, so the same position
    can be rows away from where you were. A list scrolling across (sideways.js) keeps its place along its strip the same way. */
-const longList = () => view.querySelector(".fgrid .grid, .ftable, .htable, .page.full #listBody > .grid");
+// Its rows, in order: after A–Z, Albums and Artists have two grids of covers (library.js cardGrids)
+const longList = () => {
+  const lists = [...view.querySelectorAll(".fgrid .grid, .ftable, .htable, .page.full #listBody > .grid")];
+  return lists.length ? { children: lists.flatMap((l) => [...l.children]) } : null;
+};
 // Which way a list scrolls: down the page, or across its strip.
 function listAxis() {
   const strip = view.querySelector(".hstrip");

@@ -36,7 +36,7 @@ async function type(c, text) {
   el.dispatchEvent(new c.window.Event("input", { bubbles: true }));
 }
 
-test("A–Z jumps to a letter; Show earlier adds what comes before it; scrolling on adds what follows", async (t) => {
+test("A–Z jumps to a letter; scrolling up adds what comes before it, scrolling on what follows", async (t) => {
   const c = await open(t);
   assert.equal(titles(c)[0], "Album 0000");
   c.click('[data-action="letters"]');
@@ -48,7 +48,7 @@ test("A–Z jumps to a letter; Show earlier adds what comes before it; scrolling
   await c.run("loadFavourites(cur(), false)");
   assert.equal(titles(c).length, 200);
   assert.equal(titles(c).at(-1), "Plbum 0799");
-  c.click('[data-action="fav-earlier"]');
+  c.run("loadEarlier(cur())"); // as the list nears its start
   await c.until(() => titles(c).length === 300);
   assert.equal(titles(c)[0], "Klbum 0500");
   // Cards still open and play the right album after rows were put in front
@@ -57,15 +57,95 @@ test("A–Z jumps to a letter; Show earlier adds what comes before it; scrolling
   assert.equal(env.deep.calls.find((x) => x.tool === "roon_play").args.key, "600");
 });
 
-test("Show earlier stops at the start of the list without repeating rows", async (t) => {
+test("loading what's before a letter stops at the start of the list without repeating rows", async (t) => {
   const c = await open(t);
   jump(c, "B");
   await c.until(() => titles(c)[0] === "Blbum 0050");
-  c.click('[data-action="fav-earlier"]');
+  c.run("loadEarlier(cur())"); // as the list nears its start
   await c.until(() => titles(c)[0] === "Album 0000");
   assert.equal(titles(c).length, 200);
   assert.equal(new Set(titles(c)).size, 200);
-  assert.equal(c.$('[data-action="fav-earlier"]'), null);
+  assert.equal(c.$("#fEarlier"), null, "no marker at the start");
+});
+
+test("after A–Z the list scrolls back by itself: a marker before the letter's rows loads the ones before it, keeping what's on screen still", async (t) => {
+  // A stand-in IntersectionObserver that can say a marker is near
+  const watchers = [];
+  const c = await open(t);
+  c.window.IntersectionObserver = class {
+    constructor(cb, o) { Object.assign(this, { cb, o, targets: new Set() }); watchers.push(this); }
+    observe(el) { this.targets.add(el); }
+    unobserve(el) { this.targets.delete(el); }
+    disconnect() { this.targets.clear(); }
+  };
+  const near = (sel) => { const el = c.$(sel); for (const w of watchers) if (w.targets.has(el)) w.cb([{ target: el, isIntersecting: true }]); };
+  assert.equal(c.$("#fEarlier"), null, "from the start: nothing before it");
+  assert.equal(c.$('[data-action="fav-earlier"]'), null, "no button");
+  jump(c, "M");
+  await c.until(() => titles(c)[0] === "Mlbum 0600");
+  const marker = c.$("#fEarlier");
+  assert.ok(marker, "a marker before the letter's rows");
+  assert.equal(marker.nextElementSibling.className, "grid");
+  const w = watchers.find((x) => x.targets.has(marker));
+  assert.equal(w.o.root, c.$("#view"));
+  assert.equal(w.o.rootMargin, "2000px", "as far ahead as loading more at the end");
+  assert.equal(c.$$(".more-btn").length, 0);
+  // What's on screen stays still: the same distance from the end of the list
+  let top = 0;
+  const height = () => 5000 + c.$$(".grid .card").length * 40; // 40 px a row
+  Object.defineProperty(c.$("#view"), "scrollTop", { get: () => top, set: (v) => { top = v; }, configurable: true });
+  Object.defineProperty(c.$("#view"), "scrollHeight", { get: height, configurable: true });
+  top = 400;
+  near("#fEarlier");
+  await c.until(() => titles(c)[0] === "Klbum 0500");
+  assert.equal(height(), 13000);
+  assert.equal(height() - top, 9000 - 400);
+  // Asked while more is loading at the end: it waits, then loads
+  const ending = c.run("cur().loading = true, cur().start");
+  near("#fEarlier");
+  assert.equal(c.run("cur().start"), ending, "not yet");
+  c.run("cur().loading = false");
+  await c.run("loadFavourites(cur(), false)");
+  await c.until(() => titles(c)[0] === "Ilbum 0400");
+  assert.ok(titles(c).length >= 400, "both: 100 more before, and more after");
+  // Back at the start of the list: no marker, nothing more to watch
+  while (c.run("cur().start") > 0) { const s = c.run("cur().start"); near("#fEarlier"); await c.until(() => c.run("cur().start") < s); }
+  await c.until(() => titles(c)[0] === "Album 0000");
+  assert.equal(c.$("#fEarlier"), null);
+  assert.equal(new Set(titles(c)).size, titles(c).length, "no row twice");
+});
+
+test("the covers before a letter get a grid of their own, so the letter's start a row; the cover at the top of the screen stays exactly there", async (t) => {
+  const c = await open(t);
+  jump(c, "M");
+  await c.until(() => titles(c)[0] === "Mlbum 0600");
+  assert.equal(c.$$(".grid").length, 1);
+  // A page of covers 40 px apart, scrolled `top` px (jsdom lays nothing out)
+  let top = 0;
+  Object.defineProperty(c.$("#view"), "scrollTop", { get: () => top, set: (x) => { top = x; }, configurable: true });
+  const proto = c.window.HTMLElement.prototype, rect = proto.getBoundingClientRect;
+  proto.getBoundingClientRect = function () {
+    if (this.id === "view") return { top: 0, bottom: 800, left: 0, right: 1000, height: 800, width: 1000 };
+    const k = c.$$(".grid > .card").indexOf(this), y = k * 40 - top;
+    return k < 0 ? rect.call(this) : { top: y, bottom: y + 40, left: 0, right: 160, height: 40, width: 160 };
+  };
+  t.after(() => { proto.getBoundingClientRect = rect; });
+  top = 410; // Mlbum 0610 first on screen, 10 px of it scrolled away
+  await c.run("loadEarlier(cur())");
+  assert.deepEqual(c.$$(".grid").map((g) => g.className), ["grid before", "grid"]);
+  assert.equal(c.$(".grid.before .card-title").textContent, "Klbum 0500");
+  assert.equal(c.$(".grid:not(.before) .card-title").textContent, "Mlbum 0600", "the letter's covers start a grid, and so a row");
+  assert.equal(top, 4410, "Mlbum 0610 still first, still 10 px of it scrolled away");
+  await c.run("loadEarlier(cur())");
+  assert.equal(c.$$(".grid.before .card").length, 200, "one grid before, growing at its start");
+  assert.equal(top, 8410);
+  // More at the end goes on the letter's grid; a new sort is one grid again
+  await c.run("loadFavourites(cur(), false)");
+  assert.equal(c.$$(".grid:not(.before) .card").length, 200);
+  c.click('[data-fav-sort="artist"]');
+  await c.until(() => c.run("cur().items && cur().start === 0"));
+  assert.equal(c.run("cur().jumped"), null);
+  assert.equal(c.$$(".grid").length, 1);
 });
 
 test("a letter in the middle of one of Deep Roon's blocks of 100 still comes first, and every row after it can be reached", async (t) => {

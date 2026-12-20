@@ -40,7 +40,7 @@ const scrollable = (el, { width = 1000, height = 500, content = 20000 } = {}) =>
 
 /* ---------- the choice ---------- */
 
-test("the button beside the title scrolls Albums across: one strip of covers, Show earlier and the end marker in it; remembered", async (t) => {
+test("the button beside the title scrolls Albums across: one strip of covers, the end marker in it; remembered", async (t) => {
   const c = await boot(t);
   await open(c, "albums");
   const btn = () => c.$(".title-row .sideways-toggle");
@@ -234,15 +234,15 @@ test("Back's place along the strip: the cover first in view, and how far it was 
   assert.equal(strip.scrollLeft, 15 * 180, "its column at the start");
 });
 
-test("A–Z starts the strip at the letter; Show earlier keeps what's in view where it was", async (t) => {
+test("A–Z starts the strip at the letter; what's before it comes in to the left, keeping what's in view where it was", async (t) => {
   const c = await boot(t, { storage: { "roonweb.sideways.albums": "on" } });
   await open(c, "albums");
   c.click('[data-action="letters"]');
   c.click('#popover [data-letter="M"]');
-  await c.until(() => c.run("cur().start") > 0 && c.$(".hstrip .earlier"));
-  assert.deepEqual([...c.$(".hstrip").children].map((e) => e.className).slice(0, 2), ["more-btn earlier", "grid"], "Show earlier at the strip's start");
+  await c.until(() => c.run("cur().start") > 0 && c.$(".hstrip #fEarlier"));
+  assert.deepEqual([...c.$(".hstrip").children].map((e) => e.id || e.className).slice(0, 2), ["fEarlier", "grid"], "the marker for what's before it at the strip's start");
   assert.equal(c.$(".hstrip .card-title").textContent, "Mlbum 0192");
-  // Show earlier: what was in view stays put, the earlier ones come in to the left of it
+  // As the strip nears its start: what was in view stays put, the earlier ones come in to the left of it
   const strip = scrollable(c.$(".hstrip"), { content: 9000 });
   strip.scrollLeft = 500;
   const start = c.run("cur().start");
@@ -254,7 +254,7 @@ test("A–Z starts the strip at the letter; Show earlier keeps what's in view wh
   t.after(() => delete later.scrollLeft);
   left = 500;
   const before = 100 / 2 * 180 - 500;
-  c.click(".hstrip .earlier");
+  c.run("loadEarlier(cur())");
   await c.until(() => c.run("cur().start") < start);
   assert.equal(c.$(".hstrip").scrollWidth - left, before, "the same distance from the end");
 });

@@ -6,7 +6,7 @@
    or in Settings; remembered per page. Across, the list is one strip filling the window below the title
    and sort bar: covers with their names fill a few rows from the top down, then the next column; an image
    wall's blocks stand side by side, each read from the top down (wall.js lays them out turned a quarter).
-   Loading more, A–Z, Show earlier, windowing and Back's place work the same way along the strip. A
+   Loading more (at either end), A–Z, windowing and Back's place work the same way along the strip. A
    mouse wheel turned over the strip moves it across; Page Up / Page Down, Home and End do too. */
 const SIDEWAYS = {
   text: 70,          // px under each cover for its name (two lines) and what's under that (app.css: --ct)

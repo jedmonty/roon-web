@@ -238,7 +238,7 @@ test("the mosaic with letters: in the list's order, on small places, without hol
   }
 });
 
-test("A–Z and Show earlier: the letter comes first, and what's before it is added above without a hole", async (t) => {
+test("A–Z, then scrolling up: the letter comes first, and what's before it is added above without a hole", async (t) => {
   const c = await boot(t, { storage: { "roonweb.wall.albums": "on" } });
   await open(c, "albums");
   c.click('[data-action="letters"]');
@@ -246,14 +246,14 @@ test("A–Z and Show earlier: the letter comes first, and what's before it is ad
   await c.until(() => names(c)[0] === "Mlbum 0600");
   assert.equal(starts(c)[0], "M Mlbum 0600");
   const there = c.$$(".wt").map((e) => [label(e), e.style.gridArea].join());
-  c.click('[data-action="fav-earlier"]');
+  c.run("loadEarlier(cur())"); // as the list nears its start
   await c.until(() => names(c)[0] === "Klbum 0500");
   const now = c.$$(".wt").map((e) => [label(e), e.style.gridArea].join());
   assert.deepEqual(now.slice(-there.length), there, "the ones there keep their arrangement");
   assert.deepEqual(names(c).slice(0, -there.length), shown(500, 600));
   assert.ok(c.run("cur().wall.blocks.every((b) => !b.empty)"));
   assert.deepEqual(starts(c).slice(0, 2), ["L Llbum 0550", "M Mlbum 0600"], "…with their letters, M still once; whether the K's start here isn't known yet");
-  c.click('[data-action="fav-earlier"]');
+  c.run("loadEarlier(cur())"); // as the list nears its start
   await c.until(() => names(c)[0] === "Ilbum 0400");
   assert.deepEqual(starts(c).slice(0, 4), ["J Jlbum 0450", "K Klbum 0500", "L Llbum 0550", "M Mlbum 0600"]);
   c.click(c.$$(".wt").find((e) => label(e).startsWith("Mlbum 0600"))); // still opens the right one

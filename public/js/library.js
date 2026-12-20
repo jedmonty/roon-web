@@ -81,6 +81,7 @@ function loadAfresh(page) {
   page.items = null;
   page.total = 0;
   page.start = 0;
+  page.jumped = null;
   page.gen = (page.gen || 0) + 1; // answers for the old order are dropped
   renderFavourites(page);
   view.scrollTop = 0;
@@ -92,6 +93,7 @@ async function filterLibrary(page, text) {
   if (q === page.q) return;
   page.q = q;
   page.start = 0;
+  page.jumped = null;
   page.gen = (page.gen || 0) + 1;
   setBusy(true);
   try { await loadFavourites(page, true); } finally { if (page.q === q) setBusy(false); }
@@ -176,9 +178,11 @@ function showListStart() {
   view.scrollTop = 0; // the bar in its own place, not held at the top
   if (head) view.scrollTop = head.getBoundingClientRect().top - view.getBoundingClientRect().top;
 }
-ACTIONS["fav-earlier"] = () => loadEarlier(cur());
+// Opened at a letter: the rows before it, 100 at a time, as the list nears its start (pagerBefore).
+// What's on screen stays where it is. While more is coming in at the end, this waits for it.
 async function loadEarlier(page) {
-  if (!page || page.kind !== "favs" || page.loading || !page.start || !page.items) return;
+  if (!page || page.kind !== "favs" || !page.start || !page.items) return;
+  if (page.loading) { page.wantEarlier = true; return; }
   page.loading = true;
   const gen = page.gen || 0, from = Math.max(0, page.start - 100);
   try {
@@ -186,13 +190,36 @@ async function loadEarlier(page) {
     if (cur() !== page || gen !== (page.gen || 0)) return;
     page.items = r.rows.slice(0, page.start - from).concat(page.items);
     page.start = from;
-    const strip = stripOf(), after = strip ? strip.scrollWidth - strip.scrollLeft : view.scrollHeight - view.scrollTop; // what was on screen stays there
+    // What was on screen stays there: the same row or cover at the same place. (A wall's blocks are as
+    // high as they'll be when drawn, so there the same distance from the end will do.)
+    const was = view.querySelector(".wall") ? null : rowInView();
+    const strip = stripOf(), after = strip ? strip.scrollWidth - strip.scrollLeft : view.scrollHeight - view.scrollTop;
     renderFavourites(page);
+    if (was) return backToRow(was);
     const now = stripOf();
     if (now) now.scrollLeft = now.scrollWidth - after;
     else view.scrollTop = view.scrollHeight - after;
   } catch (e) { toast(e.message); }
   finally { if (gen === (page.gen || 0)) page.loading = false; }
+}
+// The first row or cover in view (along a strip, scrolling across), and how far it is from the start of the view
+function rowInView() {
+  const a = listAxis(), list = longList();
+  if (!list) return null;
+  const top = a.box.getBoundingClientRect()[a.from], rows = list.children.filter((el) => el.matches(".card, .frow, .wph"));
+  const k = rows.findIndex((el) => el.getBoundingClientRect()[a.to] > top);
+  return k < 0 ? null : { k, of: rows.length, at: rows[k].getBoundingClientRect()[a.from] - top };
+}
+// …and the same one back there once rows came in before it. Covers off screen have only a guessed size
+// (content-visibility in app.css): those near it are drawn now, at their real size, and it's put back again.
+function backToRow(was) {
+  const a = listAxis(), list = longList(), box = a.box.getBoundingClientRect(), top = box[a.from], size = box[a.size];
+  const rows = list ? list.children.filter((el) => el.matches(".card, .frow, .wph")) : [], el = rows[was.k + rows.length - was.of];
+  if (!el) return;
+  const land = () => { a.box[a.pos] += el.getBoundingClientRect()[a.from] - top - was.at; };
+  land();
+  for (const x of rows) { const r = x.getBoundingClientRect(); if (r[a.to] > top - 2 * size && r[a.from] < top + 3 * size) x.style.contentVisibility = "visible"; }
+  land();
 }
 const moreBelow = (page) => page.start + page.items.length < page.total;
 async function loadFavourites(page, reset) {
@@ -218,20 +245,33 @@ async function loadFavourites(page, reset) {
   } finally { if (gen === (page.gen || 0)) page.loading = false; }
   // A further page: add its rows to the end (redrawing thousands of rows on
   // every page made long lists stutter). The first page draws the whole view.
-  if (had && !page.error && appendFavourites(page, had)) return;
-  keepScroll(() => renderFavourites(page));
+  if (!(had && !page.error && appendFavourites(page, had))) keepScroll(() => renderFavourites(page));
+  if (page.wantEarlier && !page.loading) { page.wantEarlier = false; setTimeout(() => loadEarlier(page), 0); }
 }
 function appendFavourites(page, from) {
-  const box = view.querySelector(page.favKind === "tracks" ? ".ftable" : isWall(page) ? ".wall" : ".fgrid .grid");
+  const box = view.querySelector(page.favKind === "tracks" ? ".ftable" : isWall(page) ? ".wall" : ".fgrid .grid:not(.before)");
   if (!box) return false;
   if (isWall(page)) growWall(page);
   else {
     const rowHTML = { tracks: favTrackRowHTML, albums: favAlbumCardHTML, artists: libArtistCardHTML }[page.favKind];
     box.insertAdjacentHTML("beforeend", page.items.slice(from).map((x, k) => rowHTML(x, from + k)).join(""));
-    windowing.watch(box);
+    if (page.favKind === "tracks") windowing.watch(box); else watchCards();
   }
   pager.added(page, "#fSentinel", () => loadFavourites(page, false), moreBelow(page));
   return true;
+}
+// Covers: one grid, or after A–Z two. The letter's covers start a row of their own, and those before
+// it (loading as you scroll up) fill a grid above, which only ever grows at its start: what's on
+// screen doesn't move, and 100 more covers before never shift the letter's along its rows.
+function cardGrids(page, rowHTML) {
+  const { items } = page, split = page.jumped && page.start < page.jumped.place ? page.jumped.place - page.start : 0;
+  const grid = (cls, from, to) => `<div class="${cls}">${items.slice(from, to).map((x, k) => rowHTML(x, from + k)).join("")}</div>`;
+  return (split ? grid("grid before", 0, split) : "") + grid("grid", split, items.length);
+}
+// Rows far off screen are put away once the list is long, counting both grids
+function watchCards() {
+  const grids = [...view.querySelectorAll(".fgrid .grid")], n = grids.reduce((s, g) => s + g.children.length, 0);
+  for (const g of grids) windowing.watch(g, n >= WINDOW_MIN ? 0 : WINDOW_MIN);
 }
 const favAlbumCardHTML = (a, i) => coverCard({
   src: thumb(a.image_src, 400), title: a.title, sub: `${clean(a.artist || "")}${a.year ? ` · ${a.year}` : ""}`,
@@ -269,8 +309,8 @@ function renderFavourites(page) {
   const head = page.favKind === "tracks"
     ? `<div class="fhead">${az || "<span></span>"}${sortHead("title")}${sortHead("artist")}${sortHead("album")}<span class="f-x f-year">${sortHead("released")}</span><span class="f-x f-plays">${sortHead("most_played")}</span><span class="f-x f-last">${sortHead("last_played")}</span><span class="f-x f-format">Format</span><span class="f-x f-size">Size</span><span class="f-len-head">Length</span><span></span></div>`
     : `<div class="fsortbar"><span class="fsortbar-label">Sort by</span>${Object.keys(names).map(sortHead).join("")}${az}</div>`;
-  const earlier = items && page.start ? `<button class="more-btn earlier" data-action="fav-earlier">Show earlier</button>` : "";
-  // Scrolling across (sideways.js): the covers or the wall in a strip, with Show earlier and the end-of-list marker in it
+  const earlier = items && items.length && page.start ? `<div class="sentinel" id="fEarlier"></div>` : ""; // opened at a letter: the marker for what's before it
+  // Scrolling across (sideways.js): the covers or the wall in a strip, with the markers for what's before and after in it
   const across = !!(items && items.length && isSideways(page));
   const list = (html) => (across ? `<div class="hstrip">${earlier}${html}${moreBelow(page) ? sentinelHTML("fSentinel") : ""}</div>` : earlier + html);
   let body;
@@ -279,8 +319,8 @@ function renderFavourites(page) {
   else if (!items.length && page.q) body = `<div class="empty"><div><h2>Nothing matches “${esc(page.q)}”</h2><p>The filter looks for words in ${page.favKind === "artists" ? "the artist’s name" : "the title and the artist"}.</p></div></div>`;
   else if (!items.length) body = page.all ? `<div class="empty"><p>No ${unit}s.</p></div>` : `<div class="empty"><div><h2>No favourite ${unit}s ${page.only ? "here" : "yet"}</h2><p>Heart ${unit}s in Roon and they’ll show up here.</p></div></div>`;
   else if (isWall(page)) body = `<div class="fgrid">${head}${list(wallBoxHTML)}</div>`;
-  else if (page.favKind === "albums") body = `<div class="fgrid">${head}${list(`<div class="grid">${items.map(favAlbumCardHTML).join("")}</div>`)}</div>`;
-  else if (page.favKind === "artists") body = `<div class="fgrid">${head}${list(`<div class="grid">${items.map(libArtistCardHTML).join("")}</div>`)}</div>`;
+  else if (page.favKind === "albums") body = `<div class="fgrid">${head}${list(cardGrids(page, favAlbumCardHTML))}</div>`;
+  else if (page.favKind === "artists") body = `<div class="fgrid">${head}${list(cardGrids(page, libArtistCardHTML))}</div>`;
   else body = `<div class="ftable sized">${head}${earlier}${items.map(favTrackRowHTML).join("")}</div>`;
   windowing.reset();
   // The title and the filter box are drawn once and stay, so typing in the box is never interrupted.
@@ -298,8 +338,10 @@ function renderFavourites(page) {
   keepFocus(bodyEl, () => { bodyEl.innerHTML = body + (items && moreBelow(page) && !across ? sentinelHTML("fSentinel") : ""); });
   fitStrip();
   if (view.querySelector(".wall")) drawWall(page);
-  else windowing.watch(view.querySelector(".ftable, .fgrid .grid"));
+  else if (view.querySelector(".ftable")) windowing.watch(view.querySelector(".ftable"));
+  else watchCards();
   pager.watch(page, "#fSentinel", () => loadFavourites(page, false));
+  pagerBefore.watch(page, "#fEarlier", () => loadEarlier(page));
 }
 const playFavourites = (body, done) => playVia("/api/favourites/play", body, (r) => toast(done, r.undo));
 const playTracks = (keys, mode, done) => playFavourites({ kind: "tracks", keys, mode }, done); // in this order

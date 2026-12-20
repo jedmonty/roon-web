@@ -75,9 +75,11 @@ function stripCard({ src, round = false, title, sub, kicker, attrs, play }) {
    a spinner) while there's more; the pager loads the next page when the marker
    comes within LIST_AHEAD of the bottom of the view (or of the right end of a
    strip scrolling across, sideways.js). Only the page showing
-   loads, so one watcher serves them all. */
+   loads, so one watcher serves them all. A list opened at a letter (A–Z) also
+   has a marker at its start, with a watcher of its own (pagerBefore): the rows
+   before it load as you near the top. */
 const LIST_AHEAD = "2000px";
-const pager = {
+const makePager = () => ({
   observer: null,
   // After a list is drawn: watch its marker (if it has one).
   watch(page, sel, load) {
@@ -107,6 +109,7 @@ const pager = {
     } else this.watch(page, sel, load); // afresh: someone quick is back at the end before the browser saw the marker leave, and it wouldn't say so
   },
   stop() { if (this.observer) this.observer.disconnect(); this.observer = null; },
-};
+});
+const pager = makePager(), pagerBefore = makePager();
 // The end-of-list marker a paged list draws while there's more to load.
 const sentinelHTML = (id) => `<div class="sentinel" id="${id}"></div><div class="spinner"></div>`;

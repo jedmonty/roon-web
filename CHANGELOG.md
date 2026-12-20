@@ -4,6 +4,9 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 
 ## Unreleased
 
+### Changed
+- **After A–Z, the list scrolls back as well as on**: what comes before the letter loads by itself as you scroll up (or left, scrolling across), with what you're looking at kept still, instead of waiting behind a *Show earlier* button. The letter's covers still start a row of their own.
+
 ### Added
 - **Albums, Artists and Composers can scroll horizontally**: a button beside the image wall's (also on the Settings page, as *Scrolling*) puts the list in one strip that fills the window below the title, moving across instead of down. Covers with their names come in rows, as many as the window's height takes, and the image wall stands its blocks side by side. The mouse wheel, a swipe, Page Up / Page Down, Home and End move it; more loads as you near its end; A–Z, Show earlier and Back keep their places along it. Each page remembers its own choice.
 - **The size of each track's file on the Tracks page**, in KB, in a *Size* column beside *Format* when the table is wide enough for it (also on an artist's *All tracks*). Streaming tracks have none. (This adds the size to the patch of Deep Roon, so restart Roon Web after updating.)

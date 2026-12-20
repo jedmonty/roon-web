@@ -73,6 +73,7 @@ function renderMixes() {
   const sec = $("#mixesSec"), d = Home.mixes;
   if (!sec || !d || !d.mixes || !d.mixes.length) return;
   sec.hidden = false;
+  sec.style.setProperty("--count", d.mixes.length); // they share the row (app.css)
   patch($("#mixStrip"), d.mixes.map((m) => stripCard({
     src: thumb(m.image_src, 320), title: m.name, sub: m.with.length ? `With ${m.with.join(", ")}` : "",
     attrs: `data-action="mix-menu" data-key="${esc(m.key)}" aria-haspopup="true"`,

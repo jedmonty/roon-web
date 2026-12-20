@@ -14,6 +14,8 @@ const img = (key, w) => (key ? `/api/image/${encodeURIComponent(key)}?w=${w}` : 
 // Deep Roon covers come full size (often 1000 px, half a megabyte); ask the
 // connector for one about twice the size it's shown at (sharp on hi-res screens).
 const thumb = (src, w) => (src && src.startsWith("/api/dimage/") ? `${src}?w=${w}` : src || "");
+// The same for a srcset, where the browser picks the size (from the picture's `sizes`).
+const thumbSet = (src) => [400, 640, 1280].map((w) => `${thumb(src, w)} ${w}w`).join(", ");
 const fmtTime = (sec) => {
   if (sec == null || isNaN(sec)) return "0:00";
   sec = Math.max(0, Math.floor(sec));

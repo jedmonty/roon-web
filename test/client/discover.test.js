@@ -23,11 +23,24 @@ test.afterEach(() => Promise.all(opened.splice(0).map((c) => c.close()))); // al
 test("every pattern fills its width exactly, for every number of columns", async () => {
   const c = await open(() => ({ available: true, tiles: [] }));
   const wide = { B: 2, T: 1, P: 1 };
-  const mosaic = JSON.parse(c.run("JSON.stringify(MOSAIC)"));
-  for (const [n, patterns] of Object.entries(mosaic)) for (const p of patterns) assert.equal([...p].reduce((s, b) => s + wide[b], 0), Number(n), `${p} in ${n} columns`);
-  assert.deepEqual([343, 800, 1100, 1600, 2400].map((w) => c.run(`mosaicColumns(${w})`)), [2, 3, 4, 6, 8]);
+  for (let n = 2; n <= 30; n++) for (const p of JSON.parse(c.run(`JSON.stringify(patternsFor(${n}))`))) assert.equal([...p].reduce((s, b) => s + wide[b], 0), n, `${p} in ${n} columns`);
   await c.until(() => /Nothing to discover yet/.test(c.text("#mosaicEnd")));
   await c.close();
+});
+
+test("the columns fill the width at any size, and whole bands end at the bottom of the window where they can", async () => {
+  const c = await open(() => ({ available: true, tiles: [] }));
+  const fit = (w, h, gap = 24) => JSON.parse(c.run(`JSON.stringify(mosaicFit(${w}, ${h}, ${gap}))`));
+  // A window's room for tiles: laptops, desktops, ultrawide and 4K
+  for (const [w, h] of [[1092, 485], [1166, 617], [1646, 667], [1656, 797], [2286, 1157], [3166, 1157], [3566, 1877]]) {
+    const { cols, side, row } = fit(w, h);
+    assert.ok(Math.abs(cols * side + (cols - 1) * 24 - w) < .01, `${w} wide is filled`);
+    const bands = (h + 24) / (2 * row + 48);
+    assert.ok(Math.abs(bands - Math.round(bands)) < .001, `${h} high takes ${bands} bands`);
+    assert.ok(side >= 165 && side <= 400 && row / side > .86 && row / side < 1.31, `${side} × ${row}`);
+  }
+  assert.ok(fit(3566, 1877).cols > 8);
+  assert.deepEqual([fit(366, 548, 12).cols, fit(366, 548, 12).row], [2, null], "a phone's squares stay square");
 });
 
 test("tiles show with what they are, nothing twice, and Discover is marked in the sidebar", async () => {
@@ -40,6 +53,13 @@ test("tiles show with what they are, nothing twice, and Discover is marked in th
   assert.match(label("album"), /^Released this month in 1977: album/);
   assert.match(label("genre"), /^Genre: 1970s genre/);
   await c.close();
+});
+
+test("a narrower window gets the smaller text, also when it keeps its number of columns", async () => {
+  const c = await open(() => ({ available: true, tiles: deck(80) }));
+  await c.until(() => c.$$(".dt").length);
+  const at = (w) => c.run(`Object.defineProperty($("#mosaic"), "clientWidth", { configurable: true, get: () => ${w} }); fitMosaic(cur()); [Discover.set.cols, $("#mosaic").classList.contains("snug")].join()`);
+  assert.deepEqual([at(600), at(340), at(600)], ["2,false", "2,true", "2,false"]);
 });
 
 test("a wider page is laid out again with the same tiles", async () => {

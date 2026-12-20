@@ -1,5 +1,5 @@
 "use strict";
-// Roon Web: Browse lists: list, grid and table views of Roon's lists, cards, rows and genre tiles.
+// Roon Web: Browse lists: list, grid and table views of Roon's lists, cards and rows (genre tiles: genre-tiles.js).
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 /* ======================================================================
@@ -78,7 +78,7 @@ function renderList(page) {
   // The album's cover (or the artist's photo) can show faded behind the list (artist-album.js).
   const artKind = hasHero ? (page.isAlbum ? "album" : artistPage ? "artist" : null) : null;
   // On a wide screen the cover or photo can also show large beside everything else (artist-album.js).
-  view.innerHTML = `<div class="page${wide ? " wide" : ""}${artKind ? sideCoverClass(artKind) : ""}">
+  view.innerHTML = `<div class="page${wide ? " wide" : ""}${isRoot && page.hierarchy === "genres" ? " genres" : ""}${artKind ? sideCoverClass(artKind) : ""}">
     ${artKind ? `<div class="page-main">` : ""}
     ${header}
     <div id="deepInfo"></div>${page.isAlbum && page.featuring ? `
@@ -207,7 +207,7 @@ function renderListBody(page) {
   }).join("") + (hasMore(page) ? sentinelHTML("sentinel") : "");
   body.querySelectorAll(".ftable, .grid, .rows").forEach((c) => windowing.watch(c));
   pager.watch(page, "#sentinel", () => loadMore(page));
-  if (body.querySelector(".genre-grid")) loadGenreImages(page);
+  if (body.querySelector(".genre-grid")) { fitGenres(page); loadGenreImages(page); } // genre-tiles.js
 }
 
 // A section's items as tiles, cards, rows or a track table, in their container…
@@ -219,7 +219,7 @@ function itemsHTML(mode, entries, page) {
 }
 // …or without it (more of the same list, added to the end).
 function itemsInnerHTML(mode, entries, page) {
-  if (mode === "tiles") return entries.map(({ item, i }, k) => tileHTML(item, i, k)).join("");
+  if (mode === "tiles") return entries.map(({ item, i }) => tileHTML(item, i)).join("");
   if (mode === "grid" || mode === "round") return entries.map(({ item, i }) => cardHTML(item, i, mode === "round")).join("");
   const info = (i) => (page && page.trackInfo && page.trackInfo.get(i)) || {};
   if (mode === "tracks") return entries.map(({ item, i }) => trackTableRowHTML(item, i, info(i))).join("");
@@ -306,46 +306,6 @@ const cardHTML = (item, i, round) => coverCard({
   open: `data-i="${i}"${round ? ' data-round="1"' : ""}`, play: `data-play="${i}"`,
   more: !round && item.hint === "list" ? `data-more="${i}"` : "", // albums and playlists (a person has other actions: on their page)
 });
-
-// Genre tiles use the same mosaic as "Genres for you": every 6 tiles make two
-// rows, with the 3rd and 5th wide. Photos arrive separately (see loadGenreImages).
-const genreImgs = new Map(); // genre name (lower case) -> { image_src, artist } | null
-function tileHTML(item, i, k = 0) {
-  const name = clean(item.title);
-  const wide = k % 6 === 2 || k % 6 === 4;
-  const known = genreImgs.get(name.toLowerCase());
-  const src = item.image_key ? img(item.image_key, 800) : known ? thumb(known.image_src, 640) : "";
-  return `<button class="tile${wide ? " wide" : ""}" data-i="${i}" data-genre="${esc(name)}"${known ? ` title="${esc(`Photo: ${known.artist}`)}"` : ""}>
-    ${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="" data-optional>` : ""}<span>${esc(name)}</span></button>`;
-}
-
-// Fetch artist photos for the genre tiles on screen, a few at a time, filling
-// each tile in as its photo arrives. The connector caches them for a week.
-async function loadGenreImages(page) {
-  const names = [...new Set(page.items.filter((i) => i.hint === "list").map((i) => clean(i.title)))]
-    .filter((n) => !genreImgs.has(n.toLowerCase()));
-  for (let s = 0; s < names.length; s += 4) {
-    if (cur() !== page) return;
-    let r;
-    try { r = await api("/api/genre-images", { names: names.slice(s, s + 4) }); } catch { return; }
-    if (!r.available) return;
-    for (const [name, v] of Object.entries(r.images || {})) {
-      genreImgs.set(name.toLowerCase(), v);
-      if (!v || cur() !== page) continue;
-      const tile = view.querySelector(`.genre-grid .tile[data-genre="${CSS.escape(name)}"]`);
-      if (tile && !tile.querySelector("img")) {
-        const im = new Image();
-        im.alt = "";
-        im.decoding = "async";
-        im.className = "fade-in";
-        im.onerror = () => im.remove();
-        im.src = thumb(v.image_src, 640);
-        tile.prepend(im);
-        tile.title = `Photo: ${v.artist}`;
-      }
-    }
-  }
-}
 
 // A row in a list; x: an album track's details (Length, Plays, Last played columns).
 function rowHTML(item, i, x) {

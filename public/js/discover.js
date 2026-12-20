@@ -1,10 +1,13 @@
 "use strict";
 // Roon Web: the Discover page: what Roon picks at random from your library, as a
-// mosaic of large and small tiles that fills the page at any width.
+// mosaic of large and small tiles that fills the window.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 const DISC = {
-  column: 270, gap: 24,     // a column's width to aim for, and the space between (app.css has its own for phones)
+  column: 240, gap: 24,     // a column's width to aim for, and the space between (app.css has its own for phones)
+  least: 165, widest: 400,  // how narrow and wide one may be, to fill the window's height
+  flat: .87, high: 1.3,     // …and a row's height, against a column's width
+  snug: 220,                // columns narrower than this have smaller, shorter text
   most: 480,                // tiles on one page: after that, Shuffle for others
   keepMs: 30 * 60000,       // how long a selection is kept for when you come back
   ahead: 24,                // how far down the tiles waiting to look for one that suits a place
@@ -14,7 +17,8 @@ const DISC = {
    The page is a stack of bands, each two squares high and as wide as the page. A
    band is made of blocks: B a large tile (2 × 2 squares), T a tall one (1 × 2)
    and P a pair of small ones, one above the other. Every pattern fills its width
-   exactly, so there are never any holes. */
+   exactly, so there are never any holes. Where the window allows it the squares are
+   a little higher or lower than they are wide, so that whole bands fill its height. */
 const MOSAIC = {
   2: ["B", "PT", "B", "TP"],
   3: ["BT", "PB", "TPT", "BP", "TB"],
@@ -31,9 +35,32 @@ const SUITS = {
   artist: ["big", "small"], musician: ["small", "big", "tall"], collab: ["big", "tall"], track: ["big", "tall"],
   album: ["big", "tall"], work: ["tall"], genre: ["small"], label: ["small"], decade: ["small"],
 };
-function mosaicColumns(width) {
-  const n = Math.round((width + DISC.gap) / (DISC.column + DISC.gap));
-  return Math.min(8, Math.max(2, n));
+// The patterns for this many columns. Beyond eight: two narrower ones side by side.
+function patternsFor(cols) {
+  if (!MOSAIC[cols]) {
+    const a = patternsFor(Math.ceil(cols / 2)), b = patternsFor(Math.floor(cols / 2));
+    MOSAIC[cols] = [0, 1, 2, 3, 4].map((i) => a[i % a.length] + b[(i + 2) % b.length]);
+  }
+  return MOSAIC[cols];
+}
+// The columns for a mosaic this wide with this much height left in the window ({ cols, side, row }):
+// `side` is a column's width, `row` the height of a square when whole bands can fill the window
+// (null: they can't, as on a phone, and squares are square).
+function mosaicFit(width, height, gap = DISC.gap) {
+  const side = (cols) => (width - (cols - 1) * gap) / cols;
+  let best = null;
+  for (let cols = 2; side(cols) >= DISC.least; cols++) {
+    if (side(cols) > DISC.widest) continue;
+    for (let bands = 1; bands <= 8; bands++) {
+      const row = (height - (2 * bands - 1) * gap) / (2 * bands), shape = row / side(cols);
+      if (!(shape >= DISC.flat && shape <= DISC.high)) continue;
+      const off = Math.abs(Math.log(shape)) + Math.abs(Math.log(side(cols) / DISC.column));
+      if (!best || off < best.off) best = { cols, side: side(cols), row, off };
+    }
+  }
+  if (best) return { cols: best.cols, side: best.side, row: best.row };
+  const cols = Math.max(2, Math.round((width + gap) / (DISC.column + gap)));
+  return { cols, side: side(cols), row: null };
 }
 // Take from `left` the tile for one place: the first that suits it, rather not of the kind just placed; else the first of all.
 function takeTile(left, place, after) {
@@ -45,7 +72,7 @@ function takeTile(left, place, after) {
 }
 // The next band for a mosaic of this many columns, or null when there aren't enough tiles left for it.
 function nextBand(set, cols) {
-  const patterns = MOSAIC[cols], pattern = patterns[(set.turn + set.bands.length) % patterns.length], places = placesIn(pattern);
+  const patterns = patternsFor(cols), pattern = patterns[(set.turn + set.bands.length) % patterns.length], places = placesIn(pattern);
   if (set.left.length < places.length) return null;
   let last = null;
   const tiles = places.map((place) => { const tile = takeTile(set.left, place, last); last = tile.kind; return { tile, place }; });
@@ -92,8 +119,8 @@ function tileSub(t, small) {
 }
 function discTileHTML({ tile: t, place }) {
   const small = place === "small", title = tileTitle(t), kicker = tileKicker(t), d = `data-d="${t.n}"`;
-  const w = place === "big" ? 640 : 400;
-  const art = `<img loading="lazy" decoding="async" data-optional alt="" src="${esc(thumb(t.image_src, w))}" srcset="${esc(`${thumb(t.image_src, w)} 1x, ${thumb(t.image_src, w * 2)} 2x`)}">`;
+  const { side, row } = Discover.fit, across = Math.ceil(Math.max(side, row || 0) * (place === "big" ? 2.2 : 1)) || 400;
+  const art = `<img loading="lazy" decoding="async" data-optional alt="" src="${esc(thumb(t.image_src, 400))}" srcset="${esc(thumbSet(t.image_src))}" sizes="${across}px">`;
   return `<article class="dt ${place} k-${esc(t.kind)}">
     <div class="dt-pic">
       <button class="dt-art" data-action="disc-open" ${d} aria-label="${esc(`${kicker}: ${title}`)}">${art}</button>
@@ -113,7 +140,8 @@ const bandHTML = (b) => `<div class="mband${b.pattern ? "" : " last"}">${b.tiles
 
 const Discover = {
   set: null,    // what's showing
-  sizes: null,  // watches the page's width
+  sizes: null,  // watches the page's width, and the window's height
+  fit: { cols: 2, side: 0, row: null }, // how the tiles are laid out (mosaicFit)
 };
 const newDiscoverSet = () => ({
   at: Date.now(),
@@ -172,6 +200,7 @@ function renderDiscover(page) {
   if (Discover.sizes) Discover.sizes.disconnect();
   Discover.sizes = new ResizeObserver(() => fitMosaic(page));
   Discover.sizes.observe($("#mosaic"));
+  Discover.sizes.observe(view);
   if (!set.tiles.length && !set.ended && !set.error) {
     $("#mosaicEnd").innerHTML = `<div class="spinner"></div>`;
     if (!set.loading) askDiscover(set).then(() => { if (cur() === page && Discover.set === set) drawMosaic(page); });
@@ -179,13 +208,28 @@ function renderDiscover(page) {
   }
   drawMosaic(page);
 }
+// The room in the window for a mosaic: under the page's heading, with a gap left at the bottom
+function roomBelow(el) {
+  const gap = parseFloat(getComputedStyle(el).columnGap) || DISC.gap;
+  const top = el.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
+  return { width: el.clientWidth, height: view.clientHeight - top - gap, gap };
+}
+function measureMosaic(el) {
+  const room = roomBelow(el);
+  return mosaicFit(room.width, room.height, room.gap);
+}
+function shapeMosaic(el, fit) {
+  Discover.fit = fit;
+  el.style.setProperty("--n", fit.cols);
+  if (fit.row) el.style.setProperty("--row", `${fit.row}px`); else el.style.removeProperty("--row");
+  el.classList.toggle("snug", fit.side < DISC.snug);
+}
 function drawMosaic(page) {
   const set = Discover.set, el = $("#mosaic");
   if (!el) return;
-  const cols = mosaicColumns(el.clientWidth);
-  if (set.cols !== cols) layAgain(set, cols);
+  shapeMosaic(el, measureMosaic(el));
+  if (set.cols !== Discover.fit.cols) layAgain(set, Discover.fit.cols);
   if (!set.bands.length) addBands(set, 4);
-  el.style.setProperty("--n", cols);
   el.innerHTML = set.bands.map(bandHTML).join("");
   mosaicEnd(page);
   pager.watch(page, "#discSentinel", () => moreDiscover(page));
@@ -198,7 +242,7 @@ function mosaicEnd(page) {
   else if (!set.bands.length && set.error) el.innerHTML = say("Couldn’t load Discover", set.error, "Try again");
   else if (!set.bands.length && set.ended) el.innerHTML = say("Nothing to discover yet", "Roon picks these from your library, so there’s nothing here until it has some music.");
   else if (set.error) el.innerHTML = say("Couldn’t load more", set.error, "Try again");
-  else if (set.ended && set.left.length < placesIn(MOSAIC[set.cols][0]).length) el.innerHTML = say("That’s this selection", "Shuffle for another one.", "Shuffle");
+  else if (set.ended && set.left.length < placesIn(patternsFor(set.cols)[0]).length) el.innerHTML = say("That’s this selection", "Shuffle for another one.", "Shuffle");
   else if (!$("#discSentinel")) { el.innerHTML = sentinelHTML("discSentinel"); pager.watch(page, "#discSentinel", () => moreDiscover(page)); }
 }
 // Scrolling down: some more bands, asking for more tiles when they run out.
@@ -217,14 +261,16 @@ async function moreDiscover(page) {
   mosaicEnd(page);
   pager.added(page, "#discSentinel", () => moreDiscover(page), true);
 }
-// The page became wider or narrower: another number of columns, with the tile at the top staying there.
+// The window's size changed: other squares and perhaps another number of columns, with the tile at the top staying there.
 function fitMosaic(page) {
   const set = Discover.set, el = $("#mosaic");
-  if (cur() !== page || !el || !set || !set.bands.length || !el.clientWidth || mosaicColumns(el.clientWidth) === set.cols) return;
+  if (cur() !== page || !el || !set || !set.bands.length || !el.clientWidth) return;
+  const fit = measureMosaic(el), close = (a, b) => Math.abs((a || 0) - (b || 0)) < 1;
+  if (fit.cols === set.cols && close(fit.row, Discover.fit.row) && close(fit.side, Discover.fit.side)) return;
   const top = view.getBoundingClientRect().top;
   const first = [...el.querySelectorAll(".dt")].find((x) => x.getBoundingClientRect().bottom > top + 60);
   const n = first && view.scrollTop > 0 ? first.querySelector("[data-d]").dataset.d : null;
-  drawMosaic(page);
+  if (fit.cols === set.cols) shapeMosaic(el, fit); else drawMosaic(page);
   const same = n && el.querySelector(`[data-d="${n}"]`);
   if (same) view.scrollTop += same.getBoundingClientRect().top - top - 8;
 }

@@ -37,15 +37,20 @@ test("extra columns are hidden until there's room, and on phones", () => {
   assert.match(css, /\.h-when, \.h-pct, \.h-len, \.h-artist, \.h-album, \.hrow \.f-x \{ display: none; \}/);
 });
 
-test("Home, the library pages, genre pages and History use widths up to 2200px", () => {
-  assert.match(css, /\.page\.home, \.page\.wide, \.page\.genre-page \{ max-width: 2200px; \}/);
+test("the library pages and History use widths up to 2200px; Home, Discover, Genres and a genre's page any width", () => {
+  assert.match(css, /\.page\.wide \{ max-width: 2200px; \}/);
+  assert.match(css, /\.page\.home, \.page\.genre-page \{ max-width: none; padding-left: 24px; padding-right: 24px; \}/);
+  assert.match(css, /\.genre-hero \{[^}]*margin: -24px -24px 10px;/, "its banner goes to both edges");
+  assert.match(css, /\.page\.wide\.discover \{ --g: 24px; max-width: none; padding: 4px var\(--g\) 48px; \}/);
+  assert.match(css, /\.page\.wide\.genres \{ --g: 24px; max-width: none; padding: 4px var\(--g\) var\(--g\); \}/);
   assert.match(css, /\.page\.history \{ max-width: 2200px; \}/);
   assert.match(css, /\.page\.wide \.grid \{ grid-template-columns: repeat\(auto-fill, minmax\(150px, 1fr\)\)/, "fixed-size covers: wider shows more");
 });
 
-test("the Genres mosaic grows to 6 then 8 columns, one wide tile per row", () => {
-  assert.match(css, /@media \(min-width: 1500px\) \{\s*\.page\.wide \.genre-grid \{ grid-template-columns: repeat\(6,[\s\S]*?nth-child\(5n\+3\) \{ grid-column: span 2;/);
-  assert.match(css, /@media \(min-width: 2000px\) \{\s*\.page\.wide \.genre-grid \{ grid-template-columns: repeat\(8,[\s\S]*?nth-child\(7n\+4\) \{ grid-column: span 2;/);
+test("the Genres mosaic has the columns and rows genre-tiles.js picks, and names grow with their tile", () => {
+  assert.match(css, /\.genre-grid \{ display: grid; gap: var\(--g\); grid-template-columns: repeat\(var\(--n, 4\), minmax\(0, 1fr\)\); grid-auto-rows: var\(--row, 200px\); \}/);
+  assert.match(css, /\.genre-grid \.tile \{ aspect-ratio: auto; container-type: size; \}/);
+  assert.match(css, /\.genre-grid \.tile span \{[^}]*font-size: clamp\(16px, 12cqmin, 64px\);/);
 });
 
 test("genre photos: every look offered in Settings has its styles, and only Violet and Warm colour them", () => {
@@ -67,9 +72,34 @@ test("genre photos: every look offered in Settings has its styles, and only Viol
   assert.equal(of(looks.violet, "tint"), "rgba(122, 112, 210, .38)", "Violet is the look it always had");
 });
 
-test("cover strips (Home, genre pages) fit whole covers: 3 to 11 across", () => {
+test("a genre's banner keeps its height, and shows the photo whole", () => {
+  assert.match(css, /\.genre-hero \{[^}]*min-height: 330px;/);
+  assert.match(css, /\.genre-hero \{ margin: -10px -16px 0; min-height: 260px; \}/, "phones");
+  assert.match(css, /\.gh-photo \{[^}]*width: var\(--photo, 0\);/, "the box has the photo's shape");
+  assert.match(css, /\.gh-photo\.whole img \{ object-fit: contain; \}/, "or the banner's width, for a photo wider than that");
+  assert.match(css, /\.gh-inner \{[^}]*width: var\(--words, 100%\);/, "the words are on the photo");
+  assert.match(css, /\.gh-tiles \{[^}]*margin-left: -1px;/, "no gap at the photo's edge");
+});
+
+test("cover strips (Home, genre pages) fit whole covers: 3 to 16 across", () => {
   const ns = [...css.matchAll(/\.home \.strip, \.genre-page \.strip \{ --n: (\d+);/g)].map((m) => Number(m[1]));
-  assert.deepEqual(ns, [3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.deepEqual(ns, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+});
+
+test("the strips of Home and a genre's page show more covers on wider screens, and fewer than fit share the row", () => {
+  const ns = [...css.matchAll(/@media \(min-width: (\d+)px\) \{ \.home \.strip, \.genre-page \.strip \{ --n: (\d+);/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  assert.equal(ns.length, 14);
+  assert.deepEqual(ns.map((n) => n[0]), ns.map((n) => n[0]).sort((a, b) => a - b), "wider shows more");
+  assert.match(css, /\.home \.strip, \.genre-page \.strip \{ --fit: min\(var\(--n\), var\(--count, 99\)\);/);
+});
+
+test("Home puts Daily Mixes and Zones side by side when there's room, and its genres in one row on very wide screens", () => {
+  const pair = /@media \(min-width: 1500px\) \{\s*\.page\.home \{ display: flex; flex-wrap: wrap;([\s\S]*?)\n\}/.exec(css);
+  assert.ok(pair, "the sections wrap, so the two share a row only if both fit");
+  assert.match(pair[1], /\.page\.home > \* \{ flex: 1 1 100%;/, "the others take a whole row");
+  assert.match(pair[1], /#mixesSec \{ flex: var\(--count, 7\) 1 calc/);
+  assert.match(pair[1], /#zonesSec \{ flex: var\(--half, 2\) 1 calc/);
+  assert.match(css, /@media \(min-width: 2900px\) \{[^\n]*\n\s*\.home-gfy \{ grid-template-columns: none; grid-auto-flow: column;/);
 });
 
 test("less motion: transitions and animations stop, spinners keep turning slowly, no hover zoom", () => {

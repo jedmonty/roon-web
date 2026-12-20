@@ -22,6 +22,16 @@ const saved = (c) => c.window.localStorage.getItem("roonweb.home");
 const move = (c, id, by) => { const b = c.$(`#popover [data-home-id="${id}"][data-home-move="${by}"]`); b.focus(); c.click(b); };
 const show = (c, id, on) => { const b = c.$(`#popover [data-home-show="${id}"]`); b.checked = on; b.dispatchEvent(new c.window.Event("change", { bubbles: true })); };
 
+test("sections say how many they hold, so few covers or zones still fill the row", async (t) => {
+  const zones = ["Office", "Kitchen", "Bedroom"].map((display_name, i) => makeZone({ zone_id: `z${i}`, display_name }));
+  const c = await home(t, { zones });
+  await c.until(() => c.$("#mixStrip .strip-card") && c.$("#activityStrip .strip-card") && c.$$("#homeZones .zone-card").length === 3);
+  const of = (sel, name) => c.$(sel).style.getPropertyValue(name);
+  assert.equal(of("#mixesSec", "--count"), String(mixes.mixes.length));
+  assert.equal(of("#activityStrip", "--count"), String(shelves.played.length));
+  assert.deepEqual([of("#zonesSec", "--count"), of("#zonesSec", "--half")], ["3", "2"], "one row of three, or two and one");
+});
+
 test("Home starts in its usual order; sections can be moved and hidden, and it's remembered", async (t) => {
   const c = await home(t);
   assert.deepEqual(down(c), usual);

@@ -121,7 +121,7 @@ function renderHome() {
         <div class="strip" id="mixStrip"></div>
       </div>
     </section>`,
-    zones: () => `<section class="home-sec">
+    zones: () => `<section class="home-sec" id="zonesSec">
       <h2 class="section-title">Zones</h2>
       <div class="panel light">
         <p class="panel-sub">Tap a zone to control it</p>
@@ -210,6 +210,7 @@ function renderActivity() {
       play: a.key ? `data-action="play-album" data-key="${esc(a.key)}" data-title="${esc(a.title)}"` : "",
     })).join("") : `<p>Nothing yet.</p>`}
     </div>`;
+  $("#activityStrip").style.setProperty("--count", Math.max(1, items.length)); // fewer than fit share the row (app.css)
 }
 
 // A mosaic like Roon's home screen: rows mixing square and wide tiles. How
@@ -361,6 +362,10 @@ function renderHomeZones() {
   const el = $("#homeZones");
   if (!el) return;
   const zones = zonesByName();
+  // For one full row of them, or two (app.css)
+  const sec = $("#zonesSec").style;
+  sec.setProperty("--count", Math.max(1, zones.length));
+  sec.setProperty("--half", Math.max(1, Math.ceil(zones.length / 2)));
   if (!zones.length) { patch(el, `<p>No zones found. Make sure your audio devices are enabled in Roon.</p>`); return; }
   patch(el, zones.map((z) => {
     const np = z.now_playing;

@@ -1,5 +1,5 @@
 "use strict";
-// Roon Web: A genre's own page: hero, shelves and subgenres.
+// Roon Web: A genre's own page: banner, shelves and subgenres.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 /* ---------- a single genre's page ---------- */
@@ -22,15 +22,13 @@ function renderGenrePage(page) {
   const playItem = page.items.find((i) => i.hint === "action_list" && /^play genre/i.test(i.title));
   page.playItem = playItem;
   const subs = page.items.filter((i) => i.hint === "list" && !/^(artists|albums)$/i.test(i.title));
-  const photo = genreImgs.get(title.toLowerCase());
   view.innerHTML = `<div class="page genre-page">
     <section class="genre-hero">
-      <div class="gh-bg" id="ghBg"${photo ? ` style="background-image:url('${esc(thumb(photo.image_src, 1280))}')"` : ""}></div>
+      <div class="gh-pics" aria-hidden="true"><div class="gh-back"></div><div class="gh-photo"></div><div class="gh-tiles"></div></div>
       <div class="gh-inner">
         <div class="gh-kicker">${parent ? `Subgenre of ${esc(parent)}` : "Genre"}</div>
-        <h1 class="gh-title">${esc(title)}</h1>
-        ${page.list.subtitle ? `<div class="gh-sub">${esc(clean(page.list.subtitle))}</div>` : ""}
-        ${playItem ? `<div class="actions-row">${playButtonsHTML()}</div>` : ""}
+        <h1 class="gh-title">${esc(title).replaceAll("/", "/<wbr>")}</h1>
+        <div class="gh-foot">${playItem ? playButtonsHTML() : ""}${page.list.subtitle ? `<div class="gh-sub">${esc(clean(page.list.subtitle))}</div>` : ""}</div>
       </div>
     </section>
     <div id="genreShelves"><div class="spinner"></div></div>
@@ -41,15 +39,125 @@ function renderGenrePage(page) {
       </section>` : ""}
   </div>`;
   setTitle(title);
-  if (!photo) {
-    api("/api/genre-images", { names: [title] }).then((r) => {
-      const v = r.images && r.images[title];
-      genreImgs.set(title.toLowerCase(), v || null);
-      const bg = $("#ghBg");
-      if (v && bg && cur() === page) { bg.style.backgroundImage = `url('${thumb(v.image_src, 1280)}')`; bg.classList.add("fade-in"); }
-    }).catch(() => {});
+  if (GenreBanner.sizes) GenreBanner.sizes.disconnect();
+  GenreBanner.sizes = new ResizeObserver(() => fitBanner(page));
+  GenreBanner.sizes.observe($(".genre-hero"));
+  showBannerPhoto(page);
+  if (!bannerPhoto(page)) {
+    api("/api/genre-images", { names: [title] })
+      .then((r) => { genreImgs.set(title.toLowerCase(), (r.images && r.images[title]) || null); })
+      .catch(() => {})
+      .then(() => {
+        page.photoAsked = true;
+        if (cur() === page) showBannerPhoto(page);
+      });
   }
   loadGenreShelves(page);
+}
+
+/* ---------- the banner ----------
+   The genre's photo, whole, at the left, with the genre's name on it. The rest is filled with
+   covers and photos of the genre's albums and artists (the ones on the shelves below, in random
+   order), each as high as the banner. Behind them, for whatever they leave open: the genre's
+   photo, blurred. */
+const GenreBanner = {
+  sizes: null,   // watches the banner's size
+  words: 190,    // the name and Play now have at least this much width, on a narrower photo too
+  letters: 22,   // the smallest a long name gets, to stay on the photo and keep the banner's height
+};
+const bannerPhoto = (page) => genreImgs.get(clean(page.list.title).toLowerCase());
+
+function showBannerPhoto(page) {
+  const photo = bannerPhoto(page), box = $(".gh-photo");
+  if (!box) return;
+  if (photo && !box.firstChild) {
+    $(".gh-back").style.backgroundImage = `url('${thumb(photo.image_src, 400)}')`;
+    const im = new Image();
+    im.alt = "";
+    im.decoding = "async";
+    im.className = "fade-in";
+    // Its shape is known once it has loaded. One address and no srcset: with one, setting the width
+    // loads it again, with a slightly different (rounded) shape each time, and the width never settles.
+    im.onload = () => {
+      const ratio = im.naturalWidth / im.naturalHeight || 1;
+      if (!photo.ratio || Math.abs(ratio / photo.ratio - 1) > .02) photo.ratio = ratio; // known from the Genres page: keep it
+      fitBanner(page);
+    };
+    im.onerror = () => { photo.ratio = 0; fitBanner(page); };
+    im.src = thumb(photo.image_src, devicePixelRatio > 1.25 ? 1280 : 640);
+    box.append(im);
+    box.title = `Photo: ${photo.artist}`;
+  }
+  fitBanner(page);
+}
+
+// The columns that fill this much room with the least cropping (covers are square): `full` ones
+// of a single picture, then one of `stack` smaller ones above each other (0: none).
+function bannerColumns(room, high) {
+  const wide = room / high; // in pictures
+  let best = { full: 0, stack: 0, off: Infinity };
+  const consider = (full, stack) => {
+    const off = Math.abs(Math.log(wide / (full + (stack ? 1 / stack : 0)))) + (full && stack ? .03 : 0);
+    if (off < best.off) best = { full, stack, off };
+  };
+  if (wide < .12) return { full: 0, stack: 0 };
+  for (let full = 1; full <= Math.ceil(wide); full++) { consider(full, 0); consider(full, 2); }
+  for (let stack = 2; stack <= 8; stack++) consider(0, stack); // beside a photo that takes nearly all of it (phones)
+  return { full: best.full, stack: best.stack };
+}
+// What there is to fill it with: albums and artists by turns, in an order that stays the same for this page.
+function bannerPictures(page) {
+  const { albums = [], artists = [] } = page.shelves || {}, photo = bannerPhoto(page);
+  page.seed = page.seed || 1 + Math.floor(Math.random() * 1e9);
+  const random = seededRandom(page.seed), seen = new Set();
+  const shuffled = (list, person) => list.map((x) => ({ key: x.image_key, title: x.title, person, at: random() })).sort((a, b) => a.at - b.at)
+    .filter((x) => x.key && !(person && photo && sameTitle(x.title, photo.artist)) && !seen.has(x.key) && seen.add(x.key));
+  const a = shuffled(albums, false), b = shuffled(artists, true);
+  return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter(Boolean);
+}
+
+function fitBanner(page) {
+  const hero = $(".genre-hero"), photo = bannerPhoto(page);
+  if (!hero || cur() !== page || !hero.clientHeight) return;
+  const wide = hero.clientWidth, name = $(".gh-title"), ratio = photo ? photo.ratio ?? 1 : 0;
+  // The photo ends on a whole dot of the screen, also on one scaled to 125%: else its edge is a blend of what's beside and behind it
+  const left = hero.getBoundingClientRect().left, dots = devicePixelRatio || 1;
+  const widthAt = (high) => (high * ratio >= wide ? wide : ratio && +(Math.round((left + high * ratio) * dots) / dots - left).toFixed(3));
+  const place = (high) => {
+    const taken = widthAt(high);
+    hero.style.setProperty("--photo", `${taken}px`);
+    hero.style.setProperty("--words", taken ? `${Math.min(wide, Math.max(GenreBanner.words, taken))}px` : "100%");
+    $(".gh-photo").classList.toggle("whole", high * ratio > wide); // wider than the banner: as wide as it, less high
+    return taken;
+  };
+  const usual = parseFloat(getComputedStyle(hero).minHeight) || hero.clientHeight;
+  place(usual);
+  // A name too long for the photo, or that makes the banner higher than usual, gets smaller letters
+  name.style.fontSize = "";
+  name.style.overflowWrap = "normal";
+  const fits = () => hero.clientHeight <= usual + 1 && name.scrollWidth <= name.clientWidth;
+  for (let size = parseFloat(getComputedStyle(name).fontSize); !fits() && size > GenreBanner.letters;) {
+    size = Math.max(GenreBanner.letters, size * .94);
+    name.style.fontSize = `${size}px`;
+  }
+  name.style.overflowWrap = "";
+  const high = hero.clientHeight, taken = place(high);
+  // The pictures beside it wait until the photo's shape is known, so they don't jump
+  if (photo ? photo.ratio === undefined : !page.photoAsked) return;
+  const pictures = bannerPictures(page), columns = bannerColumns(wide - taken, high);
+  let count = columns.full + columns.stack, { full, stack } = columns;
+  // Too few to go round: the same ones again, unless that would be one or two over and over
+  if (pictures.length < 3 && pictures.length < count) { full = Math.min(full, pictures.length); stack = 0; count = full; }
+  const tiles = $(".gh-tiles"), shape = `${full}/${stack}/${count ? pictures.map((p) => p.key).join() : ""}`;
+  tiles.style.setProperty("--w", full < columns.full ? `${high}px` : "100%");
+  if (tiles.dataset.shape === shape) return;
+  tiles.dataset.shape = shape;
+  const pic = (i, size) => {
+    const p = pictures[i % pictures.length], across = Math.ceil(size * (p.person ? 1.4 : 1)); // a photo that isn't square covers more
+    return `<img class="fade-in${p.person ? " person" : ""}" alt="" decoding="async" data-optional src="${esc(img(p.key, 340))}" srcset="${esc([340, 680].map((w) => `${img(p.key, w)} ${w}w`).join(", "))}" sizes="${across}px">`;
+  };
+  tiles.innerHTML = !pictures.length ? "" : Array.from({ length: full }, (_, i) => `<div>${pic(i, high)}</div>`).join("")
+    + (stack ? `<div style="flex-grow:${12 / stack}">${Array.from({ length: stack }, (_, i) => pic(full + i, high / stack)).join("")}</div>` : "");
 }
 
 async function loadGenreShelves(page) {
@@ -60,6 +168,7 @@ async function loadGenreShelves(page) {
   }
   const el = $("#genreShelves");
   if (!el || cur() !== page) return;
+  fitBanner(page);
   const sh = page.shelves;
   const shelf = (kind, heading, items, total) => !items.length ? "" : `<section class="shelf">
       <div class="shelf-head">
@@ -70,7 +179,7 @@ async function loadGenreShelves(page) {
           <button class="more-btn" data-action="genre-more" data-kind="${kind}">More${total > items.length ? ` (${fmtNum(total)})` : ""}</button>
         </span>
       </div>
-      <div class="strip light" id="shelf-${kind}">${items.map((a) => stripCard({
+      <div class="strip light" id="shelf-${kind}" style="--count:${items.length}">${items.map((a) => stripCard({
         src: img(a.image_key, 340), round: kind === "artists", title: clean(a.title),
         sub: kind === "albums" ? clean(a.subtitle) : "",
         attrs: `data-action="genre-open" data-kind="${kind}" data-title="${esc(a.title)}" data-sub="${esc(a.subtitle || "")}"`,

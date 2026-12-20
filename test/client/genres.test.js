@@ -24,14 +24,61 @@ async function openGenreTile(c, name) {
   await c.until(() => c.$("#genreShelves .shelf"));
 }
 
-test("Genres shows a tile mosaic: every 6 tiles make two full rows (3rd and 5th wide)", async (t) => {
+// The simulated browser has no layout: say how much room the tiles have.
+const room = (c, width, height) => c.run(`
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get() { return this.classList.contains("genre-grid") ? ${width} : 0; } });
+  Object.defineProperty(view, "clientHeight", { configurable: true, get: () => ${height} }); 0`);
+const places = (c) => c.$$(".genre-grid .tile").map((x) => x.style.gridArea);
+
+test("Genres fills the window with tiles of different sizes, in Roon's order, arranged anew each time it's opened", async (t) => {
   const c = await boot();
   t.after(c.close);
+  room(c, 1660, 900);
   await openGenres(c);
   assert.equal(c.text(".page-title"), "Genres");
-  const wide = c.$$(".genre-grid .tile").map((x) => x.classList.contains("wide"));
-  assert.deepEqual(wide, [false, false, true, false, true, false, false]);
-  assert.ok(c.$(".page.wide"), "Genres uses the full width");
+  assert.ok(c.$(".page.wide.genres"), "from edge to edge");
+  const names = c.$$(".genre-grid .tile").map((x) => x.dataset.genre);
+  assert.deepEqual(names, c.run("cur().items.map((i) => i.title)"));
+  const spans = places(c).map((a) => a.match(/span (\d) \/ span (\d)/).slice(1).join("x"));
+  assert.ok(spans.includes("2x2") && spans.includes("1x1"), `large and small ones: ${spans}`);
+  const first = places(c);
+  await openGenreTile(c, "R&B");
+  c.window.history.back();
+  await c.until(() => c.$$(".genre-grid .tile").length === 7);
+  assert.deepEqual(places(c), first, "the same on the way back");
+  const others = new Set([1, 2, 3, 4, 5, 6].map((seed) => { c.run(`cur().seed = ${seed}; fitGenres(cur())`); return places(c).join(); }));
+  assert.ok(others.size > 1, "not always the same arrangement");
+});
+
+test("whatever the number of genres and the window's size, the tiles leave no holes", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  const lay = (n, w, h, gap = 24, seed = n + w) => JSON.parse(c.run(`JSON.stringify(layGenres(${n}, ${w}, ${h}, ${gap}, ${seed}))`));
+  for (const [w, h, gap] of [[366, 560, 12], [796, 900, 12], [1090, 540], [1660, 850], [2290, 1210], [3160, 1210], [640, 90]]) {
+    for (const n of [1, 2, 3, 4, 5, 8, 13, 20, 24, 40, 100]) {
+      const { cols, rows, tiles } = lay(n, w, h, gap), seen = new Set();
+      for (const x of tiles) for (let r = x.r; r < x.r + x.h; r++) for (let k = x.c; k < x.c + x.w; k++) { assert.ok(r < rows && k < cols); seen.add(`${r},${k}`); }
+      assert.equal(tiles.length, n);
+      assert.equal(tiles.reduce((s, x) => s + x.w * x.h, 0), cols * rows, `${n} genres in ${w} × ${h}: no overlaps`);
+      assert.equal(seen.size, cols * rows, `${n} genres in ${w} × ${h}: no holes`);
+      assert.ok(tiles.every((x, i) => !i || tiles[i - 1].r < x.r || (tiles[i - 1].r === x.r && tiles[i - 1].c < x.c)), "in reading order, for the keyboard");
+    }
+  }
+  const high = (f) => Math.round(f.rows * f.row + (f.rows - 1) * 24);
+  for (const n of [1, 3, 8, 20]) assert.equal(high(lay(n, 1660, 850)), 850, `${n} genres end at the bottom of the window`);
+  assert.ok(lay(4, 1660, 850).side > 1.5 * lay(20, 1660, 850).side, "fewer genres: larger tiles");
+  assert.ok(high(lay(100, 1090, 540)) > 540 && lay(100, 1090, 540).side > 180, "too many for the window: it scrolls rather than making them tiny");
+});
+
+test("filtering Genres lets the ones left fill the window", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  room(c, 1660, 900);
+  await openGenres(c);
+  const cols = () => Number(c.$(".genre-grid").style.getPropertyValue("--n")), all = cols();
+  c.run(`cur().filter = "jazz"; renderListBody(cur())`);
+  assert.equal(c.$$(".genre-grid .tile").length, 1);
+  assert.ok(cols() < all);
 });
 
 test("genre tiles get their artist photo as it arrives", async (t) => {
@@ -40,6 +87,7 @@ test("genre tiles get their artist photo as it arrives", async (t) => {
   await openGenres(c);
   await c.until(() => c.$('.tile[data-genre="Jazz"] img'));
   assert.equal(c.$('.tile[data-genre="Jazz"]').title, "Photo: Miles Davis");
+  assert.match(c.$('.tile[data-genre="Jazz"] img').srcset, /\/api\/dimage\/j\?w=400 400w, .*w=1280 1280w/, "a larger file for a larger tile");
   assert.equal(c.$('.tile[data-genre="Blues"] img'), null);
 });
 
@@ -57,6 +105,99 @@ test("a genre page has a hero, Play now, shelves of albums and artists, and subg
   c.click(".subgenres .subg");
   await c.until(() => c.text(".gh-title") === "Art Rock");
   assert.equal(c.text(".gh-kicker"), "Subgenre of Pop/Rock");
+});
+
+/* ---------- the banner: the whole photo, and pictures of the genre beside it ---------- */
+
+const pics = (kind, n) => Array.from({ length: n }, (_, i) => ({ title: `${kind} ${i + 1}`, subtitle: "", image_key: `${kind}${i + 1}` }));
+// A genre's page whose banner is this big. Pictures don't load here: photoLoads says the photo has, and how large it is.
+async function bannerOf(t, { width, height = 330, albums = 12, artists = 12, photo = true, shape = [640, 640] }) {
+  const shelves = { albums: pics("al", albums), artists: [...pics("ar", artists), { title: "Miles Davis", image_key: "miles" }], albums_total: albums, artists_total: artists };
+  const c = await bootClient({ server: env.base, zones: [makeZone()], routes: {
+    "/api/genre-images": (req) => ({ available: true, images: Object.fromEntries(req.body.names.map((n) => [n, photo ? { image_src: "/api/dimage/j", artist: "Miles Davis" } : null])) }),
+    "/api/genre-shelves": () => shelves,
+  } });
+  t.after(c.close);
+  for (const [name, size] of [["clientWidth", width], ["clientHeight", height]]) {
+    c.run(`Object.defineProperty(HTMLElement.prototype, "${name}", { configurable: true, get() { return this.classList.contains("genre-hero") ? ${size} : 0; } }); 0`);
+  }
+  await openGenres(c);
+  await openGenreTile(c, "R&B");
+  if (photo && shape) await photoLoads(c, ...shape);
+  return c;
+}
+async function photoLoads(c, width, height) {
+  await c.until(() => c.$(".gh-photo img"));
+  c.run(`(() => { const im = $(".gh-photo img"); for (const [k, v] of [["naturalWidth", ${width}], ["naturalHeight", ${height}]]) Object.defineProperty(im, k, { configurable: true, value: v }); im.onload(); })()`);
+}
+const columns = (c) => c.$$(".gh-tiles > div").map((d) => d.querySelectorAll("img").length);
+const keys = (c) => c.$$(".gh-tiles img").map((i) => i.getAttribute("src").match(/image\/(\w+)/)[1]);
+
+test("a genre's banner shows its photo whole at the left, and covers and artists as high as the banner in the rest", async (t) => {
+  const c = await bannerOf(t, { width: 1650 });
+  const hero = c.$(".genre-hero");
+  assert.equal(hero.style.getPropertyValue("--photo"), "330px");
+  assert.equal(hero.style.getPropertyValue("--words"), "330px", "the name and Play now stay on the photo");
+  assert.ok(c.$(".gh-inner .gh-title") && c.$(".gh-inner .split"));
+  assert.deepEqual(columns(c), [1, 1, 1, 1], "1320 pixels: four squares of 330");
+  const shown = keys(c);
+  assert.equal(new Set(shown).size, 4, "all different");
+  assert.equal(shown.filter((k) => k.startsWith("al")).length, 2, "albums and artists by turns");
+  assert.ok(!shown.includes("miles"), "not the artist of the photo again");
+  c.run("cur().seed = 0; $('.gh-tiles').dataset.shape = ''; fitBanner(cur())");
+  const orders = new Set([1, 2, 3, 4, 5].map((n) => { c.run(`cur().seed = ${n}; fitBanner(cur())`); return keys(c).join(); }));
+  assert.ok(orders.size > 1, "a random selection");
+});
+
+test("the edge of a genre's photo stays where it is: the width never makes the photo load again, and the rest waits for its shape", async (t) => {
+  const c = await bannerOf(t, { width: 1650, shape: null });
+  const hero = c.$(".genre-hero"), width = () => hero.style.getPropertyValue("--photo");
+  assert.deepEqual(columns(c), [], "nothing beside it yet that would have to move");
+  await photoLoads(c, 1000, 667);
+  assert.equal(width(), "495px", "its own shape");
+  assert.ok(columns(c).length > 0);
+  // With a srcset, each new width loads the photo again, with a rounded and so slightly different shape
+  assert.equal(c.$(".gh-photo img").srcset, "");
+  const tiles = c.$(".gh-tiles > div");
+  for (const [w, h] of [[348, 232], [386, 257], [193, 128]]) { await photoLoads(c, w, h); assert.equal(width(), "495px", `${w} by ${h}`); }
+  assert.equal(c.$(".gh-tiles > div"), tiles, "and the pictures beside it weren't drawn again");
+  // On a screen scaled to 125%, it ends on a whole dot
+  c.run("devicePixelRatio = 1.25; fitBanner(cur())");
+  assert.ok(Number.isInteger(+(parseFloat(width()) * 1.25).toFixed(6)), width());
+});
+
+test("a genre's banner on a phone has two small pictures beside the photo, and a narrow photo still has room for Play now", async (t) => {
+  const c = await bannerOf(t, { width: 390, height: 260 });
+  const is = (name) => c.$(".genre-hero").style.getPropertyValue(name);
+  assert.equal(is("--photo"), "260px");
+  assert.deepEqual(columns(c), [2]);
+  c.run("bannerPhoto(cur()).ratio = .6; fitBanner(cur())");
+  assert.deepEqual([is("--photo"), is("--words")], ["156px", "190px"]);
+  c.run("bannerPhoto(cur()).ratio = 2; fitBanner(cur())");
+  assert.deepEqual([is("--photo"), is("--words"), columns(c).length], ["390px", "390px", 0], "wider than the screen: whole, and nothing beside it");
+  assert.ok(c.$(".gh-photo").classList.contains("whole"));
+});
+
+test("a genre's banner with hardly any pictures doesn't repeat one or two over and over, and works without a photo", async (t) => {
+  const few = await bannerOf(t, { width: 1650, albums: 1, artists: 0 });
+  assert.deepEqual(keys(few), ["al1"]);
+  assert.equal(few.$(".gh-tiles").style.getPropertyValue("--w"), "330px", "as large as the others would be");
+  const three = await bannerOf(t, { width: 1650, albums: 3, artists: 0 });
+  assert.deepEqual([keys(three).length, new Set(keys(three)).size], [4, 3]);
+  const bare = await bannerOf(t, { width: 1650, photo: false });
+  await bare.until(() => bare.$(".gh-tiles img"));
+  assert.equal(bare.$(".genre-hero").style.getPropertyValue("--photo"), "0px");
+  assert.deepEqual(columns(bare), [1, 1, 1, 1, 1], "pictures all the way");
+});
+
+test("the banner's columns fill any room with little cropping", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  for (let room = 45; room < 2200; room += 35) {
+    const { full, stack } = JSON.parse(c.run(`JSON.stringify(bannerColumns(${room}, 330))`)), wide = room / 330 / (full + (stack ? 1 / stack : 0));
+    assert.ok(full + stack > 0 && wide > .7 && wide < 1.42, `${room} pixels: ${full} and ${stack}, ${wide.toFixed(2)} as wide as high`);
+  }
+  assert.deepEqual(JSON.parse(c.run(`JSON.stringify(bannerColumns(20, 330))`)), { full: 0, stack: 0 }, "a sliver stays open");
 });
 
 test("picking one of two same-named albums opens the right one (title and artist)", async (t) => {

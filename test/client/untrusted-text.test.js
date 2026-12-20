@@ -27,6 +27,7 @@ test("values the page used to take for numbers (years, times, ids, volume) can't
   t.after(c.close);
   const html = (code) => c.run(code.replace(/BAD/g, JSON.stringify(BAD)));
   for (const [what, code] of [
+    ["a track's size", "favTrackRowHTML({ title: 'x', size: BAD }, 0)"],
     ["a track's year", "extraCellsHTML({ year: BAD, plays: BAD, last_played: 1, format: BAD })"],
     ["a library track", "favTrackRowHTML({ title: BAD, artist: BAD, album: BAD, year: BAD, length: BAD, image_src: BAD }, 0)"],
     ["a play in History", "historyRowHTML({ title: BAD, artist: BAD, album: BAD, at: BAD, percent: BAD, length: BAD, zone: BAD, year: BAD, image_src: BAD }, 0)"],

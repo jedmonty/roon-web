@@ -18,7 +18,7 @@ function columnSteps(name) {
 for (const [table, page] of [["ftable", "My Tracks"], ["htable", "History"]]) {
   test(`${page}: Year, Plays, Last played and Format join in that order as the table widens`, () => {
     const steps = columnSteps(table);
-    assert.deepEqual(steps.map((s) => s[1]), ["f-year", "f-plays", "f-last", "f-format"]);
+    assert.deepEqual(steps.map((s) => s[1]), ["f-year", "f-plays", "f-last", "f-format", ...(table === "ftable" ? ["f-size"] : [])]);
     const widths = steps.map((s) => s[0]);
     assert.deepEqual(widths, [...widths].sort((a, b) => a - b), "each needs more room than the one before");
     assert.match(css, new RegExp(`\\.${table === "ftable" ? "ftable" : "htable"} \\{[^}]*container: ${table} / inline-size`), "measured from the table's own width (live on resize)");
@@ -29,6 +29,9 @@ test("each step adds exactly one column width to the grid", () => {
   const re = /@container ftable \(min-width: \d+px\) \{ \.fhead, \.frow \{ --fx: ([^;]*); \}/g;
   const counts = [...css.matchAll(re)].map((m) => m[1].trim().split(/\s+/).length);
   assert.deepEqual(counts, [1, 2, 3, 4]);
+  // Size, on the Tracks page only: other tables have no such cells, so they mustn't make room for one
+  const size = /@container ftable \(min-width: \d+px\) \{ \.sized \.fhead, \.sized \.frow \{ --fx: ([^;]*); \} \.sized \.f-size \{ display: block; \} \}/.exec(css);
+  assert.equal(size[1].trim().split(/\s+/).length, 5);
 });
 
 test("extra columns are hidden until there's room, and on phones", () => {

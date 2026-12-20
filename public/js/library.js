@@ -48,6 +48,7 @@ const BY_NAME = { albums: ["title", "artist"], artists: ["name"], tracks: ["titl
 const fmtPlays = (n) => (n == null ? "" : fmtNum(n));
 const fmtLast = (ms) => (ms ? timeAgo(ms) : "");
 const fullDate = (ms) => (ms ? new Date(ms).toLocaleString() : "");
+const fmtKB = (bytes) => (bytes ? `${fmtNum(Math.max(1, Math.round(bytes / 1024)))} KB` : "");
 function extraCellsHTML(t) {
   return `<span class="f-x f-year">${esc(t.year || "")}</span>
     <span class="f-x f-plays">${fmtPlays(t.plays)}</span>
@@ -246,6 +247,7 @@ function favTrackRowHTML(t, i) {
     <span class="f-artist">${artistLinks(t.artist || "")}</span>
     <span class="f-album">${albumLink(t.album, t.album_artist || t.artist)}</span>
     ${extraCellsHTML(t)}
+    <span class="f-x f-size">${fmtKB(t.size)}</span>
     <span class="f-len">${esc(t.length || "")}</span>
     <button class="h-more" data-fav-more="${i}" aria-label="Actions for ${esc(t.title)}">${icon("more")}</button>
   </div>`;
@@ -263,7 +265,7 @@ function renderFavourites(page) {
   const sortHead = (by) => sortButtonHTML(names, by, page.sort, "data-fav-sort");
   const az = items && canJump(page) ? `<button class="az-btn" data-action="letters" aria-haspopup="true" title="Jump to a letter">A–Z</button>` : "";
   const head = page.favKind === "tracks"
-    ? `<div class="fhead">${az || "<span></span>"}${sortHead("title")}${sortHead("artist")}${sortHead("album")}<span class="f-x f-year">${sortHead("released")}</span><span class="f-x f-plays">${sortHead("most_played")}</span><span class="f-x f-last">${sortHead("last_played")}</span><span class="f-x f-format">Format</span><span class="f-len-head">Length</span><span></span></div>`
+    ? `<div class="fhead">${az || "<span></span>"}${sortHead("title")}${sortHead("artist")}${sortHead("album")}<span class="f-x f-year">${sortHead("released")}</span><span class="f-x f-plays">${sortHead("most_played")}</span><span class="f-x f-last">${sortHead("last_played")}</span><span class="f-x f-format">Format</span><span class="f-x f-size">Size</span><span class="f-len-head">Length</span><span></span></div>`
     : `<div class="fsortbar"><span class="fsortbar-label">Sort by</span>${Object.keys(names).map(sortHead).join("")}${az}</div>`;
   const earlier = items && page.start ? `<button class="more-btn earlier" data-action="fav-earlier">Show earlier</button>` : "";
   let body;
@@ -274,7 +276,7 @@ function renderFavourites(page) {
   else if (isWall(page)) body = `<div class="fgrid">${head}${earlier}${wallBoxHTML}</div>`;
   else if (page.favKind === "albums") body = `<div class="fgrid">${head}${earlier}<div class="grid">${items.map(favAlbumCardHTML).join("")}</div></div>`;
   else if (page.favKind === "artists") body = `<div class="fgrid">${head}${earlier}<div class="grid">${items.map(libArtistCardHTML).join("")}</div></div>`;
-  else body = `<div class="ftable">${head}${earlier}${items.map(favTrackRowHTML).join("")}</div>`;
+  else body = `<div class="ftable sized">${head}${earlier}${items.map(favTrackRowHTML).join("")}</div>`;
   windowing.reset();
   // The title and the filter box are drawn once and stay, so typing in the box is never interrupted.
   if (!Library.frame || Library.frame.page !== page || !Library.frame.el.isConnected) {

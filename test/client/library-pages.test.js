@@ -235,14 +235,16 @@ test("a track's artist and album open their own pages (not the track's menu)", a
   assert.deepEqual([dreams.dataset.title, dreams.dataset.artist], ["Rumours", "Fleetwood Mac"]);
 });
 
-test("My Tracks columns come in the order Year, Plays, Last played, Format (before Length)", async (t) => {
+test("My Tracks columns come in the order Year, Plays, Last played, Format, Size (before Length)", async (t) => {
   const c = await bootClient({ server: env.base, zones: [makeZone()] });
   t.after(c.close);
   await open(c, "tracks");
   const cls = [...c.$(".frow").children].map((e) => e.className.split(" ").pop());
-  assert.deepEqual(cls, ["f-art", "f-title", "f-artist", "f-album", "f-year", "f-plays", "f-last", "f-format", "f-len", "h-more"]);
+  assert.deepEqual(cls, ["f-art", "f-title", "f-artist", "f-album", "f-year", "f-plays", "f-last", "f-format", "f-size", "f-len", "h-more"]);
+  assert.ok(c.$(".ftable.sized"), "with room for the size");
   const headCls = [...c.$(".fhead").children].map((e) => (e.className.split(" ").pop() || e.tagName));
-  assert.deepEqual(headCls.slice(4, 9), ["f-year", "f-plays", "f-last", "f-format", "f-len-head"]);
+  assert.deepEqual(headCls.slice(4, 10), ["f-year", "f-plays", "f-last", "f-format", "f-size", "f-len-head"]);
+  assert.equal(c.run("[75282854, 300, null, undefined].map(fmtKB).join()"), "73,518 KB,1 KB,,");
 });
 
 test("sorting My Tracks by Artist asks Roon for that order and remembers it", async (t) => {

@@ -150,7 +150,7 @@ function trackRow(x) {
   return {
     key: x.key, title: x.title, artist: x.track_artist || x.artist, album: x.album || null,
     album_artist: x.artist || null, // whose album it is ("Various Artists" on a compilation): finds the right one
-    length: x.length || null,
+    length: x.length || null, size: x.file_size || null,
     format: x.format || ex.format, year: ex.year, plays: ex.plays, last_played: ex.last_played, image_src: dimg(x.image),
   };
 }

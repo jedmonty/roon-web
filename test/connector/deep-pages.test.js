@@ -207,7 +207,7 @@ test("the Tracks page narrowed to an artist: only theirs, sorted and filtered as
   t.after(() => { tools.roon_tracks = kept; });
   srv.deep.ready = true;
   let who = "Kate Example";
-  tools.roon_tracks = (a) => ({ matched: a.artist ? { artist: who } : undefined, total: 1, rows: [{ key: "k1", title: "One", artist: "Kate Example", album: "A" }] });
+  tools.roon_tracks = (a) => ({ matched: a.artist ? { artist: who } : undefined, total: 1, rows: [{ key: "k1", title: "One", artist: "Kate Example", album: "A", file_size: 75282854 }] });
   const get = async (q) => (await api(env.base, `/api/favourites?${new URLSearchParams({ kind: "tracks", all: "1", ...q })}`)).body;
   const before = srv.deep.calls.length;
   assert.deepEqual((await get({ artist: "Kate Example", sort: "album", asc: "0", q: "one" })).rows.map((x) => x.key), ["k1"]);
@@ -216,5 +216,7 @@ test("the Tracks page narrowed to an artist: only theirs, sorted and filtered as
   who = "Kate Example & Friends";
   const other = await get({ artist: "Kate" });
   assert.deepEqual([other.total, other.rows], [0, []]);
-  assert.equal((await get({})).total, 1, "the whole list isn't narrowed");
+  const whole = await get({});
+  assert.equal(whole.total, 1, "the whole list isn't narrowed");
+  assert.equal(whole.rows[0].size, 75282854, "the size of its file, in bytes");
 });

@@ -71,6 +71,19 @@ test("an album's review is behind a blind too; year, label and genres stay visib
   assert.match(c.text("#deepBlind"), /A classic\./);
 });
 
+test("a long text is set in columns, as many as it fills; an artist's facts are on a line above it", async (t) => {
+  const c = await bootClient({ routes: { ...routes, "/api/deep/artist": () => ({ ...deepArtist, active_since: 1994 }) } });
+  t.after(c.close);
+  const cols = (n) => c.run(`longTextHTML({ text: "x".repeat(${n}) }, "Review")`).match(/--cols:(\d+)"/)[1];
+  assert.deepEqual([1, 700, 701, 2100, 6000].map(cols), ["1", "1", "2", "3", "5"], "a short one isn't spread thin");
+  c.run(artistPage);
+  await c.until(() => c.$("#deepBlind .facts"));
+  assert.deepEqual([...c.$("#deepBlind").children].map((e) => e.className), ["facts", "longtext"]);
+  assert.deepEqual(c.$$(".facts div").map((e) => [e.querySelector("dt").textContent, e.querySelector("dd").textContent]), [["From", "London"], ["Active since", "1994"]]);
+  const css = fs.readFileSync(path.join(__dirname, "../../public/app.css"), "utf8");
+  assert.match(css, /\.lt-body \{ max-width: max\(820px, var\(--cols, 1\) \* 560px\); columns: 400px var\(--cols, 1\);/);
+});
+
 test("no biography: the note shows without a blind; the genres keep their row", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes: { "/api/deep/artist": () => ({ ...deepArtist, bio: null }) } });
   t.after(c.close);

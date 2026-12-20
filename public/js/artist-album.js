@@ -93,12 +93,16 @@ function renderFeaturing(page) {
 const chipsHTML = (genres) => genres && genres.length
   ? `<div class="chips">${genres.map((g) => `<button class="gchip" data-action="open-genre-name" data-name="${esc(g)}" title="Go to ${esc(g)}">${esc(g)}</button>`).join("")}</div>` : "";
 
+// Long texts are set in columns where there's room (app.css), but no more than the text fills:
+// a short one over the whole width would be a line or two in each.
+const TEXT_PER_COLUMN = 700; // characters, at least about ten lines
 function longTextHTML(t, label) {
   if (!t || !t.text) return "";
-  const paras = clean(t.text).split(/\n{2,}|\r?\n/).filter((p) => p.trim()).map((p) => `<p>${esc(p)}</p>`).join("");
+  const text = clean(t.text), cols = Math.min(5, Math.ceil(text.length / TEXT_PER_COLUMN) || 1);
+  const paras = text.split(/\n{2,}|\r?\n/).filter((p) => p.trim()).map((p) => `<p>${esc(p)}</p>`).join("");
   const by = [t.author, t.source].filter(Boolean).join(" · ");
   return `<div class="longtext">
-      <div class="lt-body">${paras}</div>
+      <div class="lt-body" style="--cols:${cols}">${paras}</div>
       ${by ? `<div class="lt-by">${esc(label)} by ${esc(by)}</div>` : ""}
     </div>`;
 }
@@ -118,12 +122,12 @@ const blindBodyHTML = (kind, inner) => `<div class="blind-body" id="deepBlind"${
 
 function artistInfoHTML(d) {
   const facts = [["From", d.from || d.country], ["Active since", d.active_since]].filter(([, v]) => v);
-  const factsHTML = facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "";
+  const factsHTML = facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : "";
   const hasBio = d.bio && d.bio.text;
   return `<section class="deep-info">
     ${deepRowHTML(hasBio ? blindBtnHTML("artist", "Biography") : "", d.genres)}
-    ${hasBio ? blindBodyHTML("artist", `<div class="deep-cols"><div>${longTextHTML(d.bio, "Biography")}</div>${factsHTML}</div>`)
-      : `<div class="deep-cols"><div><p class="deep-none">Roon has no biography for this artist.</p></div>${factsHTML}</div>`}
+    ${hasBio ? blindBodyHTML("artist", factsHTML + longTextHTML(d.bio, "Biography"))
+      : `${factsHTML}<p class="deep-none">Roon has no biography for this artist.</p>`}
   </section>`;
 }
 // The rest of an artist's info, shown below their own albums.

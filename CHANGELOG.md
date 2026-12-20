@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Reviews and biographies use a wide screen**: a longer text is set in two to four columns, like a newspaper, instead of one down the left. An artist's hometown and active years are on a line above it.
 - **The Settings page is grouped by what you're setting, and uses a wide screen**: everything about albums (what the list shows, its layout and order, and an album's page) is in one group, and likewise for artists, composers, tracks, Now Playing, and Home and Genres. The groups stand side by side, in up to four columns, and so do the versions at the top.
 - **Every genre photo has the look you chose**: the banner of a genre's page had its own version of each look, and with *Violet* it looked like *Faded colour*. The banner, with the covers and photos in it, now looks the same as the Genres page and *Genres for you* in all five looks. The genres on Discover follow the choice too; they were always in full colour.
 - **Albums, Artists and Composers use the full width of the screen**, at any width, instead of stopping at 2200 pixels with wide margins. A row holds as many covers as fit, up to about 16 on a 4K screen, where they're also a little larger.

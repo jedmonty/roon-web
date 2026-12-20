@@ -44,6 +44,7 @@ const rooms = require("./features/rooms");
 const mixes = require("./features/mixes");
 const lyrics = require("./features/lyrics");
 const queue = require("./features/queue");
+const queueEarlier = require("./features/queue-earlier");
 const undo = require("./features/undo");
 const playlists = require("./features/playlists");
 
@@ -83,6 +84,7 @@ const roon = new RoonApi({
     state.transport.subscribe_zones((cmd, data) => {
       if (cmd === "Subscribed") {
         state.zones.clear();
+        history.missedSome();
         for (const z of data.zones || []) observeZone(z);
         broadcast({ type: "zones", zones: [...state.zones.values()] });
         broadcast({ type: "devices", devices: nowPlaying.devicesByZoneId() });
@@ -137,7 +139,7 @@ app.use(system.guard);
 app.use(compression());
 app.use(express.json());
 app.use(staticFiles(path.join(ROOT, "public")));
-for (const f of [system, browse, search, images, historyPages, genres, nowPlaying, deepPages, extras, library, hearts, folders, transport, rooms, queue, undo, playlists, mixes, lyrics]) {
+for (const f of [system, browse, search, images, historyPages, genres, nowPlaying, deepPages, extras, library, hearts, folders, transport, rooms, queue, queueEarlier, undo, playlists, mixes, lyrics]) {
   app.use(f.router);
 }
 

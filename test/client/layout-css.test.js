@@ -48,6 +48,25 @@ test("the Genres mosaic grows to 6 then 8 columns, one wide tile per row", () =>
   assert.match(css, /@media \(min-width: 2000px\) \{\s*\.page\.wide \.genre-grid \{ grid-template-columns: repeat\(8,[\s\S]*?nth-child\(7n\+4\) \{ grid-column: span 2;/);
 });
 
+test("genre photos: every look offered in Settings has its styles, and only Violet and Warm colour them", () => {
+  const offered = [...fs.readFileSync(path.join(__dirname, "..", "..", "public", "js", "choices.js"), "utf8").match(/id: "genrephotos"[\s\S]*?list: \(\) => (\[\[.*?\]\])/)[1].matchAll(/\["(\w+)",/g)].map((m) => m[1]);
+  const looks = Object.fromEntries([...css.matchAll(/:root\[data-genre-photos="(\w+)"\] :is\(\.gfy-grid, \.genre-hero\) \{([^}]*)\}/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(Object.keys(looks).sort(), offered.filter((x) => x !== "bw").sort());
+  const normal = /\n\.gfy-grid, \.genre-hero \{([^}]*)\}/.exec(css)[1]; // black and white
+  const of = (block, name) => (new RegExp(`--gp-${name}: ([^;]*);`).exec(block) || new RegExp(`--gp-${name}: ([^;]*);`).exec(normal))[1];
+  for (const n of ["photo", "tint", "blend", "shade", "ink", "empty", "top", "dark"]) {
+    assert.ok(of(normal, n), `black and white sets ${n}`);
+    assert.match(css, new RegExp(`var\\(--gp-${n}\\)`), `${n} is used`);
+  }
+  assert.deepEqual(["photo", "top"].map((n) => /grayscale\(1\)/.test(of(normal, n))), [true, true]);
+  assert.equal(of(normal, "tint"), "transparent");
+  for (const grey of [normal, looks.colour]) { // greys only: no tint of its own
+    for (const [, r, g, b] of grey.matchAll(/rgba\((\d+), (\d+), (\d+)/g)) assert.ok(r === g && g === b, `${r}, ${g}, ${b} is a grey`);
+  }
+  for (const look of ["faded", "colour"]) assert.doesNotMatch(of(looks[look], "photo") + of(looks[look], "top"), /grayscale|sepia/, `${look} keeps the photo's colours`);
+  assert.equal(of(looks.violet, "tint"), "rgba(122, 112, 210, .38)", "Violet is the look it always had");
+});
+
 test("cover strips (Home, genre pages) fit whole covers: 3 to 11 across", () => {
   const ns = [...css.matchAll(/\.home \.strip, \.genre-page \.strip \{ --n: (\d+);/g)].map((m) => Number(m[1]));
   assert.deepEqual(ns, [3, 4, 5, 6, 7, 8, 9, 10, 11]);
@@ -96,6 +115,13 @@ test("zones panel: volume and buttons go beside the zone where there's space, be
   assert.match(css, /\n\.popover\.zones \{ width: min\(380px, calc\(100vw - 24px\)\);/);
   assert.match(css, /\n\.room \{ padding: 4px 0 10px; \}/, "one under the other otherwise");
   assert.match(css, /\.zitem \.zname \{ display: flex; \}/, "a long zone name is cut short, not run over the play button");
+});
+
+test("DSP popup: the engine's parts go beside the presets where there's space; without parts it stays narrow", () => {
+  const wide = /@media \(min-width: 700px\) \{\n  \.popover\.dsp([\s\S]*?)\n\}/.exec(css)[1];
+  assert.match(wide, /^:has\(\.dsp-parts\) \{ width: 660px; max-width: none; \}/);
+  assert.match(wide, /\.dsp-cols:has\(\.dsp-parts\) \{ display: grid; grid-template-columns: 280px minmax\(0, 1fr\); \}/);
+  assert.match(css, /\n\.popover\.dsp \{ min-width: 260px; max-width: min\(340px, calc\(100vw - 24px\)\); \}/);
 });
 
 const phoneCss = [...css.matchAll(/@media \(max-width: 820px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");

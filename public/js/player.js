@@ -278,13 +278,13 @@ function dspValuesText(values) {
 }
 function dspPartsHTML(d, dis) {
   if (!d.parts || !d.parts.length) return "";
-  return `<div class="pop-title">Parts</div>` + d.parts.map((p) => {
+  return `<div class="dsp-parts"><div class="pop-title">Parts</div>${d.parts.map((p) => {
     const name = dspPartName(p.part), detail = dspValuesText(p.values);
     const inner = `<span class="dsp-part">${esc(name)}${detail ? `<small>${esc(detail)}</small>` : ""}</span><span class="dsp-pill${p.on ? " on" : ""}">${p.on ? "On" : "Off"}</span>`;
     return p.can_switch
       ? `<button class="menu-item dsp-toggle" data-dsp-part="${esc(p.part)}" role="switch" aria-checked="${p.on}" ${dis}>${inner}</button>`
       : `<div class="dsp-fixed dsp-toggle">${inner}</div>`;
-  }).join("") + (d.on ? "" : `<div class="dsp-note">The DSP engine is off, so none of these are in use.</div>`);
+  }).join("")}${d.on ? "" : `<div class="dsp-note">The DSP engine is off, so none of these are in use.</div>`}</div>`;
 }
 function dspPanelHTML(z, d, busy) {
   const head = `<div class="pop-title">DSP · ${esc(z.display_name)}</div>`;
@@ -303,7 +303,8 @@ function dspPanelHTML(z, d, busy) {
     !d.on && d.presets.length ? "Loading a preset turns DSP on in Roon if the preset has it on." : "",
     d.grouped ? `Grouped zone: this is ${esc(d.output || "the first output")}’s DSP.` : "",
   ].filter(Boolean).map((t) => `<div class="dsp-note">${t}</div>`).join("");
-  return head + toggle + presets + dspPartsHTML(d, dis) + notes;
+  // (The two sit side by side in a wide window: app.css)
+  return `${head}<div class="dsp-cols"><div>${toggle}${presets}</div>${dspPartsHTML(d, dis)}</div>${notes}`;
 }
 function refreshDspPanel(z, busy) {
   if (S.pop && S.pop.kind === "dsp" && zone() === z && patch(popEl, dspPanelHTML(z, Player.dsp[z.zone_id], busy))) positionPopover(S.pop.anchor);

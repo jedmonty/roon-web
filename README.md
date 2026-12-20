@@ -20,7 +20,7 @@ A browser remote for Roon, for desktop and phone, modelled on Roon's own app. A 
 - **Album, artist, composer and genre pages** with Roon's reviews and biographies, credits, appearances and similar artists, and a heart to add an album, artist, composer or the playing track to your Roon favourites.
 - **Sortable tables** for Tracks, History and playlists, with play counts, last played, year and format (headings stay pinned as you scroll, and a click on a row opens its menu), plus a favourites filter on Albums, Artists, Composers and Tracks, and an A–Z jump and a filter box for long lists.
 - **Your real Roon play history**, with how much of each track was heard, sortable by any column.
-- **Full playback control**: Play Now, Add Next, Queue, Start Radio and Play From Here; *Add to playlist* in a track's menu; a seek bar drawn from Roon's real waveform; a queue you can reorder, trim or clear; and *Undo* when Play Now has replaced it.
+- **Full playback control**: Play Now, Add Next, Queue, Start Radio and Play From Here; *Add to playlist* in a track's menu; a seek bar drawn from Roon's real waveform; a queue you can reorder, trim or clear, with what was played or skipped earlier; and *Undo* when Play Now has replaced it.
 - **Every zone in one panel**: play/pause and volume for each, move the music from one to another, group them, and a sleep timer.
 - **Now Playing** full screen, with lyrics that follow the music, an artist photo slideshow and a quiet mode.
 - **Signal path and DSP**: Roon's signal path for the playing track, and the zone's MUSE DSP: switch presets, or any one part (headroom, crossfeed, EQ …), and see each part's values.
@@ -80,7 +80,7 @@ or download the ZIP from the GitHub page (*Code → Download ZIP*), unpack it, a
 npm install
 ```
 
-This takes a minute or two and needs the internet. Near the end it applies a small patch to Deep Roon (`lib/deep-roon-patch.js`, for favourite artists and hearts) and prints `deep-roon-mcp patch: artist filter patched, hearts patched`. Warnings are harmless: about deprecated packages, `npm audit` vulnerabilities in packages the tests use, or (npm 12) *install scripts blocked* for sharp, which comes ready-built. If npm stops with `EALLOWREMOTE`, the hidden `.npmrc` file didn't come with the code: see [Installing](TROUBLESHOOTING.md#npm-error-eallowremote). (On Windows, if PowerShell says *running scripts is disabled*, type `npm.cmd install` and `npm.cmd start` instead: see [Installing](TROUBLESHOOTING.md#windows-running-scripts-is-disabled).)
+This takes a minute or two and needs the internet. Near the end it applies a small patch to Deep Roon (`lib/deep-roon-patch.js`, for favourite artists, hearts and the queue's *Played earlier*) and prints `deep-roon-mcp patch: artist filter patched, hearts patched, earlier queue patched`. Warnings are harmless: about deprecated packages, `npm audit` vulnerabilities in packages the tests use, or (npm 12) *install scripts blocked* for sharp, which comes ready-built. If npm stops with `EALLOWREMOTE`, the hidden `.npmrc` file didn't come with the code: see [Installing](TROUBLESHOOTING.md#npm-error-eallowremote). (On Windows, if PowerShell says *running scripts is disabled*, type `npm.cmd install` and `npm.cmd start` instead: see [Installing](TROUBLESHOOTING.md#windows-running-scripts-is-disabled).)
 
 **4. Start the connector:**
 
@@ -125,6 +125,7 @@ Every one of these is remembered **per browser** (each phone or computer keeps i
 | **Banner size** on album and artist pages | Small button in the banner's bottom-right corner | Full, 35% smaller, half that; albums and artists each keep their own |
 | **Review / Biography** on album and artist pages | *Review* or *Biography* button at the start of the genre row | Shown or folded away (folded at first); albums and artists each keep their own |
 | **Allow wide screen layouts** | Settings page | On (at first): album and artist pages show a large cover or photo beside the list when the window has room (at least 1200 pixels wide, and 4:3 or wider). Off: always the normal layout |
+| **Genre photos** | Settings page | Black and white (at first), violet, warm, faded colour or full colour: on the Genres page, in *Genres for you* and at the top of a genre's page |
 | **Large cover or photo** in the wide screen layout | Small button in the bottom-right corner of the cover or photo on album and artist pages | A large picture on the right half of the page (at first), on the left half, or the normal page; albums and artists each keep their own |
 | **Cover behind the list** on album and artist pages | Small picture button at the top right of the track list (albums) or album list (artists) | The album cover or artist photo faded behind the list, or not (off at first); albums and artists each keep their own |
 | **Now Playing cover size** | Small button in the corner of the Now Playing cover | Full, 35% smaller (the title and artist text too), or moved to the player bar together with the track details (click the bar's cover to bring them back) |

@@ -99,13 +99,31 @@ const pick = (c, id, v) => {
 test("Settings shows each choice as it was saved, or its default", async (t) => {
   const c = await openChoices(t, { storage: { "roonweb.hero.artist": "2", "roonweb.sidecover.album": "left", "roonweb.quiet": "on", "roonweb.fav.tracks": "on",
     "roonweb.sort.albums": '{"by":"released","asc":false}', "roonweb.recentSearches": '["abba","bach"]' } });
-  const want = { theme: "auto", wide: "on", zone: "z1", "hero-album": "0", "hero-artist": "2", "side-album": "left", "side-artist": "right", "art-album": "off", "blind-artist": "closed",
+  const want = { theme: "auto", wide: "on", genrephotos: "bw", zone: "z1", "hero-album": "0", "hero-artist": "2", "side-album": "left", "side-artist": "right", "art-album": "off", "blind-artist": "closed",
     npcover: "0", slideshow: "on", quiet: "on", "fav-albums": "off", "fav-tracks": "on", "sort-albums": "released", "order-albums": "desc", "sort-artists": "name", "order-tracks": "asc" };
   for (const [id, v] of Object.entries(want)) assert.equal(shown(c, id), v, id);
   assert.equal(c.text("#setRecent"), "2 remembered");
   c.click('[data-action="clear-recent"]');
   assert.equal(c.text("#setRecent"), "None remembered");
   assert.equal(c.window.localStorage.getItem("roonweb.recentSearches"), "[]");
+});
+
+test("genre photos: black and white until you choose; a choice shows at once and is there before the page is drawn next time", async (t) => {
+  const c = await openChoices(t);
+  const look = () => c.document.documentElement.dataset.genrePhotos, saved = () => c.window.localStorage.getItem("roonweb.genrephotos");
+  assert.deepEqual([...c.$$('select[data-choice="genrephotos"] option')].map((o) => o.textContent), ["Black and white", "Violet", "Warm", "Faded colour", "Full colour"]);
+  assert.equal(look(), undefined);
+  for (const v of ["violet", "warm", "faded", "colour"]) {
+    pick(c, "genrephotos", v);
+    assert.deepEqual([look(), saved()], [v, v]);
+    const again = await bootClient({ storage: { "roonweb.genrephotos": v } });
+    assert.equal(again.document.documentElement.dataset.genrePhotos, v, "after a reload");
+    again.close();
+  }
+  pick(c, "genrephotos", "bw");
+  assert.deepEqual([look(), saved()], [undefined, "bw"]);
+  const odd = await openChoices(t, { storage: { "roonweb.genrephotos": "plaid" } });
+  assert.equal(shown(odd, "genrephotos"), "bw", "something else saved there is ignored");
 });
 
 test("a choice changed there is saved where the rest of the app reads it", async (t) => {

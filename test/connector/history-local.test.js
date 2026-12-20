@@ -100,3 +100,41 @@ test("the history is saved to the data folder and read back", () => {
   assert.equal(again.entries[0].title, "Dreams");
   assert.equal(again.nextId, 2);
 });
+
+/* ---------- gaps in the log (the queue panel's "Played earlier" needs to know) ---------- */
+
+const titled = (title, over = {}) => zone(over, { three_line: { line1: title, line2: "X", line3: "Y" } });
+const gaps = (h) => h.playsIn("z1").map((p) => [p.title, p.missed]).reverse();
+
+test("a play says whether others may have been missed before it: the first one seen, and the first after losing the Core", () => {
+  const h = fresh();
+  h.observeZone(titled("A"));
+  h.observeZone(titled("B"));
+  h.missedSome(); // paired again: still on B, so nothing was missed
+  h.observeZone(titled("B"));
+  h.observeZone(titled("C"));
+  h.missedSome(); // paired again: on something else
+  h.observeZone(titled("F"));
+  h.observeZone(titled("G"));
+  assert.deepEqual(gaps(h), [["A", true], ["B", false], ["C", false], ["F", true], ["G", false]]);
+});
+
+test("a zone first seen paused or stopped still has a gap before its first play; a zone that went away has one when it's back", () => {
+  const h = fresh();
+  h.observeZone({ ...zone(), state: "stopped", now_playing: null });
+  h.observeZone(titled("A", { state: "paused" }));
+  h.observeZone(titled("B"));
+  h.forgetZone("z1");
+  h.observeZone(titled("D"));
+  assert.deepEqual(gaps(h), [["B", true], ["D", true]]);
+});
+
+test("a zone's plays: newest first, only that zone's, with how much was heard", () => {
+  const h = fresh();
+  h.observeZone(titled("A"));
+  h.observeSeek("z1", 100);
+  h.observeZone({ ...titled("Elsewhere"), zone_id: "z2" });
+  h.observeZone(titled("B"));
+  assert.deepEqual(h.playsIn("z1").map((p) => [p.title, p.percent]), [["B", 0], ["A", 50]]);
+  assert.equal(h.playsIn("z1", 1).length, 1);
+});

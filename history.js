@@ -85,7 +85,8 @@ class History {
     };
   }
 
-  startEntry(zone, key, resume) {
+  // missed: tracks may have played unseen just before this one.
+  startEntry(zone, key, resume, missed = false) {
     const np = zone.now_playing;
     // After a server restart, keep counting the play that was already recorded.
     if (resume) {
@@ -99,6 +100,7 @@ class History {
       zone: zone.display_name,
       key,
       played: np.seek_position || 0,
+      missed, // (plays logged before this was noted have none: unknown)
       ...History.describe(np),
     };
     this.entries.unshift(entry);
@@ -113,10 +115,11 @@ class History {
     let z = this.zones.get(zone.zone_id);
     const firstSight = !z;
     if (!z || z.key !== key) {
-      z = { key, entry: null, lastSeek: np ? np.seek_position || 0 : 0, firstSight };
+      z = { key, entry: null, lastSeek: np ? np.seek_position || 0 : 0, firstSight, missed: !z || z.missed };
       this.zones.set(zone.zone_id, z);
     }
-    if (key && !z.entry && zone.state === "playing") z.entry = this.startEntry(zone, key, z.firstSight);
+    if (key && !z.entry && zone.state === "playing") z.entry = this.startEntry(zone, key, z.firstSight, z.missed);
+    if (z.entry) z.missed = false;
     if (np && np.seek_position != null) this.observeSeek(zone.zone_id, np.seek_position, zone);
   }
 
@@ -142,6 +145,20 @@ class History {
   }
 
   forgetZone(zoneId) { this.zones.delete(zoneId); }
+
+  // Paired with the Core again: what played meanwhile wasn't seen.
+  missedSome() { for (const z of this.zones.values()) z.missed = true; }
+
+  // The latest plays in a zone, newest first.
+  playsIn(zoneId, max = 300) {
+    const out = [];
+    for (const e of this.entries) {
+      if (e.zone_id !== zoneId) continue;
+      out.push({ title: e.title, percent: this.percent(e), missed: e.missed });
+      if (out.length >= max) break;
+    }
+    return out;
+  }
 
   percent(e) { return e.length ? Math.round((e.played / e.length) * 100) : null; }
 

@@ -45,14 +45,18 @@ function renderQueue() {
   // are redrawn only when they change (zone updates arrive often).
   if (!d.querySelector(".drawer-body")) {
     d.innerHTML = `<div class="drawer-head"><h2>Queue</h2><button class="icon-btn" data-action="close-queue" aria-label="Close queue">${icon("close")}</button></div>
-      <div class="queue-tools"></div><div class="drawer-body"></div>`;
+      <div class="queue-tools"></div><div class="drawer-body"><div class="q-earlier"></div><div class="q-list"></div></div>`;
   }
   patch(d.querySelector(".queue-tools"), `
       <span class="queue-count">${items ? (upNext ? `${upNext} up next` : st.auto_radio ? "Auto playing" : "Nothing up next") : ""}</span>
       <button class="qtool${st.shuffle ? " on" : ""}" data-action="setting" data-ctl="shuffle" aria-pressed="${!!st.shuffle}" title="Shuffle">${icon("shuffle")}<span>Shuffle</span></button>
       <button class="qtool${loop ? " on" : ""}" data-action="setting" data-ctl="loop" aria-pressed="${!!loop}" title="${loop === "loop_one" ? "Repeat one" : loop ? "Repeat all" : "Repeat off"}">${icon(loop === "loop_one" ? "loopone" : "loop")}<span>${loop === "loop_one" ? "Repeat one" : "Repeat"}</span></button>
       <button class="qtool clear${armed ? " armed" : ""}" data-action="clear-queue" ${upNext ? "" : "disabled"} title="Remove everything after the playing track">${icon("close")}<span>${armed ? "Tap again to clear" : "Clear"}</span></button>`);
-  if (!QueueEdit.drag) patch(d.querySelector(".drawer-body"), queueItemsHTML(items, 300, true));
+  if (!QueueEdit.drag) {
+    patchInPlace(d.querySelector(".q-earlier"), earlierHTML()); // queue-earlier.js
+    patch(d.querySelector(".q-list"), queueItemsHTML(items, 300, true));
+  }
+  askEarlier();
 }
 
 // Clearing takes two taps within a few seconds; the message that follows has an Undo.
@@ -76,7 +80,7 @@ async function clearQueue() {
 }
 function setQueueOpen(open) {
   $("#queueDrawer").hidden = !open;
-  if (open) { requestQueue(); renderQueue(); }
+  if (open) { QueueEarlier.askedFor = null; requestQueue(); renderQueue(); }
   renderTabs(); // phones: the Queue tab (tabs.js)
 }
 function toggleQueue() {

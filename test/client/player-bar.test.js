@@ -195,6 +195,7 @@ test("the DSP popup lists each part with its values, and switches one on its own
   await c.until(() => c.$("#popover [data-dsp-part]"));
   assert.deepEqual(c.$$("#popover .dsp-part").map((x) => x.textContent), ["Headroom managementGain: -3.0dB · Show Clipping: yes", "Sample rate conversionMax Rate: 192kHz", "New ThingLabel: <b>x</b>", "Headroom management"]);
   assert.equal(c.$$("#popover [data-dsp-part]").length, 3, "the second of two alike has no switch");
+  assert.deepEqual([...c.$("#popover .dsp-cols").children].map((b) => [...b.querySelectorAll(".pop-title")].map((x) => x.textContent)), [["Presets"], ["Parts"]], "two blocks, which a wide window puts side by side");
   c.click('#popover [data-dsp-part="headroom"]');
   await c.until(() => c.callsTo("/api/dsp", "POST").length);
   assert.deepEqual(c.callsTo("/api/dsp", "POST")[0].body, { zone_id: "z1", part: "headroom", enabled: false });

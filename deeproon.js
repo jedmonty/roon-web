@@ -85,8 +85,8 @@ class DeepRoon {
     if (!script) {
       try {
         script = path.join(path.dirname(require.resolve("deep-roon-mcp/package.json")), "dist", "deep-roon-mcp.js");
-        const r = require("./lib/deep-roon-patch").patchDeepRoon(script); // artist favourites
-        if (/unrecognised|failed/.test(r)) console.warn(`[deep-roon] artist favourites patch: ${r}`);
+        const r = require("./lib/deep-roon-patch").patchDeepRoon(script); // artist favourites, hearts, the earlier queue
+        if (/unrecognised|failed/.test(r)) console.warn(`[deep-roon] Roon Web’s additions: ${r}`);
       } catch {
         this.lastError = "deep-roon-mcp is not installed (run npm install)";
         console.warn(this.lastError);

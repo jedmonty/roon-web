@@ -264,7 +264,7 @@ test("the listening mosaic: every track, played or not, each as large as how oft
   assert.ok(sizes.every((v, i) => i === 0 || v <= sizes[i - 1] + 1e-9), "never larger than one played more");
   assert.ok(new Set(m.plays.filter(Boolean)).size === new Set(sizes.slice(0, 30).map((v) => v.toFixed(6))).size, "a size for every count of plays");
   assert.match(c.text(".page-sub"), /All 40 tracks, each as large as how often you’ve played it: 30 played, 10 never/);
-  assert.equal(c.$$(".lmosaic img").length, 0, "no covers");
+  assert.equal(c.$$(".lmosaic img").filter((im) => !im.closest(".lm-pop")).length, 0, "no covers (only its album's, pointed at)");
   // Colours from deep to light and soft to vivid, every hue; names in dark or white, whichever reads better
   const tints = JSON.parse(c.run(`JSON.stringify(Array.from({ length: 3000 }, (_, i) => mosaicTint("t" + i)))`)).map((t) => {
     const [h, s, l] = t.fill.match(/^hsl\((\d+) (\d+)% (\d+)%\)$/).slice(1).map(Number);
@@ -324,7 +324,7 @@ test("the treemap, on its own: exact areas, any shape, any number", async (t) =>
   assert.deepEqual(run([1, 2], 0, 100), [null, null], "no room: nothing");
 });
 
-test("pointing at a track: a card with its details, and a magnifier over small ones; a click opens its menu", async (t) => {
+test("pointing at a track: a card with its details, and a magnifier over small ones without a cover; a click opens its menu", async (t) => {
   const c = await openMosaic(t);
   const m = lm(c), r = m.rects[4];
   c.run("showMosaicTrack(cur(), 4, [20, 30])");
@@ -342,11 +342,15 @@ test("pointing at a track: a card with its details, and a magnifier over small o
   await c.until(() => c.$("#popover button"));
   assert.match(c.text("#popover"), /Tune 04/);
   c.run("closePopover()");
-  // So small, it's magnified
+  // So small: its album's cover, out of the mosaic; without one, it's magnified
   sizeMosaic(c, 160, 100);
   const small = lm(c).rects[39];
   assert.ok(Math.min(small.w, small.h) < 18, "a small one");
   c.run(`showMosaicTrack(cur(), 39, [${small.x}, ${small.y}])`);
+  assert.equal(c.$(".lm-lens").hidden, true, "its cover instead");
+  assert.equal(c.$(".lm-pop").hidden, false);
+  c.run(`showMosaicTrack(cur(), -1); cur().lm.rows[39].image_src = null; showMosaicTrack(cur(), 39, [${small.x}, ${small.y}])`);
+  assert.equal(c.$(".lm-pop").hidden, true, "no cover");
   assert.equal(c.$(".lm-lens").hidden, false, "magnified");
   assert.match(c.text(".lm-card"), /Tune 39/);
 });
@@ -554,4 +558,23 @@ test("Tracks is as wide as the window, its table and its mosaic, without the ima
   c.click('[data-action="tracks-mosaic"]');
   await c.until(() => c.$(".lmosaic"));
   assert.ok(c.$(".page.wide.full .lmosaic"));
+});
+
+test("pointing at a track in the listening mosaic pops out its album's cover, even over a large tile, with the card beside it", async (t) => {
+  const c = await openMosaic(t);
+  const m = lm(c), pop = () => c.$(".lm-pop");
+  c.run("showMosaicTrack(cur(), 0, [5, 5])");
+  assert.equal(pop().hidden, false, "the most played: its tile is large, but shows a colour, not the cover");
+  const src = pop().querySelector("img").getAttribute("src");
+  assert.equal(src, c.run("thumb(cur().lm.rows[0].image_src, 256)").replace(/256$/, src.split("=").pop()), "its album's cover");
+  const h = parseFloat(pop().style.height), r0 = m.rects[0];
+  assert.ok(Math.abs(h - Math.min(Math.max(r0.h * 1.12, 180), m.h * .4)) < .01, `a little taller than its tile, at most 2/5 of the mosaic: ${h}`);
+  assert.equal(c.$(".lm-lens").hidden, true);
+  const card = c.$(".lm-card"), x = parseFloat(pop().style.left), w = parseFloat(pop().style.width), cl = parseFloat(card.style.left);
+  assert.ok(cl >= x + w || cl + card.offsetWidth <= x, "the card beside it");
+  const last = m.rects.length - 1;
+  c.run(`showMosaicTrack(cur(), ${last}, [${m.rects[last].x + 1}, ${m.rects[last].y + 1}])`);
+  assert.notEqual(pop().querySelector("img").getAttribute("src"), src, "another's, for another");
+  c.run("showMosaicTrack(cur(), -1)");
+  assert.equal(pop().hidden, true, "gone with the pointer");
 });

@@ -277,12 +277,12 @@ const wallLetterHTML = (t, across) => `<div class="wl${t.letter.length > 1 ? " y
 // POP_OUT.least. In the picture's own shape (a: its width over its height), over the tile's middle and
 // inside the frame. tile and frame: { x, y, w, h }, measured alike. { x, y, w, h, ox, oy } (ox, oy: the
 // tile's middle in it, to grow from); null when that's no larger than the tile and the tile already shows
-// all of the picture (nothing more to see).
+// all of the picture (nothing more to see; shown false: the tile shows something else, a track's colour).
 const POP_OUT = { grow: 1.12, most: .4, least: 180, side: .9 };
-function popOutBox(tile, frame, a = 1) {
+function popOutBox(tile, frame, a = 1, shown = true) {
   let h = Math.min(Math.max(tile.h * POP_OUT.grow, POP_OUT.least), frame.h * POP_OUT.most), w = h * a;
   if (w > frame.w * POP_OUT.side) { w = frame.w * POP_OUT.side; h = w / a; }
-  if (h <= tile.h && w <= tile.w && Math.abs(tile.w / tile.h - a) < a * .03) return null;
+  if (shown && h <= tile.h && w <= tile.w && Math.abs(tile.w / tile.h - a) < a * .03) return null;
   const cx = tile.x + tile.w / 2, cy = tile.y + tile.h / 2;
   const x = Math.max(frame.x + 4, Math.min(frame.x + frame.w - w - 4, cx - w / 2));
   const y = Math.max(frame.y + 4, Math.min(frame.y + frame.h - h - 4, cy - h / 2));

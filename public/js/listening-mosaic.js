@@ -10,8 +10,9 @@
 // ones between them, another arrangement each time it's opened. A track is a light colour of its own, the same every
 // time, with its name where there's room; an album is its cover and an artist their photo (one without
 // is a colour with its name). Never played tracks are paler; covers and photos are as they are. Point at a
-// cover or photo and it comes out of the mosaic whole, larger, with a card beside it; point at a track for a card with its
-// details (over the smallest, a magnifier shows those around the pointer larger); click it for a larger
+// cover or photo, or a track (its album's cover), and that comes out of the mosaic whole, larger, with a
+// card beside it with its details (one without a picture: outlined, and over the smallest, a magnifier
+// shows those around the pointer larger); click it for a larger
 // card where you click: a track's album and artists, an album's own page and its artists, an artist's
 // page and tracks, with their pictures, to go to, and what to play. From the keyboard: Tab to the
 // mosaic, the arrow keys go from one to the next in order of plays, Enter opens the card. It keeps to
@@ -38,7 +39,7 @@ const LISTEN_MOSAIC = {
 // How each list is shown. sort: the order it's read in (they're put in order of plays here). pics: an
 // album's cover or an artist's photo on each (face: a photo's upper part, where faces usually are).
 const MOSAIC_KINDS = {
-  tracks: { unit: "track", sort: "most_played", asc: false,
+  tracks: { unit: "track", sort: "most_played", asc: false, pop: true, // (its tile a colour: pointed at, its album's cover)
     name: (t) => clean(t.title || ""), by: (t) => clean(t.artist || ""),
     sub: (t) => `${esc(clean(t.artist || ""))}${t.album ? ` · ${esc(clean(t.album))}` : ""}` },
   albums: { unit: "album", sort: "title", asc: true, pics: true,
@@ -576,7 +577,7 @@ async function drawPlaysMosaic(page) {
   page.lm = { kind, rows, focus: null, seed: Math.floor(Math.random() * 2 ** 31) }; // (another layout each time it's opened)
   const how = kind === "tracks" ? "how often you've played it" : kind === "composers" ? "how often you've played their music" : "how often you've played its tracks";
   el.innerHTML = `<canvas data-action="lm-open" tabindex="0" role="img" aria-label="Your ${fmtNum(rows.length)} ${units}, each as large as ${how}. Arrow keys go from one to the next, Enter opens its card; plus and minus zoom, 0 shows all of it."></canvas>
-    <div class="lm-now" hidden></div><div class="lm-hi" hidden></div><canvas class="lm-lens" hidden aria-hidden="true"></canvas>${K.pics ? `<div class="lm-pop" hidden aria-hidden="true"><img alt=""></div>` : ""}<div class="lm-card" hidden></div><div class="lm-at"></div>${zoomControlsHTML()}<p class="lm-live sr-only" aria-live="polite"></p>`;
+    <div class="lm-now" hidden></div><div class="lm-hi" hidden></div><canvas class="lm-lens" hidden aria-hidden="true"></canvas>${K.pics || K.pop ? `<div class="lm-pop" hidden aria-hidden="true"><img alt=""></div>` : ""}<div class="lm-card" hidden></div><div class="lm-at"></div>${zoomControlsHTML()}<p class="lm-live sr-only" aria-live="polite"></p>`;
   const sub = view.querySelector(".page-sub");
   if (sub) sub.textContent = `${rows.length < all ? `The ${fmtNum(rows.length)} played most of ${fmtNum(all)} ${units}` : `All ${fmtNum(rows.length)} ${mosaicAll(page) ? "" : "favourite "}${units}`}, each as large as ${how.replace("'", "’")}: ${fmtNum(played)} played, ${fmtNum(rows.length - played)} never${K.pics ? "" : " (paler)"}`;
   watchMosaic(page, el);
@@ -736,7 +737,7 @@ function showMosaicTrack(page, i, at, byKeys = false) {
 function showMosaicPop(page, pop, r, t, i) {
   const lm = page.lm, b = inBox(lm, r), have = loadedPic(t.image_src, PIC_SIZES[PIC_SIZES.length - 1]);
   const shapes = lm.shapes || (lm.shapes = new Map()); // (each picture's, once seen)
-  const guess = popOutBox(b, mosaicFrame(lm), shapes.get(i) || picAspect(have) || 1);
+  const guess = popOutBox(b, mosaicFrame(lm), shapes.get(i) || picAspect(have) || 1, kindOf(lm).pics);
   if (!guess) return null; // (all of it's seen already)
   const want = PIC_SIZES.find((s) => s >= Math.max(guess.w, guess.h) * (window.devicePixelRatio || 1)) || PIC_SIZES[PIC_SIZES.length - 1];
   const img = pop.querySelector("img"), had = loadedPic(t.image_src, want), url = thumb(t.image_src, want), fresh = pop.dataset.i !== String(i);
@@ -764,7 +765,7 @@ function showMosaicPop(page, pop, r, t, i) {
 }
 const mosaicFrame = (lm) => ({ x: 0, y: 0, w: lm.w, h: lm.h });
 function placePop(pop, lm, b, a) {
-  const p = popOutBox(b, mosaicFrame(lm), a);
+  const p = popOutBox(b, mosaicFrame(lm), a, kindOf(lm).pics);
   if (!p) { pop.hidden = true; pop.dataset.i = ""; return null; }
   Object.assign(pop.style, { left: `${p.x}px`, top: `${p.y}px`, width: `${p.w}px`, height: `${p.h}px`, transformOrigin: `${p.ox}px ${p.oy}px` });
   return p;

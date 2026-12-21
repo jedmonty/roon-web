@@ -16,6 +16,8 @@
 // mosaic, the arrow keys go from one to the next in order of plays, Enter opens the card. It keeps to
 // the list's filters (favourites only, a genre's albums, one artist's tracks) and redraws as the window
 // changes size. It's drawn on a canvas: thousands of rectangles, most of them a few pixels across.
+// It zooms (the wheel, a pinch, the buttons in its corner, or + − 0): zoomed in, the small ones get their
+// names and sharper pictures, and a drag moves it about. The layout stays; only where it's seen changes.
 
 const LISTEN_MOSAIC = {
   most: 20000,  // at most (the most played, when there are more)
@@ -30,6 +32,7 @@ const LISTEN_MOSAIC = {
   groupPx: 36,     // …or is this small either way
   first: .7,       // how often the part with the largest comes first
   loads: 8,     // pictures loaded at once
+  pixels: 40e6, // pictures kept, in pixels (about 160MB): the oldest not on show go first
 };
 // How each list is shown. sort: the order it's read in (they're put in order of plays here). pics: an
 // album's cover or an artist's photo on each (face: a photo's upper part, where faces usually are).
@@ -222,8 +225,115 @@ function treemap(weights, x, y, w, h) {
 // Which one is at this point of the mosaic (its own pixels), or -1
 function mosaicIndexAt(lm, px, py) {
   if (!lm || !lm.rects) return -1;
-  return lm.rects.findIndex((r) => r && px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h);
+  const z = lmZoom(lm), x = (px - z.x) / z.s, y = (py - z.y) / z.s;
+  return lm.rects.findIndex((r) => r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
 }
+
+/* ---------- zoom ---------- */
+
+// lm.z: zoomed in z.s times (1: all of it) and moved z.x, z.y pixels (never past an edge). The layout's
+// rectangles stay as they are; onScreen says where one is seen.
+const ZOOM = {
+  tile: 150,    // the furthest in: until the smallest is about this many pixels across…
+  least: 4, most: 50, // …but at least, and at most, this many times
+  step: 2,      // a button or key
+  wheel: .003, pinch: .01, // per pixel of the wheel's turn (pinch: a trackpad's, which comes as the wheel with Ctrl)
+  drag: 4,      // pixels the pointer moves before it's a drag, not a click
+  settle: 150,  // ms after the last move before the pictures for the new view are asked for
+  ms: 160,      // a button's or key's zoom, animated
+};
+const lmZoom = (lm) => lm.z || (lm.z = { s: 1, x: 0, y: 0 });
+function onScreen(lm, r) {
+  if (!r) return null;
+  const z = lmZoom(lm);
+  return { x: r.x * z.s + z.x, y: r.y * z.s + z.y, w: r.w * z.s, h: r.h * z.s };
+}
+const seen = (lm, q) => !!q && q.x < lm.w && q.y < lm.h && q.x + q.w > 0 && q.y + q.h > 0;
+// The part of q inside the mosaic (for outlines)
+function inBox(lm, q) {
+  const x = Math.max(0, q.x), y = Math.max(0, q.y);
+  return { x, y, w: Math.min(lm.w, q.x + q.w) - x, h: Math.min(lm.h, q.y + q.h) - y };
+}
+function mostZoom(lm) {
+  let m = Infinity;
+  for (const r of lm.rects) if (r) m = Math.min(m, r.w, r.h);
+  return Math.max(ZOOM.least, Math.min(ZOOM.most, ZOOM.tile / Math.max(m, .01)));
+}
+// Kept to what there is: never smaller than all of it, never moved off an edge
+function fitZoom(lm, z) {
+  const s = Math.max(1, Math.min(lm.most || ZOOM.most, z.s));
+  return { s, x: Math.min(0, Math.max(lm.w - lm.w * s, z.x)), y: Math.min(0, Math.max(lm.h - lm.h * s, z.y)) };
+}
+// Zoomed `by` times around [px, py], which stays where it is
+function zoomAround(lm, by, px, py) {
+  const z = lmZoom(lm), s = Math.max(1, Math.min(lm.most || ZOOM.most, z.s * by)), k = s / z.s;
+  return fitZoom(lm, { s, x: px - (px - z.x) * k, y: py - (py - z.y) * k });
+}
+// To `to`, at once or animated; then the pictures for it
+function setZoom(page, to, animate = false) {
+  const lm = page.lm;
+  cancelAnimationFrame(Mosaic.anim);
+  const from = { ...lmZoom(lm) }, t0 = performance.now(), quick = !animate || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const step = (now) => {
+    const t = quick ? 1 : Math.min(1, (now - t0) / ZOOM.ms), e = 1 - (1 - t) ** 3;
+    lm.z = t >= 1 ? to : fitZoom(lm, { s: from.s * (to.s / from.s) ** e, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e });
+    drawMosaicView(page);
+    if (t < 1) Mosaic.anim = requestAnimationFrame(step);
+    else settleZoom(page);
+  };
+  step(t0);
+}
+// A button or key: around the one chosen from the keys, if it's in sight, else the middle
+function zoomBy(page, by) {
+  const lm = page.lm, f = lm.focus != null && onScreen(lm, lm.rects[lm.focus]);
+  const [cx, cy] = seen(lm, f) ? [f.x + f.w / 2, f.y + f.h / 2] : [lm.w / 2, lm.h / 2];
+  setZoom(page, by === "fit" ? { s: 1, x: 0, y: 0 } : zoomAround(lm, by === "in" ? ZOOM.step : 1 / ZOOM.step, cx, cy), true);
+}
+// Drawn again at the next frame (once however often it's asked), with the card for what's under the
+// pointer at `at`; the pictures once it's still
+function queueDraw(page, at) {
+  Mosaic.at = at;
+  if (Mosaic.queued) return;
+  Mosaic.queued = true;
+  requestAnimationFrame(() => {
+    Mosaic.queued = false;
+    if (!page.lm || !page.lm.rects) return;
+    drawMosaicView(page);
+    const p = Mosaic.at;
+    if (p) showMosaicTrack(page, mosaicIndexAt(page.lm, p[0], p[1]), p);
+    settleZoom(page);
+  });
+}
+function settleZoom(page) {
+  clearTimeout(Mosaic.settle);
+  Mosaic.settle = setTimeout(() => { if (cur() === page && page.lm) wantPics(page); }, ZOOM.settle);
+}
+// From the keys: moved to bring i into sight, when it isn't
+function keepInView(page, i) {
+  const lm = page.lm, q = onScreen(lm, lm.rects[i]);
+  if (!q || (q.x >= 0 && q.y >= 0 && q.x + q.w <= lm.w && q.y + q.h <= lm.h)) return;
+  const z = lmZoom(lm);
+  lm.z = fitZoom(lm, { s: z.s, x: z.x + lm.w / 2 - (q.x + q.w / 2), y: z.y + lm.h / 2 - (q.y + q.h / 2) });
+  drawMosaicView(page);
+  settleZoom(page);
+}
+const zoomControlsHTML = () => `<div class="lm-zoom" role="group" aria-label="Zoom">
+    <button data-action="lm-zoom" data-by="out" aria-disabled="true" aria-label="Zoom out" title="Zoom out (−)">${icon("minus")}</button><span class="lm-z-at">1×</span><button data-action="lm-zoom" data-by="in" aria-label="Zoom in" title="Zoom in (+)">${icon("plus")}</button><button class="lm-z-fit" data-action="lm-zoom" data-by="fit" aria-disabled="true" aria-label="Show all of it" title="Show all of it (0)">Fit</button></div>`;
+// The buttons, and how far in it is
+function showZoom(page) {
+  const lm = page.lm, box = view.querySelector(".lmosaic"), el = box && box.querySelector(".lm-zoom");
+  if (!lm || !el) return;
+  const s = lmZoom(lm).s, out = s <= 1.001;
+  el.querySelector(".lm-z-at").textContent = `${s < 9.95 ? Math.round(s * 10) / 10 : Math.round(s)}×`;
+  el.querySelector('[data-by="out"]').setAttribute("aria-disabled", String(out));
+  el.querySelector('[data-by="fit"]').setAttribute("aria-disabled", String(out));
+  el.querySelector('[data-by="in"]').setAttribute("aria-disabled", String(s >= (lm.most || ZOOM.most) - .001));
+  box.classList.toggle("zoomed", !out);
+}
+ACTIONS["lm-zoom"] = (btn) => {
+  const page = cur();
+  if (page && page.lm && page.lm.rects && btn.getAttribute("aria-disabled") !== "true") zoomBy(page, btn.dataset.by);
+};
 
 /* ---------- pictures ---------- */
 
@@ -241,16 +351,30 @@ function loadedPic(src, size) {
   }
   return best;
 }
-// The pictures this layout wants and hasn't got, in order (replacing what an earlier one wanted)
+// The pictures in sight wants and hasn't got, in order (replacing what was wanted before); the oldest
+// of the rest forgotten past LISTEN_MOSAIC.pixels
 function wantPics(page) {
   const lm = page.lm;
   Pics.queue = [];
-  if (!lm || !kindOf(lm).pics) return;
+  if (!lm || !lm.rects || !kindOf(lm).pics) return;
+  const keep = new Set();
   lm.rects.forEach((r, i) => {
-    const t = lm.rows[i];
-    if (r && t.image_src && Math.min(r.w, r.h) >= LISTEN_MOSAIC.pic) wantPic(page, t.image_src, picSize(r));
+    const t = lm.rows[i], q = onScreen(lm, r);
+    if (!seen(lm, q) || !t.image_src || Math.min(q.w, q.h) < LISTEN_MOSAIC.pic) return;
+    const size = picSize(q);
+    keep.add(`${t.image_src}@${size}`);
+    wantPic(page, t.image_src, size);
   });
+  forgetPics(keep);
   pumpPics();
+}
+function forgetPics(keep) {
+  let px = 0;
+  for (const p of Pics.cache.values()) px += p.px || 0;
+  for (const [k, p] of Pics.cache) {
+    if (px <= LISTEN_MOSAIC.pixels) break;
+    if (p.ok && !keep.has(k)) { px -= p.px; Pics.cache.delete(k); }
+  }
 }
 function wantPic(page, src, size, first = false) {
   const k = `${src}@${size}`;
@@ -260,10 +384,10 @@ function pumpPics() {
   while (Pics.busy < LISTEN_MOSAIC.loads && Pics.queue.length) {
     const { page, src, size, k } = Pics.queue.shift();
     if (Pics.cache.has(k)) continue;
-    const im = new Image(), entry = { im, ok: null };
+    const im = new Image(), entry = { im, ok: null, px: size * size };
     Pics.cache.set(k, entry);
     Pics.busy++;
-    const done = (ok) => { entry.ok = ok; Pics.busy--; if (ok) drawPicTiles(page, src); pumpPics(); };
+    const done = (ok) => { entry.ok = ok; if (!ok) entry.px = 0; Pics.busy--; if (ok) drawPicTiles(page, src); pumpPics(); };
     im.addEventListener("load", () => done(true));
     im.addEventListener("error", () => done(false));
     im.decoding = "async";
@@ -277,7 +401,10 @@ function drawPicTiles(page, src) {
   if (!ctx) return;
   const dpr = window.devicePixelRatio || 1;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  lm.rects.forEach((r, i) => { if (r && lm.rows[i].image_src === src) drawMosaicTile(ctx, r, lm.rows[i], lm, Mosaic.fonts); });
+  lm.rects.forEach((r, i) => {
+    const q = lm.rows[i].image_src === src && onScreen(lm, r);
+    if (seen(lm, q)) drawMosaicTile(ctx, q, lm.rows[i], lm, Mosaic.fonts);
+  });
 }
 // The picture, filling x, y, w, h and cut to fit (a photo from nearer its top)
 function drawCover(ctx, im, x, y, w, h, face) {
@@ -359,24 +486,39 @@ function drawMosaicTile(ctx, r, t, lm, fonts, gap = r.w > 5 && r.h > 5 ? LISTEN_
   }
   dim(); // (one without its picture too, among the dimmed ones)
 }
-// Lay it out for the mosaic's size (again only when that changed) and draw it
+// Lay it out for the mosaic's size (again only when that changed, zoomed in as far, around the same
+// place) and draw it
 function paintMosaic(page) {
   const box = cur() === page && view.querySelector(".lmosaic"), lm = page.lm;
   const canvas = box && box.querySelector("canvas");
   if (!canvas || !lm) return;
   const { width: w, height: h } = box.getBoundingClientRect();
   if (w < 40 || h < 40) return;
-  if (lm.w !== w || lm.h !== h) Object.assign(lm, { w, h, rects: mosaicLayout(lm.rows.map(mosaicWeight), 0, 0, w, h, lm.seed) });
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
+  if (lm.w !== w || lm.h !== h) {
+    const z = lmZoom(lm), mid = lm.w ? [(lm.w / 2 - z.x) / z.s / lm.w, (lm.h / 2 - z.y) / z.s / lm.h] : [.5, .5];
+    Object.assign(lm, { w, h, rects: mosaicLayout(lm.rows.map(mosaicWeight), 0, 0, w, h, lm.seed) });
+    lm.most = mostZoom(lm);
+    lm.z = fitZoom(lm, { s: z.s, x: w / 2 - mid[0] * w * z.s, y: h / 2 - mid[1] * h * z.s });
+  }
+  const dpr = window.devicePixelRatio || 1, cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+  if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
   Mosaic.fonts = { serif: cssFont("--serif"), sans: cssFont("--sans") };
-  lm.rects.forEach((r, i) => r && drawMosaicTile(ctx, r, lm.rows[i], lm, Mosaic.fonts));
+  drawMosaicView(page);
   wantPics(page);
+}
+// Draw what's in sight (and the outlines, card and buttons with it)
+function drawMosaicView(page) {
+  const lm = page.lm, canvas = cur() === page && lm && lm.rects && view.querySelector(".lmosaic > canvas");
+  const ctx = canvas && canvas.getContext("2d");
+  if (!ctx) return;
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, lm.w, lm.h);
+  lm.rects.forEach((r, i) => {
+    const q = onScreen(lm, r);
+    if (seen(lm, q)) drawMosaicTile(ctx, q, lm.rows[i], lm, Mosaic.fonts);
+  });
+  showZoom(page);
   markMosaicPlaying();
   if (lm.focus != null) showMosaicTrack(page, lm.focus, null);
 }
@@ -404,8 +546,8 @@ async function drawPlaysMosaic(page) {
   if (!rows.length) { page.lm = null; el.innerHTML = `<div class="empty"><p>No ${units} here to show.</p></div>`; return; }
   page.lm = { kind, rows, focus: null, seed: Math.floor(Math.random() * 2 ** 31) }; // (another layout each time it's opened)
   const how = kind === "tracks" ? "how often you've played it" : "how often you've played its tracks";
-  el.innerHTML = `<canvas data-action="lm-open" tabindex="0" role="img" aria-label="Your ${fmtNum(rows.length)} ${units}, each as large as ${how}. Arrow keys go from one to the next, Enter opens its card."></canvas>
-    <div class="lm-now" hidden></div><div class="lm-hi" hidden></div><canvas class="lm-lens" hidden aria-hidden="true"></canvas><div class="lm-card" hidden></div><div class="lm-at"></div><p class="lm-live sr-only" aria-live="polite"></p>`;
+  el.innerHTML = `<canvas data-action="lm-open" tabindex="0" role="img" aria-label="Your ${fmtNum(rows.length)} ${units}, each as large as ${how}. Arrow keys go from one to the next, Enter opens its card; plus and minus zoom, 0 shows all of it."></canvas>
+    <div class="lm-now" hidden></div><div class="lm-hi" hidden></div><canvas class="lm-lens" hidden aria-hidden="true"></canvas><div class="lm-card" hidden></div><div class="lm-at"></div>${zoomControlsHTML()}<p class="lm-live sr-only" aria-live="polite"></p>`;
   const sub = view.querySelector(".page-sub");
   if (sub) sub.textContent = `${rows.length < all ? `The ${fmtNum(rows.length)} played most of ${fmtNum(all)} ${units}` : `All ${fmtNum(rows.length)} ${page.all ? "" : "favourite "}${units}`}, each as large as ${how.replace("'", "’")}: ${fmtNum(played)} played, ${fmtNum(rows.length - played)} never (${K.pics ? "dimmed" : "paler"})`;
   watchMosaic(page, el);
@@ -424,16 +566,89 @@ function watchMosaic(page, el) {
   }) : null;
   if (Mosaic.watch) Mosaic.watch.observe(el);
   const canvas = el.querySelector("canvas"), spot = (e) => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  // The wheel (or a trackpad's pinch) zooms around the pointer; all the way out, turning it on lets the
+  // page scroll, if it can. A trackpad's sideways scroll moves it.
+  canvas.addEventListener("wheel", (e) => {
+    const lm = page.lm;
+    if (!lm || !lm.rects) return;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? lm.h : 1, dx = e.deltaX * unit, dy = e.deltaY * unit, z = lmZoom(lm), at = spot(e);
+    if (!e.ctrlKey && Math.abs(dx) > Math.abs(dy)) {
+      if (z.s <= 1) return;
+      e.preventDefault();
+      lm.z = fitZoom(lm, { s: z.s, x: z.x - dx, y: z.y });
+    } else {
+      if (!dy || (dy > 0 && z.s <= 1)) return;
+      e.preventDefault();
+      lm.z = zoomAround(lm, Math.max(.5, Math.min(2, Math.exp(-dy * (e.ctrlKey ? ZOOM.pinch : ZOOM.wheel)))), at[0], at[1]);
+    }
+    cancelAnimationFrame(Mosaic.anim);
+    queueDraw(page, at);
+  }, { passive: false });
+  // Pointers down: one drags it about (once zoomed in), two pinch it
+  const pts = new Map();
+  let drag = null; // { at, z, moved } or, two: { mid, apart, z, moved }
+  const grip = () => {
+    const p = [...pts.values()], z = { ...lmZoom(page.lm) }, moved = !!(drag && drag.moved);
+    if (p.length < 2) return p.length ? { at: p[0], z, moved } : null;
+    const [a, b] = p;
+    return { mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], apart: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z, moved };
+  };
+  const startDrag = (e) => {
+    drag.moved = true;
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* (gone already) */ }
+    el.classList.add("dragging");
+    showMosaicTrack(page, -1);
+  };
   let moved = null; // (once a frame)
   canvas.addEventListener("pointermove", (e) => {
+    const lm = page.lm;
+    if (lm && lm.rects && drag && pts.has(e.pointerId)) {
+      pts.set(e.pointerId, spot(e));
+      const p = [...pts.values()];
+      if (p.length >= 2 && drag.mid) {
+        const [a, b] = p, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const s = Math.max(1, Math.min(lm.most, drag.z.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / drag.apart)), k = s / drag.z.s;
+        if (!drag.moved) startDrag(e);
+        lm.z = fitZoom(lm, { s, x: mid[0] - (drag.mid[0] - drag.z.x) * k, y: mid[1] - (drag.mid[1] - drag.z.y) * k });
+        queueDraw(page, null);
+        return;
+      }
+      if (p.length === 1 && drag.at) {
+        const dx = p[0][0] - drag.at[0], dy = p[0][1] - drag.at[1];
+        if (drag.moved || (drag.z.s > 1 && Math.hypot(dx, dy) >= ZOOM.drag)) {
+          if (!drag.moved) startDrag(e);
+          lm.z = fitZoom(lm, { s: drag.z.s, x: drag.z.x + dx, y: drag.z.y + dy });
+          queueDraw(page, null);
+          return;
+        }
+      }
+    }
     if (e.pointerType === "touch") return;
-    if (!moved) requestAnimationFrame(() => { const [x, y] = moved; moved = null; showMosaicTrack(page, mosaicIndexAt(page.lm, x, y), [x, y]); });
+    if (!moved) requestAnimationFrame(() => { const [x, y] = moved; moved = null; if (!drag || !drag.moved) showMosaicTrack(page, mosaicIndexAt(page.lm, x, y), [x, y]); });
     moved = spot(e);
   });
   // (a click focuses it too: only Tab starts at the first)
   let pressed = false;
-  canvas.addEventListener("pointerdown", () => { pressed = true; setTimeout(() => { pressed = false; }, 0); });
-  canvas.addEventListener("pointerleave", () => showMosaicTrack(page, -1));
+  canvas.addEventListener("pointerdown", (e) => {
+    pressed = true;
+    setTimeout(() => { pressed = false; }, 0);
+    if (!page.lm || !page.lm.rects || (e.pointerType === "mouse" && e.button !== 0)) return;
+    pts.set(e.pointerId, spot(e));
+    drag = grip();
+  });
+  // Let go: the click that follows a drag or pinch opens nothing (ACTIONS["lm-open"])
+  const up = (e) => {
+    if (!pts.delete(e.pointerId)) return;
+    if (drag && drag.moved && page.lm) page.lm.dragged = performance.now();
+    drag = grip();
+    if (!pts.size) el.classList.remove("dragging");
+  };
+  canvas.addEventListener("pointerup", up);
+  canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("pointerleave", () => {
+    showMosaicTrack(page, -1);
+    if (!drag || !drag.moved) { pts.clear(); drag = null; } // (let go outside it)
+  });
   canvas.addEventListener("blur", () => showMosaicTrack(page, -1));
   canvas.addEventListener("focus", () => { if (!pressed && page.lm && page.lm.focus == null && page.lm.rows.length) showMosaicTrack(page, 0, null, true); });
   canvas.addEventListener("keydown", (e) => {
@@ -441,7 +656,9 @@ function watchMosaic(page, el) {
     if (!n) return;
     const at = lm.focus == null ? 0 : lm.focus;
     const go = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, PageDown: at + 10, PageUp: at - 10, Home: 0, End: n - 1 }[e.key];
-    if (go != null) { e.preventDefault(); showMosaicTrack(page, Math.max(0, Math.min(n - 1, go)), null, true); return; }
+    if (go != null) { e.preventDefault(); const to = Math.max(0, Math.min(n - 1, go)); keepInView(page, to); showMosaicTrack(page, to, null, true); return; }
+    const by = { "+": "in", "=": "in", "-": "out", "_": "out", 0: "fit" }[e.key];
+    if (by && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); zoomBy(page, by); return; }
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openMosaicTrack(page, at, true); }
   });
 }
@@ -451,14 +668,15 @@ function showMosaicTrack(page, i, at, byKeys = false) {
   const lm = page.lm, box = view.querySelector(".lmosaic");
   if (!lm || !box) return;
   const card = box.querySelector(".lm-card"), hi = box.querySelector(".lm-hi"), lens = box.querySelector(".lm-lens");
-  const r = i >= 0 && lm.rects && lm.rects[i], t = r && lm.rows[i], K = kindOf(lm);
+  const r = i >= 0 && lm.rects && onScreen(lm, lm.rects[i]), t = r && lm.rows[i], K = kindOf(lm);
   if (byKeys || i < 0) lm.focus = i < 0 ? null : i;
   if (!t) { card.hidden = hi.hidden = lens.hidden = true; return; }
   // A small one: the magnifier, around the pointer (or the rectangle's middle)
   const small = Math.min(r.w, r.h) < LISTEN_MOSAIC.small, mid = [r.x + r.w / 2, r.y + r.h / 2];
   if (small) drawMosaicLens(page, lens, at || mid, i);
   lens.hidden = !small;
-  Object.assign(hi.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${Math.max(3, r.w)}px`, height: `${Math.max(3, r.h)}px` });
+  const b = inBox(lm, r);
+  Object.assign(hi.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${Math.max(3, b.w)}px`, height: `${Math.max(3, b.h)}px` });
   hi.hidden = false;
   if (card.dataset.i !== String(i)) {
     card.dataset.i = String(i);
@@ -483,7 +701,7 @@ function showMosaicTrack(page, i, at, byKeys = false) {
 // across (at least twice, at most twelve times), with it outlined. Covers and photos too: the small ones'
 // are asked for as they come into it.
 function drawMosaicLens(page, lens, [x, y], i) {
-  const lm = page.lm, L = LISTEN_MOSAIC.lens, dpr = window.devicePixelRatio || 1, r = lm.rects[i], K = kindOf(lm);
+  const lm = page.lm, L = LISTEN_MOSAIC.lens, dpr = window.devicePixelRatio || 1, r = onScreen(lm, lm.rects[i]), K = kindOf(lm);
   const zoom = Math.max(2, Math.min(12, (LISTEN_MOSAIC.small * 1.4) / Math.max(.5, Math.min(r.w, r.h))));
   Object.assign(lens.style, { left: `${x - L / 2}px`, top: `${y - L / 2}px`, width: `${L}px`, height: `${L}px` });
   if (lens.width !== Math.round(L * dpr)) { lens.width = Math.round(L * dpr); lens.height = Math.round(L * dpr); }
@@ -502,7 +720,8 @@ function drawMosaicLens(page, lens, [x, y], i) {
   ctx.scale(zoom, zoom);
   ctx.translate(-x, -y);
   let asked = false;
-  lm.rects.forEach((q, k) => {
+  lm.rects.forEach((at, k) => {
+    const q = onScreen(lm, at);
     if (!q || q.x > x + reach || q.x + q.w < x - reach || q.y > y + reach || q.y + q.h < y - reach) return;
     const t = lm.rows[k], size = picSize({ w: q.w * zoom, h: q.h * zoom });
     const pic = K.pics && t.image_src ? loadedPic(t.image_src, size) : null;
@@ -519,7 +738,7 @@ function drawMosaicLens(page, lens, [x, y], i) {
 // its rectangle (an unseen point there for the card to open from). From the keyboard, closing it goes
 // back to the mosaic.
 function openMosaicTrack(page, i, byKeys = false, point = null) {
-  const lm = page.lm, r = lm && lm.rects && lm.rects[i], at = view.querySelector(".lm-at");
+  const lm = page.lm, r = lm && lm.rects && onScreen(lm, lm.rects[i]), at = view.querySelector(".lm-at");
   if (!r || !at) return;
   const [x, y] = point || [r.x + r.w / 2, r.y + r.h / 2];
   Object.assign(at.style, { left: `${x}px`, top: `${y}px`, width: "1px", height: "1px" });
@@ -643,6 +862,7 @@ ACTIONS["tc-go"] = (a) => {
 // A click: the one under it
 ACTIONS["lm-open"] = (canvas, e) => {
   const page = cur(), b = canvas.getBoundingClientRect();
+  if (page && page.lm && page.lm.dragged && performance.now() - page.lm.dragged < 400) return; // (the end of a drag)
   const i = mosaicIndexAt(page && page.lm, e.clientX - b.left, e.clientY - b.top);
   if (i >= 0) openMosaicTrack(page, i, false, [e.clientX - b.left, e.clientY - b.top]);
 };
@@ -659,7 +879,7 @@ function markMosaicPlaying() {
     const named = lm.rows.map((a, k) => (same(a.title, np.album) ? k : -1)).filter((k) => k >= 0);
     i = named.length === 1 ? named[0] : named.find((k) => by(lm.rows[k].artist)) ?? -1;
   }
-  const r = i >= 0 && lm.rects[i];
-  el.hidden = !r;
-  if (r) Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${Math.max(4, r.w)}px`, height: `${Math.max(4, r.h)}px` });
+  const r = i >= 0 && onScreen(lm, lm.rects[i]), b = seen(lm, r) && inBox(lm, r);
+  el.hidden = !b;
+  if (b) Object.assign(el.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${Math.max(4, b.w)}px`, height: `${Math.max(4, b.h)}px` });
 }

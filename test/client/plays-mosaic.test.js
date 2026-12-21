@@ -246,3 +246,145 @@ test("the album playing now is outlined: of two of that name, the one by the art
   assert.ok(Math.abs(parseFloat(c.$(".lm-now").style.left) - r.x) < .01);
   assert.ok(Math.abs(parseFloat(c.$(".lm-now").style.top) - r.y) < .01);
 });
+
+/* ---------- zooming ---------- */
+
+const zoomOf = (c) => JSON.parse(c.run("JSON.stringify({ ...lmZoom(cur().lm), most: cur().lm.most })"));
+const wheel = (c, x, y, deltaY, o = {}) => c.run(`(() => {
+  const e = new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: ${x}, clientY: ${y}, deltaY: ${deltaY}, ...${JSON.stringify(o)} });
+  document.querySelector(".lmosaic canvas").dispatchEvent(e);
+  return e.defaultPrevented;
+})()`);
+const ptr = (c, type, x, y, id = 1, kind = "mouse") => c.run(`(() => {
+  const e = new MouseEvent("${type}", { bubbles: true, cancelable: true, clientX: ${x}, clientY: ${y}, button: 0, buttons: ${type === "pointerup" ? 0 : 1} });
+  Object.defineProperty(e, "pointerId", { value: ${id} });
+  Object.defineProperty(e, "pointerType", { value: "${kind}" });
+  document.querySelector(".lmosaic canvas").dispatchEvent(e);
+})()`);
+const shown = (c, i) => JSON.parse(c.run(`JSON.stringify(onScreen(cur().lm, cur().lm.rects[${i}]))`));
+const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-3, `${what}: ${a} ≠ ${b}`);
+
+test("the wheel zooms around the pointer; never out past all of it, nor moved off an edge", async (t) => {
+  const c = await boot(t, { storage: { "roonweb.wall.albums": "plays" } });
+  await ready(c);
+  assert.deepEqual(zoomOf(c).s, 1);
+  assert.equal(c.text(".lm-z-at"), "1×");
+  assert.equal(c.$('.lm-zoom [data-by="out"]').getAttribute("aria-disabled"), "true");
+  assert.equal(wheel(c, 200, 100, 100), false, "all the way out, turning it on is the page's: it scrolls, if it can");
+  const under = c.run("mosaicIndexAt(cur().lm, 200, 100)");
+  assert.equal(wheel(c, 200, 100, -400), true);
+  let z = zoomOf(c);
+  near(z.s, Math.min(2, Math.exp(1.2)), "in by the turn (at most twice at once)");
+  near(z.x, 200 - 200 * z.s, "the point under the pointer stays");
+  near(z.y, 100 - 100 * z.s, "…both ways");
+  assert.equal(c.run("mosaicIndexAt(cur().lm, 200, 100)"), under, "the same album under it");
+  await c.until(() => c.text(".lm-z-at") === "2×");
+  assert.ok(c.$(".lmosaic").classList.contains("zoomed"));
+  for (let k = 0; k < 20; k++) wheel(c, 790, 490, -100000);
+  z = zoomOf(c);
+  assert.ok(z.most >= 4 && z.most <= 50);
+  near(z.s, z.most, "no further than its most");
+  assert.ok(z.x <= 0 && z.x >= 800 - 800 * z.s && z.y <= 0 && z.y >= 500 - 500 * z.s, "inside");
+  await c.until(() => c.$('.lm-zoom [data-by="in"]').getAttribute("aria-disabled") === "true");
+  // Sideways (a trackpad's): moves it, as far as the edge
+  wheel(c, 400, 250, 0, { deltaX: 30 });
+  near(zoomOf(c).x, z.x - 30, "moved");
+  wheel(c, 400, 250, 0, { deltaX: 1e6 });
+  near(zoomOf(c).x, 800 - 800 * z.s, "no further than the edge");
+  wheel(c, 400, 250, 0, { deltaX: -1e6 });
+  near(zoomOf(c).x, 0, "…either way");
+  for (let k = 0; k < 20; k++) wheel(c, 400, 250, 100000);
+  assert.deepEqual(zoomOf(c), { s: 1, x: 0, y: 0, most: z.most }, "all of it again");
+  // Zoomed in, what's under the pointer and what a click opens are where it's seen
+  wheel(c, 400, 250, -800);
+  const i = c.run("mosaicIndexAt(cur().lm, 400, 250)"), q = shown(c, i), name = ALBUMS.find((a) => a.key === lm(c).keys[i]).title;
+  assert.ok(q.w > lm(c).rects[i].w * 1.5, "larger");
+  assert.ok(q.x <= 400 && q.x + q.w > 400 && q.y <= 250 && q.y + q.h > 250, "the one seen under the pointer");
+  c.run(`showMosaicTrack(cur(), ${i}, [400, 250])`);
+  const hi = c.$(".lm-hi").style;
+  near(parseFloat(hi.left), Math.max(0, q.x), "outlined where it's seen");
+  near(parseFloat(hi.width), Math.min(800, q.x + q.w) - Math.max(0, q.x), "(what's in sight of it)");
+  c.run("showMosaicTrack(cur(), -1)");
+  c.run(`document.querySelector(".lmosaic canvas").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: ${q.x + q.w / 2}, clientY: ${q.y + q.h / 2} }))`);
+  await c.until(() => c.$("#popover.track-card"));
+  assert.equal(c.text(".tc-title"), name);
+});
+
+test("zoomed in, a drag moves it and opens nothing; two fingers pinch it; the buttons and keys zoom", async (t) => {
+  const c = await boot(t, { storage: { "roonweb.wall.albums": "plays" } });
+  await ready(c);
+  // A drag all the way out is still a click
+  ptr(c, "pointerdown", 300, 200);
+  ptr(c, "pointermove", 250, 180);
+  ptr(c, "pointerup", 250, 180);
+  assert.deepEqual([zoomOf(c).s, zoomOf(c).x], [1, 0]);
+  c.click('.lm-zoom [data-by="in"]');
+  await c.until(() => zoomOf(c).s === 2);
+  assert.deepEqual([zoomOf(c).x, zoomOf(c).y], [-400, -250], "around the middle");
+  // A move of a few pixels is still a click; more is a drag
+  ptr(c, "pointerdown", 300, 200);
+  ptr(c, "pointermove", 302, 201);
+  assert.equal(zoomOf(c).x, -400);
+  ptr(c, "pointermove", 250, 180);
+  assert.deepEqual([zoomOf(c).x, zoomOf(c).y], [-450, -270], "moved with the pointer");
+  assert.ok(c.$(".lmosaic").classList.contains("dragging"));
+  ptr(c, "pointerup", 250, 180);
+  assert.ok(!c.$(".lmosaic").classList.contains("dragging"));
+  c.run('document.querySelector(".lmosaic canvas").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 250, clientY: 180 }))');
+  assert.ok(!c.$("#popover.track-card:not([hidden])"), "the click ending a drag opens nothing");
+  // Two fingers: apart half as far again, zoomed half as far again, around where they are
+  c.click('.lm-zoom [data-by="fit"]');
+  await c.until(() => zoomOf(c).s === 1);
+  ptr(c, "pointerdown", 100, 100, 2, "touch");
+  ptr(c, "pointerdown", 300, 100, 3, "touch");
+  ptr(c, "pointermove", 400, 100, 3, "touch");
+  let z = zoomOf(c);
+  near(z.s, 1.5, "pinched");
+  near(z.x, 250 - 200 * 1.5, "the point between them stays between them");
+  ptr(c, "pointerup", 400, 100, 3, "touch");
+  ptr(c, "pointermove", 80, 90, 2, "touch"); // the one left moves it
+  near(zoomOf(c).x, z.x - 20, "one finger left: moved");
+  ptr(c, "pointerup", 80, 90, 2, "touch");
+  // The keys: 0 all of it, + and − around the one chosen; the arrows bring the chosen one into sight
+  const key = (k) => c.run(`document.querySelector(".lmosaic canvas").dispatchEvent(new KeyboardEvent("keydown", { key: "${k}", bubbles: true }))`);
+  key("0");
+  await c.until(() => zoomOf(c).s === 1);
+  key("+");
+  await c.until(() => zoomOf(c).s === 2);
+  key("+");
+  await c.until(() => zoomOf(c).s === 4);
+  for (const i of [19, 0, 10]) {
+    key({ 19: "End", 0: "Home", 10: "PageDown" }[i]);
+    const q = shown(c, i);
+    if (q.w <= 800 && q.h <= 500) assert.ok(q.x >= -1e-6 && q.y >= -1e-6 && q.x + q.w <= 800 + 1e-6 && q.y + q.h <= 500 + 1e-6, `${i} in sight: ${JSON.stringify(q)}`);
+    else near(q.x + q.w / 2, 400, `${i}, larger than the mosaic, in the middle`);
+  }
+  key("-");
+  await c.until(() => zoomOf(c).s === 2);
+  assert.equal(c.$('.lm-zoom [data-by="fit"]').getAttribute("aria-disabled"), "false");
+});
+
+test("zoomed in, covers in sight come larger, once it's still; those out of sight don't; the oldest are let go", async (t) => {
+  const c = await boot(t, { storage: { "roonweb.wall.albums": "plays" } });
+  await ready(c);
+  c.run("Pics.cache.forEach((p) => { p.ok = true; }); Pics.busy = 0; Pics.queue = []");
+  const before = new Set(JSON.parse(c.run("JSON.stringify([...Pics.cache.keys()])")));
+  const r = lm(c).rects[15]; // into a small one
+  for (let k = 0; k < 3; k++) wheel(c, r.x + r.w / 2, r.y + r.h / 2, -400);
+  const wanted = () => JSON.parse(c.run("JSON.stringify([...Pics.cache.keys(), ...Pics.queue.map((p) => p.k)])")).filter((k) => !before.has(k));
+  assert.deepEqual(wanted(), [], "not while it moves");
+  await c.until(() => wanted().length);
+  const m = lm(c), inSight = m.rects.map((_, i) => shown(c, i)).map((q) => q.x < 800 && q.y < 500 && q.x + q.w > 0 && q.y + q.h > 0);
+  for (const k of wanted()) {
+    const i = m.keys.findIndex((key) => k.startsWith(`${ALBUMS.find((a) => a.key === key).image_src}@`));
+    assert.ok(inSight[i], `${k} is in sight`);
+    const q = shown(c, i);
+    assert.equal(k.split("@")[1], String([64, 128, 256, 400, 640].find((s) => s >= Math.max(q.w, q.h)) || 640), "at the size it's seen");
+  }
+  // Past what's kept, the oldest not in sight go
+  c.run(`LISTEN_MOSAIC.pixels = 64 * 64 * 2;
+    Pics.cache.clear();
+    for (const k of ["a@64", "b@64", "c@64", "d@64"]) Pics.cache.set(k, { ok: true, px: 64 * 64 });
+    forgetPics(new Set(["a@64"]))`);
+  assert.deepEqual(JSON.parse(c.run("JSON.stringify([...Pics.cache.keys()])")), ["a@64", "d@64"]);
+});

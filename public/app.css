@@ -1634,6 +1634,17 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 .lmosaic-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 14px; }
 .lmosaic { position: relative; flex: 1; min-height: 280px; }
 .lmosaic canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; border-radius: 6px; }
+.lmosaic > canvas { touch-action: none; } /* (it zooms and moves itself) */
+.lmosaic.zoomed > canvas { cursor: grab; }
+.lmosaic.dragging > canvas { cursor: grabbing; }
+.lm-zoom { position: absolute; right: 10px; bottom: 10px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 3px;
+  border-radius: 999px; background: color-mix(in srgb, var(--raise) 90%, transparent); box-shadow: var(--shadow); }
+.lm-zoom button { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); cursor: pointer; }
+.lm-zoom button svg { width: 18px; height: 18px; }
+.lm-zoom button:hover:not([aria-disabled="true"]) { background: var(--card); }
+.lm-zoom button[aria-disabled="true"] { opacity: .35; cursor: default; }
+.lm-zoom .lm-z-fit { padding: 0 12px; font: 600 13px var(--sans); }
+.lm-z-at { min-width: 3.4em; text-align: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .lmosaic canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .lmosaic > .empty { position: absolute; inset: 0; display: grid; place-items: center; }
 .lm-progress { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); }

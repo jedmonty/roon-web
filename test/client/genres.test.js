@@ -382,3 +382,28 @@ test("a genre Roon doesn't have falls back to search, and says so", async (t) =>
   await c.until(() => /Couldn’t open the genre “Zydeco”; showing search results/.test(c.text("#toast")));
   await c.until(() => c.callsTo("/api/search-overview").some((x) => x.body.query === "Zydeco"));
 });
+
+test("pointing at a genre's tile with a mouse pops its photo out whole, with its name; not on a tile without one", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  await openGenres(c);
+  await c.until(() => c.$('.genre-grid .tile[data-genre="Jazz"] img'));
+  // No layout or pictures here: the page in sight is 1000 x 650 from (240, 56); the tile 400 x 200; the photo square
+  c.run(`{
+    const tile = document.querySelector('.genre-grid .tile[data-genre="Jazz"]'), im = tile.querySelector("img");
+    view.getBoundingClientRect = () => ({ left: 240, top: 56, right: 1240, bottom: 706, width: 1000, height: 650 });
+    tile.getBoundingClientRect = () => ({ left: 300, top: 100, right: 700, bottom: 300, width: 400, height: 200 });
+    Object.defineProperty(im, "naturalWidth", { value: 500 }); Object.defineProperty(im, "naturalHeight", { value: 500 });
+    window.over = (el, type = "pointerover", related = null) => { const e = new MouseEvent(type, { bubbles: true, relatedTarget: related }); Object.defineProperty(e, "pointerType", { value: "mouse" }); el.dispatchEvent(e); };
+  }`);
+  c.run(`over(document.querySelector('.genre-grid .tile[data-genre="Jazz"] img'))`);
+  const pop = c.$(".wall-pop"), px = (k) => parseFloat(pop.style[k]);
+  assert.equal(pop.hidden, false);
+  assert.ok(Math.abs(px("height") - 224) < .01 && Math.abs(px("width") - 224) < .01, `the whole photo, a little taller than its tile: ${px("width")} x ${px("height")}`);
+  assert.equal(pop.querySelector(".wp-name b").textContent, "Jazz", "with its name");
+  c.run(`over(document.querySelector('.genre-grid .tile[data-genre="Jazz"]'), "pointerout", document.body)`);
+  assert.equal(pop.hidden, true, "gone when the pointer leaves");
+  const bare = c.$$(".genre-grid .tile").find((x) => !x.querySelector("img"));
+  c.run(`over(document.querySelector('.genre-grid .tile[data-genre="${bare.dataset.genre}"]'))`);
+  assert.equal(pop.hidden, true, "no photo: no pop-out");
+});

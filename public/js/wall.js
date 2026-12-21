@@ -289,9 +289,9 @@ function popOutBox(tile, frame, a = 1, shown = true) {
   return { x, y, w, h, ox: cx - x, oy: cy - y };
 }
 const picAspect = (im) => (im && im.naturalWidth && im.naturalHeight ? im.naturalWidth / im.naturalHeight : 0);
-// The wall's: one, kept on the page body, with the tile's name on it. Pointing with a mouse only (a touch
+// The wall's, and the Genres page's tiles' (genre-tiles.js): one, kept on the page body, with the tile's name on it. Pointing with a mouse only (a touch
 // opens the tile); gone when the pointer leaves the tile, or anything scrolls, or is pressed.
-const WallPop = { el: null, tile: null };
+const WallPop = { el: null, tile: null, tiles: ".wall .wt, .genre-grid .tile" };
 function showWallPop(tile) {
   const im = tile.querySelector("img"), a = picAspect(im);
   if (!a || !tile.isConnected) return hideWallPop();
@@ -307,7 +307,8 @@ function showWallPop(tile) {
   if (WallPop.tile !== tile) {
     WallPop.tile = tile;
     el.querySelector("img").src = im.currentSrc || im.src;
-    el.querySelector(".wp-name").innerHTML = (tile.querySelector(".wt-name") || {}).innerHTML || "";
+    const named = tile.querySelector(".wt-name"), genre = tile.querySelector(":scope > span");
+    el.querySelector(".wp-name").innerHTML = named ? named.innerHTML : genre ? `<b>${esc(genre.textContent)}</b>` : "";
     el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; // (it pops again)
   }
   Object.assign(el.style, { left: `${p.x}px`, top: `${p.y}px`, width: `${p.w}px`, height: `${p.h}px`, transformOrigin: `${p.ox}px ${p.oy}px` });
@@ -318,11 +319,11 @@ function hideWallPop() {
   if (WallPop.el) WallPop.el.hidden = true;
 }
 document.addEventListener("pointerover", (e) => {
-  const tile = e.pointerType === "mouse" && e.target.closest && e.target.closest(".wall .wt");
+  const tile = e.pointerType === "mouse" && e.target.closest && e.target.closest(WallPop.tiles);
   if (tile) showWallPop(tile);
 });
 document.addEventListener("pointerout", (e) => {
-  const tile = e.target.closest && e.target.closest(".wall .wt");
+  const tile = e.target.closest && e.target.closest(WallPop.tiles);
   if (tile && !(e.relatedTarget && tile.contains(e.relatedTarget))) hideWallPop();
 });
 document.addEventListener("scroll", hideWallPop, { capture: true, passive: true }); // (the page's, or a strip's across)

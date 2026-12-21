@@ -64,7 +64,7 @@ test("Albums and Artists have a third layout, the listening mosaic: each as larg
   assert.equal(c.$(".plays-toggle").getAttribute("aria-pressed"), "true");
   assert.equal(c.$(".sideways-toggle"), null, "it doesn't scroll, either way");
   assert.equal(c.$(".fsortbar"), null, "nor sort: it's in order of plays");
-  assert.match(c.text(".page-sub"), /^All 20 albums, each as large as how often you’ve played its tracks: 12 played, 8 never \(dimmed\)$/);
+  assert.match(c.text(".page-sub"), /^All 20 albums, each as large as how often you’ve played its tracks: 12 played, 8 never$/);
   assert.match(c.$(".lmosaic canvas").getAttribute("aria-label"), /Your 20 albums, each as large as how often you've played its tracks/);
   // Off again: back to the layout before, the covers or the image wall
   c.click(".plays-toggle");
@@ -170,7 +170,7 @@ test("an artist's card: their photo, to their page, and all their tracks", async
   const c = await boot(t, { id: "artists", storage: { "roonweb.wall.artists": "plays" } });
   await ready(c);
   assert.equal(lm(c).kind, "artists");
-  assert.match(c.text(".page-sub"), /^All 20 artists, each as large as how often you’ve played its tracks: 12 played, 8 never \(dimmed\)$/);
+  assert.match(c.text(".page-sub"), /^All 20 artists, each as large as how often you’ve played its tracks: 12 played, 8 never$/);
   c.run("showMosaicTrack(cur(), 0, [20, 20])");
   assert.match(c.text(".lm-card"), /Artist 00.*90 plays.*1 of 20/s);
   c.run("showMosaicTrack(cur(), 1, [20, 20])");
@@ -427,7 +427,7 @@ test("Composers has the listening mosaic too: each classical composer as large a
   assert.deepEqual(m.keys.slice(0, 3), ["co0", "co2", "co3"], "most played first");
   const asked = c.callsTo("/api/favourites")[0].query;
   assert.deepEqual([asked.kind, asked.all, asked.sort, asked.asc], ["composers", "1", "name", "1"], "all the classical composers");
-  assert.match(c.text(".page-sub"), /^All 20 composers, each as large as how often you’ve played their music: 12 played, 8 never \(dimmed\)$/);
+  assert.match(c.text(".page-sub"), /^All 20 composers, each as large as how often you’ve played their music: 12 played, 8 never$/);
   assert.equal(c.run('localStorage.getItem("roonweb.wall.composers")'), "plays");
   assert.ok(!c.$("#filterInput") && !c.$(".sideways-toggle"), "no filter box or scrolling across over it");
   // Pointing at one, and its card

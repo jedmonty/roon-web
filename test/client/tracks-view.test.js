@@ -265,8 +265,22 @@ test("the listening mosaic: every track, played or not, each as large as how oft
   assert.ok(new Set(m.plays.filter(Boolean)).size === new Set(sizes.slice(0, 30).map((v) => v.toFixed(6))).size, "a size for every count of plays");
   assert.match(c.text(".page-sub"), /All 40 tracks, each as large as how often you’ve played it: 30 played, 10 never/);
   assert.equal(c.$$(".lmosaic img").length, 0, "no covers");
-  assert.match(c.run("mosaicColour('k3')"), /^hsl\(\d+ (5[2-9]|[67]\d)% (7[4-9]|8[0-3])%\)$/, "a light colour");
-  assert.match(c.run("mosaicColour('k35', true)"), /^hsl\(\d+ (1[89]|2\d|3[01])% (8[4-9])%\)$/, "paler, never played");
+  // Colours from deep to light and soft to vivid, every hue; names in dark or white, whichever reads better
+  const tints = JSON.parse(c.run(`JSON.stringify(Array.from({ length: 3000 }, (_, i) => mosaicTint("t" + i)))`)).map((t) => {
+    const [h, s, l] = t.fill.match(/^hsl\((\d+) (\d+)% (\d+)%\)$/).slice(1).map(Number);
+    return { h, s, l, ink: t.ink };
+  });
+  const span = (f) => [Math.min(...tints.map(f)), Math.max(...tints.map(f))];
+  assert.deepEqual(span((t) => t.l), [30, 82], "deep to light");
+  assert.deepEqual(span((t) => t.s), [30, 72], "soft to vivid, never neon");
+  assert.ok(new Set(tints.map((t) => Math.floor(t.h / 30))).size === 12, "every hue");
+  assert.ok(tints.every((t) => t.h < 40 || t.h > 170 || t.l >= 46), "no muddy deep yellows or greens");
+  const white = tints.filter((t) => t.ink === "#fff");
+  assert.ok(white.length > 300 && white.length < 1500, `white names on the deeper ones: ${white.length}`);
+  const contrast = (t) => { const y = c.run(`hslLuminance(${t.h}, ${t.s}, ${t.l})`), ink = t.ink === "#fff" ? 1 : .0098; return (Math.max(y, ink) + .05) / (Math.min(y, ink) + .05); };
+  assert.ok(tints.slice(0, 400).every((t) => contrast(t) >= 4.1), "the name always reads well");
+  assert.match(c.run("mosaicColour('k35', true)"), /^hsl\(\d+ (1\d|2\d|3[0-4])% (7[6-9]|8\d|9[0-2])%\)$/, "paler, never played");
+  assert.equal(c.run("mosaicTint('k35', true).ink"), "#17171d");
   assert.equal(c.run("mosaicColour('k3')"), c.run("mosaicColour('k3')"), "the same for the same track each time");
   c.click('[data-action="tracks-mosaic"]');
   await c.until(() => c.$(".ftable .frow"));

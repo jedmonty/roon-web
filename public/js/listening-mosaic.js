@@ -9,7 +9,7 @@
 // play), laid out by random splits (mosaicLayout): the larger ones mostly towards the top left, with smaller
 // ones between them, another arrangement each time it's opened. A track is a light colour of its own, the same every
 // time, with its name where there's room; an album is its cover and an artist their photo (one without
-// is a colour with its name). Never played ones are paler, or dimmed. Point at one for a card with its
+// is a colour with its name). Never played tracks are paler; covers and photos are as they are. Point at one for a card with its
 // details (over the smallest, a magnifier shows those around the pointer larger); click it for a larger
 // card where you click: a track's album and artists, an album's own page and its artists, an artist's
 // page and tracks, with their pictures, to go to, and what to play. From the keyboard: Tab to the
@@ -430,12 +430,28 @@ function drawCover(ctx, im, x, y, w, h, face) {
 
 /* ---------- drawing ---------- */
 
-// A colour: light, of a hue picked at random but always the same for the same one (from its key);
-// paler and greyer when it's never been played.
-function mosaicColour(key, never = false) {
+// A colour of a hue picked at random but always the same for the same one (from its key), from deep to
+// light and soft to vivid (MOSAIC_COLOURS); paler and greyer when it's never been played. ink: the colour
+// its name is written in, dark or white, whichever reads better on it.
+const MOSAIC_COLOURS = { sat: [30, 72], light: [30, 82], dull: [40, 170, 46], never: { sat: [10, 34], light: [76, 92] } };
+function mosaicTint(key, never = false) {
   let h = 2166136261;
   for (const ch of String(key)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
-  return never ? `hsl(${h % 360} ${18 + ((h >>> 9) % 14)}% ${84 + ((h >>> 17) % 6)}%)` : `hsl(${h % 360} ${52 + ((h >>> 9) % 28)}% ${74 + ((h >>> 17) % 10)}%)`;
+  h = Math.imul(h ^ (h >>> 13), 0x5bd1e995); h = (h ^ (h >>> 15)) >>> 0; // (spread: keys alike aren't alike in colour)
+  const C = never ? MOSAIC_COLOURS.never : MOSAIC_COLOURS, pick = ([lo, hi], bits) => lo + (bits % (hi - lo + 1));
+  const hue = h % 360, s = pick(C.sat, h >>> 9);
+  let l = pick(C.light, h >>> 17);
+  const [from, to, least] = MOSAIC_COLOURS.dull;
+  if (!never && hue >= from && hue <= to) l = Math.max(l, least); // (deep yellows and greens look muddy)
+  return { fill: `hsl(${hue} ${s}% ${l}%)`, ink: hslLuminance(hue, s, l) > .2 ? "#17171d" : "#fff" }; // (.2: where both are as far from it)
+}
+const mosaicColour = (key, never = false) => mosaicTint(key, never).fill;
+// How light a colour looks (its relative luminance, 0 to 1)
+function hslLuminance(h, s, l) {
+  s /= 100; l /= 100;
+  const a = s * Math.min(l, 1 - l), f = (n) => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  const lin = (c) => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+  return .2126 * lin(f(0)) + .7152 * lin(f(8)) + .0722 * lin(f(4));
 }
 const cssFont = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "serif";
 // Lines of text that fit `width`, at most `most` of them; the last one ends in … when there's more
@@ -484,20 +500,19 @@ function drawMosaicLabel(ctx, r, t, fonts, K = MOSAIC_KINDS.tracks) {
   ctx.fillText(playsText(t), r.x + pad, r.y + r.h - pad - small * 1.2);
   ctx.globalAlpha = 1;
 }
-// One rectangle: its picture (dimmed when never played), or its colour and name (fonts: none, no name)
+// One rectangle: its picture, or its colour and name (fonts: none, no name)
 function drawMosaicTile(ctx, r, t, lm, fonts, gap = r.w > 5 && r.h > 5 ? LISTEN_MOSAIC.gap : 0, pic = null) {
   const K = kindOf(lm), x = r.x + gap / 2, y = r.y + gap / 2, w = Math.max(.5, r.w - gap), h = Math.max(.5, r.h - gap), never = !(t.plays > 0);
   const im = pic || (K.pics && t.image_src && Math.min(r.w, r.h) >= LISTEN_MOSAIC.pic ? loadedPic(t.image_src, picSize(r)) : null);
-  ctx.fillStyle = mosaicColour(t.key || K.name(t), never);
+  const tint = mosaicTint(t.key || K.name(t), never && !K.pics); // (only tracks are paler when never played)
+  ctx.fillStyle = tint.fill;
   ctx.fillRect(x, y, w, h);
-  const dim = () => { if (never && K.pics) { ctx.fillStyle = "rgba(18, 18, 24, .6)"; ctx.fillRect(x, y, w, h); } };
-  if (im && drawCover(ctx, im, x, y, w, h, K.face)) return dim();
+  if (im && drawCover(ctx, im, x, y, w, h, K.face)) return;
   if (fonts) {
-    ctx.fillStyle = "#17171d";
+    ctx.fillStyle = tint.ink;
     ctx.textBaseline = "top";
     drawMosaicLabel(ctx, r, t, fonts, K);
   }
-  dim(); // (one without its picture too, among the dimmed ones)
 }
 // Lay it out for the mosaic's size (again only when that changed, zoomed in as far, around the same
 // place) and draw it
@@ -562,7 +577,7 @@ async function drawPlaysMosaic(page) {
   el.innerHTML = `<canvas data-action="lm-open" tabindex="0" role="img" aria-label="Your ${fmtNum(rows.length)} ${units}, each as large as ${how}. Arrow keys go from one to the next, Enter opens its card; plus and minus zoom, 0 shows all of it."></canvas>
     <div class="lm-now" hidden></div><div class="lm-hi" hidden></div><canvas class="lm-lens" hidden aria-hidden="true"></canvas><div class="lm-card" hidden></div><div class="lm-at"></div>${zoomControlsHTML()}<p class="lm-live sr-only" aria-live="polite"></p>`;
   const sub = view.querySelector(".page-sub");
-  if (sub) sub.textContent = `${rows.length < all ? `The ${fmtNum(rows.length)} played most of ${fmtNum(all)} ${units}` : `All ${fmtNum(rows.length)} ${mosaicAll(page) ? "" : "favourite "}${units}`}, each as large as ${how.replace("'", "’")}: ${fmtNum(played)} played, ${fmtNum(rows.length - played)} never (${K.pics ? "dimmed" : "paler"})`;
+  if (sub) sub.textContent = `${rows.length < all ? `The ${fmtNum(rows.length)} played most of ${fmtNum(all)} ${units}` : `All ${fmtNum(rows.length)} ${mosaicAll(page) ? "" : "favourite "}${units}`}, each as large as ${how.replace("'", "’")}: ${fmtNum(played)} played, ${fmtNum(rows.length - played)} never${K.pics ? "" : " (paler)"}`;
   watchMosaic(page, el);
   paintMosaic(page);
   if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(() => { if (page.lm) { page.lm.w = 0; paintMosaic(page); } });

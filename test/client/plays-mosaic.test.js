@@ -451,3 +451,43 @@ test("Composers has the listening mosaic too: each classical composer as large a
   await c.until(() => c.$(".card"));
   assert.equal(c.run('localStorage.getItem("roonweb.wall.composers")'), "off");
 });
+
+test("pointing at a cover or photo brings it out of the mosaic whole, larger than its tile, with the card beside it", async (t) => {
+  const c = await boot(t, { storage: { "roonweb.wall.albums": "plays" } });
+  await ready(c);
+  const m = lm(c), pop = () => c.$(".lm-pop"), box = (el) => ["left", "top", "width", "height"].map((k) => parseFloat(el.style[k]));
+  // A small one: the smallest size, over its middle, inside the mosaic
+  const i = m.rects.length - 1, r = m.rects[i];
+  c.run(`showMosaicTrack(cur(), ${i}, [${r.x + 1}, ${r.y + 1}])`);
+  assert.equal(pop().hidden, false);
+  assert.equal(c.$(".lm-lens").hidden, true, "no magnifier: the cover itself instead");
+  let [x, y, w, h] = box(pop());
+  assert.deepEqual([w, h], [180, 180], "a cover: square, until it's loaded and known");
+  assert.ok(x >= 4 && y >= 4 && x + w <= 796 && y + h <= 496, "inside the mosaic");
+  const cx = Math.max(0, r.x) + r.w / 2;
+  assert.ok(Math.abs(x + w / 2 - cx) < 1 || x === 4 || x + w === 796, "over its middle");
+  const src = ALBUMS.find((a) => a.key === m.keys[i]).image_src;
+  assert.match(pop().querySelector("img").getAttribute("src"), new RegExp(`^${src}\\?w=(256|400)$`), "its cover, at the size it's shown");
+  // The card beside it, not over it
+  const card = c.$(".lm-card"), cl = parseFloat(card.style.left);
+  assert.equal(card.hidden, false);
+  assert.ok(cl >= x + w || cl + card.offsetWidth <= x, "beside it");
+  // A large one: a little larger than its tile; then, loaded, in its own shape (a wide photo, wide)
+  const r0 = m.rects[0];
+  c.run("showMosaicTrack(cur(), 0, [5, 5])");
+  [x, y, w, h] = box(pop());
+  assert.ok(Math.abs(w - Math.min(520, 450, Math.max(r0.w, r0.h) * 1.12)) < 1e-6 || w === 180, `larger than its tile: ${w} for ${r0.w} x ${r0.h}`);
+  c.run(`{ const im = document.querySelector(".lm-pop img"); Object.defineProperty(im, "naturalWidth", { value: 600 }); Object.defineProperty(im, "naturalHeight", { value: 300 }); im.onload(); }`);
+  const [, , w2, h2] = box(pop());
+  assert.ok(Math.abs(w2 / h2 - 2) < 1e-6, "in its own shape: all of it");
+  // Gone with the pointer; none for tracks, or for one without a picture
+  c.run("showMosaicTrack(cur(), -1)");
+  assert.equal(pop().hidden, true);
+  ARTISTS[0].image_src = null;
+  t.after(() => { ARTISTS[0].image_src = "/api/dimage/p0"; });
+  const a = await boot(t, { id: "artists", storage: { "roonweb.wall.artists": "plays" } });
+  await ready(a);
+  a.run("showMosaicTrack(cur(), 0, [5, 5])");
+  assert.equal(a.$(".lm-pop").hidden, true, "no photo: outlined, as before");
+  assert.equal(a.$(".lm-hi").hidden, false);
+});

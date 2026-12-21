@@ -9,7 +9,8 @@
 // play), laid out by random splits (mosaicLayout): the larger ones mostly towards the top left, with smaller
 // ones between them, another arrangement each time it's opened. A track is a light colour of its own, the same every
 // time, with its name where there's room; an album is its cover and an artist their photo (one without
-// is a colour with its name). Never played tracks are paler; covers and photos are as they are. Point at one for a card with its
+// is a colour with its name). Never played tracks are paler; covers and photos are as they are. Point at a
+// cover or photo and it comes out of the mosaic whole, larger, with a card beside it; point at a track for a card with its
 // details (over the smallest, a magnifier shows those around the pointer larger); click it for a larger
 // card where you click: a track's album and artists, an album's own page and its artists, an artist's
 // page and tracks, with their pictures, to go to, and what to play. From the keyboard: Tab to the
@@ -33,6 +34,7 @@ const LISTEN_MOSAIC = {
   first: .7,       // how often the part with the largest comes first
   loads: 8,     // pictures loaded at once
   pixels: 40e6, // pictures kept, in pixels (about 160MB): the oldest not on show go first
+  pop: [180, 520], grow: 1.12, // pointed at, a cover or photo whole, over its tile: this much larger, between these (pixels)
 };
 // How each list is shown. sort: the order it's read in (they're put in order of plays here). pics: an
 // album's cover or an artist's photo on each (face: a photo's upper part, where faces usually are).
@@ -575,7 +577,7 @@ async function drawPlaysMosaic(page) {
   page.lm = { kind, rows, focus: null, seed: Math.floor(Math.random() * 2 ** 31) }; // (another layout each time it's opened)
   const how = kind === "tracks" ? "how often you've played it" : kind === "composers" ? "how often you've played their music" : "how often you've played its tracks";
   el.innerHTML = `<canvas data-action="lm-open" tabindex="0" role="img" aria-label="Your ${fmtNum(rows.length)} ${units}, each as large as ${how}. Arrow keys go from one to the next, Enter opens its card; plus and minus zoom, 0 shows all of it."></canvas>
-    <div class="lm-now" hidden></div><div class="lm-hi" hidden></div><canvas class="lm-lens" hidden aria-hidden="true"></canvas><div class="lm-card" hidden></div><div class="lm-at"></div>${zoomControlsHTML()}<p class="lm-live sr-only" aria-live="polite"></p>`;
+    <div class="lm-now" hidden></div><div class="lm-hi" hidden></div><canvas class="lm-lens" hidden aria-hidden="true"></canvas>${K.pics ? `<div class="lm-pop" hidden aria-hidden="true"><img alt=""></div>` : ""}<div class="lm-card" hidden></div><div class="lm-at"></div>${zoomControlsHTML()}<p class="lm-live sr-only" aria-live="polite"></p>`;
   const sub = view.querySelector(".page-sub");
   if (sub) sub.textContent = `${rows.length < all ? `The ${fmtNum(rows.length)} played most of ${fmtNum(all)} ${units}` : `All ${fmtNum(rows.length)} ${mosaicAll(page) ? "" : "favourite "}${units}`}, each as large as ${how.replace("'", "’")}: ${fmtNum(played)} played, ${fmtNum(rows.length - played)} never${K.pics ? "" : " (paler)"}`;
   watchMosaic(page, el);
@@ -691,16 +693,19 @@ function watchMosaic(page, el) {
   });
 }
 // The card for i beside the pointer (at [x, y]) or, from the keyboard, beside its rectangle; its
-// rectangle outlined. -1: neither.
+// rectangle outlined, or its cover or photo out of the mosaic. -1: none of them.
 function showMosaicTrack(page, i, at, byKeys = false) {
   const lm = page.lm, box = view.querySelector(".lmosaic");
   if (!lm || !box) return;
-  const card = box.querySelector(".lm-card"), hi = box.querySelector(".lm-hi"), lens = box.querySelector(".lm-lens");
+  const card = box.querySelector(".lm-card"), hi = box.querySelector(".lm-hi"), lens = box.querySelector(".lm-lens"), pop = box.querySelector(".lm-pop");
   const r = i >= 0 && lm.rects && onScreen(lm, lm.rects[i]), t = r && lm.rows[i], K = kindOf(lm);
   if (byKeys || i < 0) lm.focus = i < 0 ? null : i;
-  if (!t) { card.hidden = hi.hidden = lens.hidden = true; return; }
-  // A small one: the magnifier, around the pointer (or the rectangle's middle)
-  const small = Math.min(r.w, r.h) < LISTEN_MOSAIC.small, mid = [r.x + r.w / 2, r.y + r.h / 2];
+  const unpop = () => { if (pop) { pop.hidden = true; pop.dataset.i = ""; } }; // (only covers and photos have one)
+  if (!t) { card.hidden = hi.hidden = lens.hidden = true; unpop(); return; }
+  // A cover or photo: whole, out of the mosaic. Else, a small one: the magnifier, around the pointer (or the rectangle's middle)
+  const popped = pop && t.image_src ? showMosaicPop(page, pop, r, t, i) : null;
+  if (!popped) unpop();
+  const small = !popped && Math.min(r.w, r.h) < LISTEN_MOSAIC.small, mid = [r.x + r.w / 2, r.y + r.h / 2];
   if (small) drawMosaicLens(page, lens, at || mid, i);
   lens.hidden = !small;
   const b = inBox(lm, r);
@@ -716,6 +721,7 @@ function showMosaicTrack(page, i, at, byKeys = false) {
     if (byKeys) box.querySelector(".lm-live").textContent = [K.name(t), K.by(t), playsText(t), `${fmtNum(i + 1)} of ${fmtNum(lm.rows.length)}`].filter(Boolean).join(", ");
   }
   card.hidden = false;
+  if (popped) return placeBeside(card, popped, lm);
   // Beside the pointer, or the rectangle; turned the other way near an edge
   const [px, py] = small ? at || mid : at || [r.x + r.w, r.y + Math.min(r.h, 24)], cw = card.offsetWidth, ch = card.offsetHeight, W = lm.w, H = lm.h;
   const off = small ? LISTEN_MOSAIC.lens / 2 + 12 : 18;
@@ -723,6 +729,44 @@ function showMosaicTrack(page, i, at, byKeys = false) {
   if (left + cw > W) left = Math.max(0, (at || small ? px : r.x) - cw - off);
   if (top < 0) top = 0;
   if (top + ch > H) top = Math.max(0, H - ch - 4);
+  Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
+}
+// The cover or photo of i (rectangle r, where it's seen), whole: larger than its tile (LISTEN_MOSAIC.pop,
+// .grow), over its middle and inside the mosaic, in its own shape. The largest copy loaded shows at once,
+// a sharper one when it comes. Where it is ({ x, y, w, h }).
+function showMosaicPop(page, pop, r, t, i) {
+  const lm = page.lm, [least, most] = LISTEN_MOSAIC.pop, b = inBox(lm, r);
+  const size = Math.max(least, Math.min(most, lm.w * .9, lm.h * .9, Math.max(b.w, b.h) * LISTEN_MOSAIC.grow));
+  const want = PIC_SIZES.find((s) => s >= size * (window.devicePixelRatio || 1)) || PIC_SIZES[PIC_SIZES.length - 1];
+  const img = pop.querySelector("img"), had = loadedPic(t.image_src, want), url = thumb(t.image_src, want), fresh = pop.dataset.i !== String(i);
+  if (fresh) {
+    pop.dataset.i = String(i);
+    img.src = had ? had.src : url;
+    if (had && had.src !== url) { // (a smaller one for now)
+      const big = new Image();
+      big.addEventListener("load", () => { if (pop.dataset.i === String(i)) img.src = url; });
+      big.src = url;
+    }
+    img.onload = () => { if (pop.dataset.i === String(i)) placePop(pop, lm, b, size, img); };
+  }
+  const at = placePop(pop, lm, b, size, had && had.naturalWidth ? had : img);
+  if (fresh) { pop.style.animation = "none"; void pop.offsetWidth; pop.style.animation = ""; } // (it pops again)
+  pop.hidden = false;
+  return at;
+}
+function placePop(pop, lm, b, size, im) {
+  const a = (im.naturalWidth && im.naturalHeight) ? im.naturalWidth / im.naturalHeight : 1;
+  const w = a >= 1 ? size : size * a, h = a >= 1 ? size / a : size, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  const x = Math.max(4, Math.min(lm.w - w - 4, cx - w / 2)), y = Math.max(4, Math.min(lm.h - h - 4, cy - h / 2));
+  Object.assign(pop.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, transformOrigin: `${cx - x}px ${cy - y}px` });
+  return { x, y, w, h };
+}
+// The card beside p ({ x, y, w, h }), right or else left of it, level with its top; inside the mosaic
+function placeBeside(card, p, lm) {
+  const cw = card.offsetWidth, ch = card.offsetHeight, gap = 12;
+  let left = p.x + p.w + gap;
+  if (left + cw > lm.w) left = p.x - cw - gap >= 0 ? p.x - cw - gap : Math.max(0, lm.w - cw);
+  const top = Math.max(0, Math.min(lm.h - ch - 4, p.y));
   Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
 }
 // The magnifier: a round view of the mosaic around [x, y], enlarged until i is about `small` pixels

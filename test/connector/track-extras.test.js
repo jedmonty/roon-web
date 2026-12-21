@@ -14,6 +14,7 @@ const P = (at, title, key, pct = 100) => ({ at, title, artist: "A", album: "B", 
 function reset() {
   srv.playStats.byKey = new Map();
   srv.playStats.byName = new Map();
+  srv.playStats.byTitle = new Map();
   srv.playStats.tail = [];
   srv.playStats.tailDay = null;
   srv.playStats.built = 0;
@@ -91,7 +92,7 @@ test("a track's extras: by key, or by title, artist and album; 0 plays once coun
   srv.addPlays([{ at: "2026-11-01 10:00", title: "Song", artist: "Band", album: "Record", played_pct: 100 }]); // no key (e.g. a stream)
   srv.playStats.built = Date.now();
   assert.equal(srv.trackExtras({ title: "SONG", artist: "band", album: "record" }).plays, 1);
-  assert.equal(srv.trackExtras({ title: "Song", artist: "Band" }).plays, 0, "no album: by key only");
+  assert.equal(srv.trackExtras({ title: "Song", artist: "Band", album: "Other Record" }).plays, 0, "not another album's");
   assert.equal(srv.trackExtras({ track_key: "never" }).plays, 0);
 });
 
@@ -109,6 +110,18 @@ test("the same song on two albums: each copy has only its own plays", () => {
   assert.equal(of("g1", "Greatest Hits"), 1);
   assert.equal(of("l1", "The Very Best Of"), 0, "a copy never played: none of the others'");
   assert.equal(of("new", "Rumours"), 3, "a key Roon's history doesn't know: that album's plays of it");
+});
+
+test("plays whose album Roon's history doesn't give still count, for any copy of the song", () => {
+  reset();
+  srv.addPlays([
+    { at: "2026-11-02 10:00", title: "Song", artist: "Band", played_pct: 100 },
+    { at: "2026-11-01 10:00", title: "Song", artist: "Band", played_pct: 100 },
+  ]);
+  srv.playStats.built = Date.now();
+  assert.equal(srv.trackExtras({ track_key: "a", title: "Song", artist: "Band", album: "First" }).plays, 2);
+  assert.equal(srv.trackExtras({ track_key: "b", title: "song", artist: "band", album: "Best Of" }).plays, 2);
+  assert.equal(srv.trackExtras({ track_key: "c", title: "Other", artist: "Band", album: "First" }).plays, 0);
 });
 
 test("History's missing details are looked up per album in the background", async () => {
@@ -145,4 +158,14 @@ test("an album that can't be looked up is tried again the next day, not every ti
   await api(env.base, "/api/track-extras", { items: [{ album_key: "555" }] });
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(srv.deep.calls.filter((c) => c.tool === "roon_album").length, 1);
+});
+
+test("the track list says whether the plays have been counted yet", async () => {
+  stubDeep(srv.deep, libraryTools());
+  reset();
+  const ask = async () => (await api(env.base, "/api/favourites?kind=tracks&all=1&sort=title&asc=1")).body;
+  assert.equal((await ask()).counted, false, "not yet, just after starting");
+  srv.playStats.built = Date.now();
+  assert.equal((await ask()).counted, true);
+  assert.equal("counted" in (await api(env.base, "/api/favourites?kind=albums&all=1")).body, false, "only for tracks");
 });

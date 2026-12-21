@@ -161,7 +161,7 @@ const LIB = Array.from({ length: 40 }, (_, i) => ({
   key: `k${i}`, title: `Tune ${String(i).padStart(2, "0")}`, artist: `Band ${i % 5}`, album: `Record ${Math.floor(i / 4)}`, album_artist: `Band ${i % 5}`,
   plays: i < 30 ? 30 - i : 0, last_played: i < 30 ? NOW - (i % 3 === 0 ? 400 : 2) * DAY : null, length: "3:00", image_src: `/img/t${i}`,
 }));
-async function bootLib(t, { storage = {}, rows = LIB, routes = {} } = {}) {
+async function bootLib(t, { storage = {}, rows = LIB, routes = {}, setup = "" } = {}) {
   const c = await bootClient({
     zones: [makeZone()],
     storage: { "roonweb.sort.tracks": JSON.stringify({ by: "title", asc: true }), ...storage },
@@ -177,6 +177,7 @@ async function bootLib(t, { storage = {}, rows = LIB, routes = {} } = {}) {
   });
   t.after(c.close);
   c.run('S.zoneId = S.zoneId || "z1"');
+  if (setup) c.run(setup);
   c.click('[data-action="nav"][data-id="tracks"]');
   await c.until(() => c.$(".ftable .frow, .lmosaic, .page .empty"));
   return c;
@@ -487,4 +488,29 @@ test("a shelf folds away to its heading, and stays folded", async (t) => {
   c.click(fold("lately"));
   assert.equal(c.$("#tshelf-lately").hidden, false);
   assert.equal(c.run('localStorage.getItem("roonweb.tshelf.lately")'), "open");
+});
+
+test("while the connector is still counting plays, the mosaic says so and the shelves wait; both come once counted", async (t) => {
+  let counted = false;
+  const c = await bootLib(t, {
+    setup: "SHELF.recount = 60",
+    routes: { "GET /api/favourites": (req) => {
+      const { sort, asc, offset = 0 } = req.query, out = LIB.map((x) => (counted ? x : { ...x, plays: null, last_played: null }));
+      if (sort === "most_played") out.sort((a, b) => ((a.plays || 0) - (b.plays || 0)) * (asc === "1" ? 1 : -1));
+      return { total: out.length, rows: out.slice(Number(offset), Number(offset) + 100), counted };
+    } },
+  });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(c.$$(".tshelf").length, 0, "no shelves yet");
+  assert.ok(c.callsTo("/api/favourites").filter((q) => q.query.sort === "most_played").length > 3, "asked again");
+  sizeMosaic(c, 800, 500);
+  c.click('[data-action="tracks-mosaic"]');
+  await c.until(() => /Counting your plays/.test(c.text(".lmosaic")));
+  assert.equal(c.$(".lmosaic canvas"), null, "no mosaic of zeros");
+  counted = true;
+  await c.until(() => c.run("!!(cur().lm && cur().lm.rects)"));
+  assert.equal(lm(c).plays[0], 30, "counted");
+  c.click('[data-action="tracks-mosaic"]');
+  await c.until(() => c.$$(".tshelf").length);
+  assert.match(c.text('[data-shelf="most"]'), /Tune 00/);
 });

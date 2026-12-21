@@ -183,7 +183,8 @@ function startServer() {
     deep.checkForOldInstance(); // one left on a local port by an older version: say so
     roon.start_discovery();
     images.pruneThumbs().catch(() => {});
-    setTimeout(function tick() { extras.refreshTrackExtras(); setTimeout(tick, 10 * 60000).unref(); }, 20000).unref();
+    // Every 10 minutes; until the first count is done (Deep Roon still starting, say), every 30 s
+    setTimeout(function tick() { extras.refreshTrackExtras(); setTimeout(tick, extras.playStats.built ? 10 * 60000 : 30000).unref(); }, 20000).unref();
     console.log(`Roon Web listening on ${PUBLIC_URL}`);
     console.log("If this is the first run, enable \"Roon Web\" in Roon → Settings → Extensions.");
   });

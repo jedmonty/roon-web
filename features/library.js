@@ -9,7 +9,7 @@ const { libraryChanged } = require("../lib/freshness");
 const { requireCore, wrap, needDeep, zoneOf } = require("../lib/http");
 const { dimg, same } = require("../lib/text");
 const { playKeys, modeOf, PLAY_MAX } = require("../lib/play-keys");
-const { trackRow } = require("./track-extras");
+const { trackRow, playStats } = require("./track-extras");
 const { LETTERS, findLetter } = require("../lib/jump");
 const { undoable } = require("./undo");
 const { isDecade } = require("./discover");
@@ -80,7 +80,8 @@ router.get("/api/favourites", wrap(async (req, res) => {
     : kind === "artists"
       ? { key: x.key, name: x.name, albums: x.albums_in_library || 0, image_src: dimg(x.image) }
       : trackRow(x));
-  res.json({ kind, total: r.total, offset, rows });
+  // counted: whether the plays have been counted yet (the connector reads Roon's whole history after it starts)
+  res.json({ kind, total: r.total, offset, rows, ...(kind === "tracks" ? { counted: !!playStats.built } : {}) });
 }));
 
 // Where a letter starts in the same list, sorted by a name (the A–Z button).

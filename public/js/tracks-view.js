@@ -188,7 +188,7 @@ ACTIONS["tracks-shuffle"] = () => playTrackList(true);
    its filters (favourites, an artist's tracks), so they need nothing more of the connector. Not shown
    while the filter box is in use, nor opened at a letter (A–Z). */
 
-const SHELF = { size: 16, least: 4, lately: 90 * 864e5, top: 200 };
+const SHELF = { size: 16, least: 4, lately: 90 * 864e5, top: 200, recount: 15000 } // recount: how soon to ask again while the connector is still counting plays (after it starts);
 // The list's sort and filters, apart from its own sort and place in it
 const shelvesSig = (page) => { const q = listQuery(page); q.delete("sort"); q.delete("asc"); return String(q); };
 // Rows of the list in another sort: { rows, total }
@@ -209,8 +209,10 @@ function pickShuffled(rows, n, seed) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a.slice(0, n);
 }
+// The shelves, or null while the plays aren't counted yet
 async function readShelves(page) {
   const [most, least] = await Promise.all([mostPlayed(page), tracksSorted(page, "most_played", true).catch(() => ({ rows: [] }))]);
+  if (least.counted === false) return null;
   const old = Date.now() - SHELF.lately;
   return [
     { id: "most", title: "Your most played", rows: most.slice(0, SHELF.size) },
@@ -253,7 +255,12 @@ async function fillTrackShelves(page) {
   const sig = shelvesSig(page);
   if (!page.shelves || page.shelves.sig !== sig) page.shelves = { sig, read: readShelves(page).catch(() => []) };
   const shelves = await page.shelves.read, el = box();
-  if (!el || page.shelves.sig !== sig) return;
+  if (!el || !page.shelves || page.shelves.sig !== sig) return;
+  if (!shelves) { // not counted yet: none for now, and ask again
+    page.shelves = page.most = null;
+    setTimeout(() => fillTrackShelves(page), SHELF.recount);
+    return;
+  }
   page.shelves.list = shelves;
   const was = el.offsetHeight, scrolled = view.scrollTop > 0;
   el.innerHTML = trackShelvesHTML(shelves);

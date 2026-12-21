@@ -27,7 +27,9 @@ const albumCache = albumStore.data; // album_key -> { at, year, format, tracks: 
 const albumYears = new Map(); // album_key -> year
 // tail = the plays from the newest day read so far; a top-up takes those back
 // out and adds that day (and later) again, so no play is counted twice.
-const playStats = { byKey: new Map(), byName: new Map(), tail: [], tailDay: null, built: 0, busy: null };
+// byKey: by Roon's key for the track. byName: by title, artist and album (plays whose album Roon's history
+// gives). byTitle: by title and artist, for plays whose album it doesn't: any copy of the song may be the one.
+const playStats = { byKey: new Map(), byName: new Map(), byTitle: new Map(), tail: [], tailDay: null, built: 0, busy: null };
 // A play by what was played rather than Roon's key for the track: title, artist and album. For plays
 // Roon's key no longer finds (one from before the library was imported again, or without a key), but
 // never another album's copy of the song: that's a track of its own, with plays of its own.
@@ -47,7 +49,7 @@ async function readPlays(since) {
 function addPlays(plays, sign = 1) {
   for (const p of plays) {
     const at = parseRoonTime(p.at) || 0;
-    for (const [map, k] of [[playStats.byKey, p.track_key], [playStats.byName, nameKey(p.title, p.artist, p.album)]]) {
+    for (const [map, k] of [[playStats.byKey, p.track_key], p.album ? [playStats.byName, nameKey(p.title, p.artist, p.album)] : [playStats.byTitle, nameKey(p.title, p.artist)]]) {
       if (!k) continue;
       const s = map.get(k) || { plays: 0, last: 0 };
       s.plays = Math.max(0, s.plays + sign);
@@ -80,7 +82,7 @@ function refreshTrackExtras() {
     const t0 = Date.now();
     if (full) {
       const plays = await readPlays();
-      playStats.byKey = new Map(); playStats.byName = new Map();
+      playStats.byKey = new Map(); playStats.byName = new Map(); playStats.byTitle = new Map();
       addPlays(plays);
       setTail(plays);
       playStats.built = Date.now();
@@ -134,10 +136,12 @@ const longFormat = (f) => (typeof f === "string"
   ? f.replace(/^(\S+) (\d+)\/(\d+)$/, (m, codec, khz, bits) => `${codec} ${RATE[khz] || khz}kHz ${bits}bit`)
   : f);
 // Extra columns for one track (from History or My Tracks).
-// x: { track_key, album_key, title, artist, album }. Its plays by Roon's key for it, or failing that
-// by its title, artist and album (see nameKey); with no album, by key only.
+// x: { track_key, album_key, title, artist, album }. Its plays by Roon's key for it, or failing that by
+// its title, artist and album (see nameKey), or its title and artist among plays of no known album.
 function trackExtras(x) {
-  const s = (x.track_key && playStats.byKey.get(x.track_key)) || (x.album ? playStats.byName.get(nameKey(x.title, x.artist, x.album)) : null);
+  const s = (x.track_key && playStats.byKey.get(x.track_key))
+    || (x.album && playStats.byName.get(nameKey(x.title, x.artist, x.album)))
+    || playStats.byTitle.get(nameKey(x.title, x.artist));
   const al = x.album_key ? albumCache[x.album_key] : null;
   const tr = al && x.track_key ? al.tracks[x.track_key] : null;
   return {

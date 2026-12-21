@@ -51,6 +51,7 @@ function everyTrack(page) {
   const say = (got, of) => { const el = cur() === page && view.querySelector(".lm-progress"); if (el) el.textContent = `Reading your tracks: ${fmtNum(got)} of ${fmtNum(of)}`; };
   const read = (async () => {
     const first = await tracksSorted(page, "most_played", false, 0), all = Number(first.total) || 0, total = Math.min(all, LISTEN_MOSAIC.most);
+    if (first.counted === false) return { rows: [], all, counted: false }; // (and read again: see drawTracksMosaic)
     const parts = [first.rows || []], offsets = [];
     for (let at = 100; at < total; at += 100) offsets.push(at);
     let got = parts[0].length;
@@ -201,6 +202,12 @@ async function drawTracksMosaic(page) {
   try { got = await everyTrack(page); } catch (e) { const el = box(); if (el) el.innerHTML = `<div class="empty"><p>Couldn’t read the tracks: ${esc(e.message)}</p></div>`; return; }
   const el = box();
   if (!el || shelvesSig(page) !== sig) return;
+  if (got.counted === false) { // the connector has only just started: it's reading Roon's play history
+    page.every = null;
+    el.innerHTML = `<p class="lm-progress" role="status">Counting your plays. Roon Web reads your whole play history from Roon after it starts; the mosaic appears when that’s done.</p>`;
+    setTimeout(() => { if (box() && tracksMosaicOn(page)) drawTracksMosaic(page); }, SHELF.recount);
+    return;
+  }
   const { rows, all } = got, played = rows.filter((t) => t.plays > 0).length;
   if (!rows.length) { page.lm = null; el.innerHTML = `<div class="empty"><p>No tracks here to show.</p></div>`; return; }
   page.lm = { rows, focus: null };

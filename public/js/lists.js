@@ -7,8 +7,10 @@
    ====================================================================== */
 
 const GRID_ROOTS = new Set(["albums", "artists", "composers", "playlists"]);
-// These pages go from edge to edge at any width.
+// These pages go from edge to edge at any width (and have the image wall and sideways scrolling: wall.js, sideways.js).
 const FULL_WIDTH = new Set(["albums", "artists", "composers"]);
+// Pages as wide as the window: those, and Tracks (its table, shelves and listening mosaic)
+const fullPage = (id) => FULL_WIDTH.has(id) || id === "tracks";
 
 function pageTitle(page) {
   if (page.titleOverride) return page.titleOverride;

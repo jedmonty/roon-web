@@ -67,7 +67,7 @@ async function openNav(id, opts = {}) {
     loadFavourites(cur(), true);
     return;
   }
-  S.stack = [{ kind: "loading", title: nav.pageTitle || nav.title, full: FULL_WIDTH.has(id) }];
+  S.stack = [{ kind: "loading", title: nav.pageTitle || nav.title, full: fullPage(id) }];
   render();
   if (!S.paired) return render();
   const body = bbase(nav.hierarchy);

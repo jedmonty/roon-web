@@ -29,7 +29,10 @@ const albumYears = new Map(); // album_key -> year
 // out and adds that day (and later) again, so no play is counted twice.
 // byKey: by Roon's key for the track. byName: by title, artist and album (plays whose album Roon's history
 // gives). byTitle: by title and artist, for plays whose album it doesn't: any copy of the song may be the one.
-const playStats = { byKey: new Map(), byName: new Map(), byTitle: new Map(), tail: [], tailDay: null, built: 0, busy: null };
+// error: why the plays couldn't be counted, until they are (see countState).
+const playStats = { byKey: new Map(), byName: new Map(), byTitle: new Map(), tail: [], tailDay: null, built: 0, busy: null, error: null };
+const STARTED = Date.now();
+const DEEP_GRACE = 3 * 60000; // how long Deep Roon may take to get going before it's said to be the trouble
 // A play by what was played rather than Roon's key for the track: title, artist and album. For plays
 // Roon's key no longer finds (one from before the library was imported again, or without a key), but
 // never another album's copy of the song: that's a track of its own, with plays of its own.
@@ -76,7 +79,11 @@ async function readAlbumYears() {
 }
 // Full rebuild every 6 hours; in between, only the plays since the newest one seen.
 function refreshTrackExtras() {
-  if (!deep.ready || playStats.busy) return playStats.busy;
+  if (!deep.ready) {
+    if (!playStats.built && Date.now() - STARTED > DEEP_GRACE) playStats.error = "Deep Roon isn't working";
+    return playStats.busy;
+  }
+  if (playStats.busy) return playStats.busy;
   const full = !playStats.built || Date.now() - playStats.built > 6 * 3600000;
   playStats.busy = (async () => {
     const t0 = Date.now();
@@ -86,13 +93,17 @@ function refreshTrackExtras() {
       addPlays(plays);
       setTail(plays);
       playStats.built = Date.now();
+      playStats.error = null;
       await readAlbumYears().catch((e) => console.warn(`[extras] album years: ${e.message}`));
       console.log(`[extras] ${plays.length} plays, ${playStats.byKey.size} tracks, ${albumYears.size} album years in ${Math.round((Date.now() - t0) / 1000)} s`);
     } else {
       const fresh = await readPlays(playStats.tailDay || localDay(Date.now()));
       if (fresh.length) { addPlays(playStats.tail, -1); addPlays(fresh); setTail(fresh); }
     }
-  })().catch((e) => console.warn(`[extras] ${e.message}`)).finally(() => { playStats.busy = null; });
+  })().catch((e) => {
+    console.warn(`[extras] ${e.message}`);
+    if (!playStats.built) playStats.error = e.message;
+  }).finally(() => { playStats.busy = null; });
   return playStats.busy;
 }
 
@@ -136,6 +147,12 @@ const longFormat = (f) => (typeof f === "string"
   ? f.replace(/^(\S+) (\d+)\/(\d+)$/, (m, codec, khz, bits) => `${codec} ${RATE[khz] || khz}kHz ${bits}bit`)
   : f);
 // Extra columns for one track (from History or My Tracks).
+// For the track list: whether the plays are counted; if not, whether they're being counted (the
+// connector reads Roon's whole history after it starts) or why they can't be (it keeps trying).
+function countState() {
+  if (playStats.built) return { counted: true };
+  return { counted: false, counting: !playStats.error, ...(playStats.error ? { count_error: playStats.error } : {}) };
+}
 // x: { track_key, album_key, title, artist, album }. Its plays by Roon's key for it, or failing that by
 // its title, artist and album (see nameKey), or its title and artist among plays of no known album.
 function trackExtras(x) {
@@ -174,4 +191,4 @@ router.post("/api/track-extras", wrap(async (req, res) => {
   });
 }));
 
-module.exports = { router, trackExtras, trackRow, longFormat, addPlays, setTail, playStats, albumYears, albumCache, refreshTrackExtras };
+module.exports = { router, trackExtras, trackRow, countState, longFormat, addPlays, setTail, playStats, albumYears, albumCache, refreshTrackExtras };

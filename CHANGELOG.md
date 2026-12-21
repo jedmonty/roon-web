@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Tracks uses the whole width of the window**, like Albums, Artists and Composers: its table (with room for every column), shelves (covers up to 190px, so more of them on a wide screen) and listening mosaic.
 - **After A–Z, the list scrolls back as well as on**: what comes before the letter loads by itself as you scroll up (or left, scrolling across), with what you're looking at kept still, instead of waiting behind a *Show earlier* button. The letter's covers still start a row of their own.
 
 ### Added
@@ -54,7 +55,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 
 ### Fixed
 - **Play counts of a song on several albums**: a copy of a song on another album (a compilation, say) no longer borrows the plays of the copy you played. Each album's copy counts only its own plays, on Tracks, the shelves, the listening mosaic, album and playlist pages and History. Plays Roon no longer links to a track (from before the library was imported again) still count for the same title, artist and album, and plays whose album Roon's history doesn't record still count for any copy of the song.
-- **Play counts just after Roon Web starts**: while the connector is still reading your play history, the listening mosaic says it's counting (rather than showing every track as never played) and the Tracks shelves wait, both appearing once it's done. If Deep Roon wasn't ready yet, the count is tried again every 30 seconds rather than after 10 minutes.
+- **Play counts just after Roon Web starts**: while the connector is still reading your play history, the listening mosaic says it's counting (rather than showing every track as never played) and the Tracks shelves wait, both appearing once it's done. If Deep Roon wasn't ready yet, the count is tried again every 30 seconds rather than after 10 minutes. If the history can't be read (or Deep Roon still isn't working three minutes after starting), the mosaic says so and why, and it keeps trying.
 - **The progress bar no longer freezes** when the track ends, or you change zone, while you drag it. Letting go then moved the next track; now it does nothing. The same goes for the arrow keys.
 - **A second copy of Roon Web no longer takes over from the first.** Started where its port is already in use, it connected to Roon before noticing, which cut off the copy that was running. It now takes the port first, and stops there with a message that says so.
 - **Artist photos from TheAudioDB are only of the artist asked for**: it sometimes answers with someone else's, and its first answer was used.

@@ -1619,7 +1619,7 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 .tshelf-note { font: 400 13px/1.3 var(--sans, inherit); color: var(--muted); }
 .tshelf .more-btn { display: inline-flex; align-items: center; gap: 6px; }
 .tshelf .more-btn svg { width: 12px; height: 12px; }
-.tstrip { grid-auto-columns: minmax(112px, calc((100% - 9 * 18px) / 10)); gap: 18px; }
+.tstrip { grid-auto-columns: clamp(112px, calc((100% - 9 * 18px) / 10), 190px); gap: 18px; } /* ten across, more on a wide screen */
 .tstrip .card-title, .tstrip .card-sub, .tstrip .kicker { font-size: 13px; }
 .tstrip .kicker { color: var(--accent); }
 @media (max-width: 1100px) { .tstrip { grid-auto-columns: minmax(112px, calc((100% - 6 * 18px) / 7)); } }

@@ -32,7 +32,7 @@ test("My Albums is a grid sorted by album title, A to Z, by default", async (t) 
   assert.deepEqual(lastDeep("roon_library"), { sort: "title", ascending: true, limit: 100, offset: 0 });
 });
 
-test("Albums, Artists and Composers go from edge to edge, also while loading; Tracks and Playlists keep their limit", async (t) => {
+test("Albums, Artists, Composers and Tracks go from edge to edge, also while loading; Playlists keep their limit", async (t) => {
   let answer;
   const c = await bootClient({ server: env.base, zones: [makeZone()], routes: { "/api/browse": async () => {
     await new Promise((done) => { answer = done; });
@@ -40,7 +40,7 @@ test("Albums, Artists and Composers go from edge to edge, also while loading; Tr
   } } });
   t.after(c.close);
   const full = () => c.$(".page").classList.contains("full");
-  for (const [id, want] of [["albums", true], ["artists", true], ["tracks", false]]) { await open(c, id); assert.equal(full(), want, id); }
+  for (const [id, want] of [["albums", true], ["artists", true], ["tracks", true]]) { await open(c, id); assert.equal(full(), want, id); }
   for (const [id, want] of [["composers", true], ["playlists", false]]) {
     c.click(`[data-action="nav"][data-id="${id}"]`);
     await c.until(() => answer);

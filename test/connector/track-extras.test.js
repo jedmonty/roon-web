@@ -15,6 +15,7 @@ function reset() {
   srv.playStats.byKey = new Map();
   srv.playStats.byName = new Map();
   srv.playStats.byTitle = new Map();
+  srv.playStats.error = null;
   srv.playStats.tail = [];
   srv.playStats.tailDay = null;
   srv.playStats.built = 0;
@@ -160,12 +161,23 @@ test("an album that can't be looked up is tried again the next day, not every ti
   assert.equal(srv.deep.calls.filter((c) => c.tool === "roon_album").length, 1);
 });
 
-test("the track list says whether the plays have been counted yet", async () => {
+const pick = (b) => Object.fromEntries(Object.entries(b).filter(([k]) => /^count/.test(k)));
+test("the track list says whether the plays have been counted yet, or why they can't be", async () => {
   stubDeep(srv.deep, libraryTools());
   reset();
   const ask = async () => (await api(env.base, "/api/favourites?kind=tracks&all=1&sort=title&asc=1")).body;
-  assert.equal((await ask()).counted, false, "not yet, just after starting");
+  assert.deepEqual(pick(await ask()), { counted: false, counting: true }, "not yet, just after starting");
+  srv.playStats.error = "history unreadable";
+  assert.deepEqual(pick(await ask()), { counted: false, counting: false, count_error: "history unreadable" }, "can't, and why");
   srv.playStats.built = Date.now();
-  assert.equal((await ask()).counted, true);
+  assert.deepEqual(pick(await ask()), { counted: true });
+  // A count that fails says why, until one works
+  reset();
+  stubDeep(srv.deep, { ...libraryTools(), roon_history: () => { throw new Error("history is down"); } });
+  await srv.refreshTrackExtras();
+  assert.deepEqual(pick(await ask()), { counted: false, counting: false, count_error: "history is down" });
+  stubDeep(srv.deep, libraryTools());
+  await srv.refreshTrackExtras();
+  assert.deepEqual(pick(await ask()), { counted: true }, "counted at the next try");
   assert.equal("counted" in (await api(env.base, "/api/favourites?kind=albums&all=1")).body, false, "only for tracks");
 });

@@ -495,9 +495,10 @@ test("while the connector is still counting plays, the mosaic says so and the sh
   const c = await bootLib(t, {
     setup: "SHELF.recount = 60",
     routes: { "GET /api/favourites": (req) => {
-      const { sort, asc, offset = 0 } = req.query, out = LIB.map((x) => (counted ? x : { ...x, plays: null, last_played: null }));
+      const { sort, asc, offset = 0 } = req.query, out = LIB.map((x) => (counted === true ? x : { ...x, plays: null, last_played: null }));
       if (sort === "most_played") out.sort((a, b) => ((a.plays || 0) - (b.plays || 0)) * (asc === "1" ? 1 : -1));
-      return { total: out.length, rows: out.slice(Number(offset), Number(offset) + 100), counted };
+      return { total: out.length, rows: out.slice(Number(offset), Number(offset) + 100),
+        ...(counted === true ? { counted } : counted === "no" ? { counted: false, counting: false, count_error: "history is down" } : { counted: false, counting: true }) };
     } },
   });
   await new Promise((r) => setTimeout(r, 150));
@@ -510,7 +511,24 @@ test("while the connector is still counting plays, the mosaic says so and the sh
   counted = true;
   await c.until(() => c.run("!!(cur().lm && cur().lm.rects)"));
   assert.equal(lm(c).plays[0], 30, "counted");
+  // When they can't be counted, it says why
+  counted = "no";
+  c.run("cur().every = null; drawTracksMosaic(cur())");
+  await c.until(() => /couldn’t read your play history from Roon \(history is down\)/.test(c.text(".lmosaic")));
+  counted = true;
+  await c.until(() => c.$(".lmosaic canvas"));
   c.click('[data-action="tracks-mosaic"]');
   await c.until(() => c.$$(".tshelf").length);
   assert.match(c.text('[data-shelf="most"]'), /Tune 00/);
+});
+
+test("Tracks is as wide as the window, its table and its mosaic, without the image wall or sideways scrolling", async (t) => {
+  const c = await bootLib(t);
+  assert.ok(c.$(".page.wide.full"), "full width");
+  assert.equal(c.run("fullPage('tracks')"), true);
+  assert.equal(c.run("FULL_WIDTH.has('tracks')"), false, "not one of the pages with an image wall");
+  assert.equal(c.$('[data-action="wall-toggle"]'), null);
+  c.click('[data-action="tracks-mosaic"]');
+  await c.until(() => c.$(".lmosaic"));
+  assert.ok(c.$(".page.wide.full .lmosaic"));
 });

@@ -269,6 +269,67 @@ function layWall(page, el, entries) {
 // Where a tile goes in its block: as laid out, or turned a quarter on a wall scrolling across.
 const wallArea = (t, across) => (across ? `grid-area:${t.c + 1} / ${t.r + 1} / span ${t.w} / span ${t.h}` : `grid-area:${t.r + 1} / ${t.c + 1} / span ${t.h} / span ${t.w}`);
 const wallLetterHTML = (t, across) => `<div class="wl${t.letter.length > 1 ? " year" : ""}" role="heading" aria-level="2" style="${wallArea(t, across)}"${t.letter === "#" ? ' aria-label="Numbers and symbols"' : t.letter === "…" ? ' aria-label="Other alphabets"' : ""}>${t.letter}</div>`;
+/* ---------- pointing at a picture: it pops out ---------- */
+
+// A picture pointed at, out of its mosaic whole: the image wall's (below) and the listening mosaic's
+// (listening-mosaic.js). A little taller than its tile (POP_OUT.grow), unless that's more than POP_OUT.most
+// of the frame's height (the mosaic, or the part of the page in sight); a tiny tile's no smaller than
+// POP_OUT.least. In the picture's own shape (a: its width over its height), over the tile's middle and
+// inside the frame. tile and frame: { x, y, w, h }, measured alike. { x, y, w, h, ox, oy } (ox, oy: the
+// tile's middle in it, to grow from); null when that's no larger than the tile and the tile already shows
+// all of the picture (nothing more to see).
+const POP_OUT = { grow: 1.12, most: .4, least: 180, side: .9 };
+function popOutBox(tile, frame, a = 1) {
+  let h = Math.min(Math.max(tile.h * POP_OUT.grow, POP_OUT.least), frame.h * POP_OUT.most), w = h * a;
+  if (w > frame.w * POP_OUT.side) { w = frame.w * POP_OUT.side; h = w / a; }
+  if (h <= tile.h && w <= tile.w && Math.abs(tile.w / tile.h - a) < a * .03) return null;
+  const cx = tile.x + tile.w / 2, cy = tile.y + tile.h / 2;
+  const x = Math.max(frame.x + 4, Math.min(frame.x + frame.w - w - 4, cx - w / 2));
+  const y = Math.max(frame.y + 4, Math.min(frame.y + frame.h - h - 4, cy - h / 2));
+  return { x, y, w, h, ox: cx - x, oy: cy - y };
+}
+const picAspect = (im) => (im && im.naturalWidth && im.naturalHeight ? im.naturalWidth / im.naturalHeight : 0);
+// The wall's: one, kept on the page body, with the tile's name on it. Pointing with a mouse only (a touch
+// opens the tile); gone when the pointer leaves the tile, or anything scrolls, or is pressed.
+const WallPop = { el: null, tile: null };
+function showWallPop(tile) {
+  const im = tile.querySelector("img"), a = picAspect(im);
+  if (!a || !tile.isConnected) return hideWallPop();
+  if (!WallPop.el) {
+    WallPop.el = Object.assign(document.createElement("div"), { className: "wall-pop", hidden: true, innerHTML: `<img alt=""><span class="wp-name"></span>` });
+    WallPop.el.setAttribute("aria-hidden", "true");
+    document.body.append(WallPop.el);
+  }
+  const el = WallPop.el, v = view.getBoundingClientRect(), t = tile.getBoundingClientRect();
+  const top = Math.max(0, v.top), frame = { x: v.left, y: top, w: v.width, h: Math.min(v.bottom, window.innerHeight) - top };
+  const p = popOutBox({ x: t.left, y: t.top, w: t.width, h: t.height }, frame, a);
+  if (!p) return hideWallPop();
+  if (WallPop.tile !== tile) {
+    WallPop.tile = tile;
+    el.querySelector("img").src = im.currentSrc || im.src;
+    el.querySelector(".wp-name").innerHTML = (tile.querySelector(".wt-name") || {}).innerHTML || "";
+    el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; // (it pops again)
+  }
+  Object.assign(el.style, { left: `${p.x}px`, top: `${p.y}px`, width: `${p.w}px`, height: `${p.h}px`, transformOrigin: `${p.ox}px ${p.oy}px` });
+  el.hidden = false;
+}
+function hideWallPop() {
+  WallPop.tile = null;
+  if (WallPop.el) WallPop.el.hidden = true;
+}
+document.addEventListener("pointerover", (e) => {
+  const tile = e.pointerType === "mouse" && e.target.closest && e.target.closest(".wall .wt");
+  if (tile) showWallPop(tile);
+});
+document.addEventListener("pointerout", (e) => {
+  const tile = e.target.closest && e.target.closest(".wall .wt");
+  if (tile && !(e.relatedTarget && tile.contains(e.relatedTarget))) hideWallPop();
+});
+document.addEventListener("scroll", hideWallPop, { capture: true, passive: true }); // (the page's, or a strip's across)
+document.addEventListener("pointerdown", hideWallPop, true);
+document.addEventListener("keydown", hideWallPop, true);
+window.addEventListener("hashchange", hideWallPop);
+
 function wallTileHTML(page, t, { x, i }) {
   const id = wallId(page), album = id === "albums", name = clean(x.title || x.name), by = album ? clean(x.artist || x.subtitle || "") : "";
   const open = page.kind === "list" ? `data-i="${i}"${album ? "" : ' data-round="1"'}` : album ? `data-fav-open="${i}"` : `data-lib-artist="${i}"`;

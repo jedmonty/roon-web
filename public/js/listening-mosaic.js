@@ -34,7 +34,6 @@ const LISTEN_MOSAIC = {
   first: .7,       // how often the part with the largest comes first
   loads: 8,     // pictures loaded at once
   pixels: 40e6, // pictures kept, in pixels (about 160MB): the oldest not on show go first
-  pop: [180, 520], grow: 1.12, // pointed at, a cover or photo whole, over its tile: this much larger, between these (pixels)
 };
 // How each list is shown. sort: the order it's read in (they're put in order of plays here). pics: an
 // album's cover or an artist's photo on each (face: a photo's upper part, where faces usually are).
@@ -731,13 +730,15 @@ function showMosaicTrack(page, i, at, byKeys = false) {
   if (top + ch > H) top = Math.max(0, H - ch - 4);
   Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
 }
-// The cover or photo of i (rectangle r, where it's seen), whole: larger than its tile (LISTEN_MOSAIC.pop,
-// .grow), over its middle and inside the mosaic, in its own shape. The largest copy loaded shows at once,
-// a sharper one when it comes. Where it is ({ x, y, w, h }).
+// The cover or photo of i (rectangle r, where it's seen), whole, sized and placed as popOutBox (wall.js)
+// says, in the mosaic. The largest copy loaded shows at once, a sharper one when it comes. Where it is
+// ({ x, y, w, h }).
 function showMosaicPop(page, pop, r, t, i) {
-  const lm = page.lm, [least, most] = LISTEN_MOSAIC.pop, b = inBox(lm, r);
-  const size = Math.max(least, Math.min(most, lm.w * .9, lm.h * .9, Math.max(b.w, b.h) * LISTEN_MOSAIC.grow));
-  const want = PIC_SIZES.find((s) => s >= size * (window.devicePixelRatio || 1)) || PIC_SIZES[PIC_SIZES.length - 1];
+  const lm = page.lm, b = inBox(lm, r), have = loadedPic(t.image_src, PIC_SIZES[PIC_SIZES.length - 1]);
+  const shapes = lm.shapes || (lm.shapes = new Map()); // (each picture's, once seen)
+  const guess = popOutBox(b, mosaicFrame(lm), shapes.get(i) || picAspect(have) || 1);
+  if (!guess) return null; // (all of it's seen already)
+  const want = PIC_SIZES.find((s) => s >= Math.max(guess.w, guess.h) * (window.devicePixelRatio || 1)) || PIC_SIZES[PIC_SIZES.length - 1];
   const img = pop.querySelector("img"), had = loadedPic(t.image_src, want), url = thumb(t.image_src, want), fresh = pop.dataset.i !== String(i);
   if (fresh) {
     pop.dataset.i = String(i);
@@ -747,19 +748,26 @@ function showMosaicPop(page, pop, r, t, i) {
       big.addEventListener("load", () => { if (pop.dataset.i === String(i)) img.src = url; });
       big.src = url;
     }
-    img.onload = () => { if (pop.dataset.i === String(i)) placePop(pop, lm, b, size, img); };
+    img.onload = () => { // (its shape known: perhaps all of it's seen already, after all; outlined instead)
+      if (picAspect(img)) shapes.set(i, picAspect(img));
+      if (pop.dataset.i !== String(i) || placePop(pop, lm, b, picAspect(img) || 1)) return;
+      const hi = pop.parentNode.querySelector(".lm-hi");
+      Object.assign(hi.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` });
+      hi.hidden = false;
+    };
   }
-  const at = placePop(pop, lm, b, size, had && had.naturalWidth ? had : img);
+  const at = placePop(pop, lm, b, shapes.get(i) || picAspect(had) || (fresh ? 1 : picAspect(img) || 1));
+  if (!at) return null;
   if (fresh) { pop.style.animation = "none"; void pop.offsetWidth; pop.style.animation = ""; } // (it pops again)
   pop.hidden = false;
   return at;
 }
-function placePop(pop, lm, b, size, im) {
-  const a = (im.naturalWidth && im.naturalHeight) ? im.naturalWidth / im.naturalHeight : 1;
-  const w = a >= 1 ? size : size * a, h = a >= 1 ? size / a : size, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-  const x = Math.max(4, Math.min(lm.w - w - 4, cx - w / 2)), y = Math.max(4, Math.min(lm.h - h - 4, cy - h / 2));
-  Object.assign(pop.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, transformOrigin: `${cx - x}px ${cy - y}px` });
-  return { x, y, w, h };
+const mosaicFrame = (lm) => ({ x: 0, y: 0, w: lm.w, h: lm.h });
+function placePop(pop, lm, b, a) {
+  const p = popOutBox(b, mosaicFrame(lm), a);
+  if (!p) { pop.hidden = true; pop.dataset.i = ""; return null; }
+  Object.assign(pop.style, { left: `${p.x}px`, top: `${p.y}px`, width: `${p.w}px`, height: `${p.h}px`, transformOrigin: `${p.ox}px ${p.oy}px` });
+  return p;
 }
 // The card beside p ({ x, y, w, h }), right or else left of it, level with its top; inside the mosaic
 function placeBeside(card, p, lm) {

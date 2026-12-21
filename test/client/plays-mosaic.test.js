@@ -476,7 +476,7 @@ test("pointing at a cover or photo brings it out of the mosaic whole, larger tha
   const r0 = m.rects[0];
   c.run("showMosaicTrack(cur(), 0, [5, 5])");
   [x, y, w, h] = box(pop());
-  assert.ok(Math.abs(w - Math.min(520, 450, Math.max(r0.w, r0.h) * 1.12)) < 1e-6 || w === 180, `larger than its tile: ${w} for ${r0.w} x ${r0.h}`);
+  near(h, Math.min(Math.max(r0.h * 1.12, 180), 200), `a little taller than its tile (${r0.h}), at most 2/5 of the mosaic's 500`);
   c.run(`{ const im = document.querySelector(".lm-pop img"); Object.defineProperty(im, "naturalWidth", { value: 600 }); Object.defineProperty(im, "naturalHeight", { value: 300 }); im.onload(); }`);
   const [, , w2, h2] = box(pop());
   assert.ok(Math.abs(w2 / h2 - 2) < 1e-6, "in its own shape: all of it");
@@ -490,4 +490,27 @@ test("pointing at a cover or photo brings it out of the mosaic whole, larger tha
   a.run("showMosaicTrack(cur(), 0, [5, 5])");
   assert.equal(a.$(".lm-pop").hidden, true, "no photo: outlined, as before");
   assert.equal(a.$(".lm-hi").hidden, false);
+});
+
+test("a popped-out picture: a little taller than its tile, at most 2/5 of the frame's height, in its own shape, inside the frame", async (t) => {
+  const c = await boot(t);
+  const box = (tile, frame, a) => JSON.parse(c.run(`JSON.stringify(popOutBox(${JSON.stringify(tile)}, ${JSON.stringify(frame)}, ${a}))`));
+  const frame = { x: 0, y: 0, w: 1600, h: 1000 };
+  let p = box({ x: 500, y: 300, w: 250, h: 250 }, frame, 1);
+  assert.deepEqual([p.w, p.h], [280, 280], "12% taller (and as wide, square)");
+  assert.deepEqual([p.x + p.w / 2, p.y + p.h / 2], [625, 425], "over its middle");
+  p = box({ x: 500, y: 300, w: 700, h: 600 }, frame, 1.5);
+  assert.deepEqual([p.w, p.h], [600, 400], "no more than 2/5 of the frame's height, even if smaller than its tile: a photo cut to fit, whole");
+  assert.equal(box({ x: 500, y: 300, w: 600, h: 600 }, frame, 1), null, "none when all of it's in its tile already, as large");
+  assert.ok(box({ x: 500, y: 300, w: 600, h: 300 }, frame, 1), "but one cut to fit comes out, smaller");
+  p = box({ x: 500, y: 300, w: 8, h: 8 }, frame, 1);
+  assert.deepEqual([p.w, p.h], [180, 180], "a tiny one's large enough to see");
+  p = box({ x: 500, y: 300, w: 200, h: 100 }, { x: 0, y: 0, w: 1600, h: 300 }, 1);
+  assert.deepEqual([p.w, p.h], [120, 120], "the least gives way to 2/5 of a low frame");
+  p = box({ x: 500, y: 300, w: 300, h: 200 }, frame, 3);
+  near(p.h, 224, "a wide photo: as tall");
+  near(p.w, 672, "…and as wide as it is");
+  p = box({ x: 1550, y: 950, w: 50, h: 50 }, { x: 100, y: 60, w: 1500, h: 950 }, 1);
+  assert.deepEqual([p.x + p.w, p.y + p.h], [1596, 1006], "kept inside the frame");
+  assert.deepEqual([p.ox, p.oy], [1575 - p.x, 975 - p.y], "growing from the tile's middle");
 });

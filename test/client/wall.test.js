@@ -391,3 +391,34 @@ test("far-off blocks are taken out of a long wall and keep their stated height",
   c.run("windowing.inflate(view.querySelector('.wph')); 0");
   assert.equal(c.$$(".wblock").length, 12);
 });
+
+test("pointing at a picture on the wall with a mouse pops it out whole, with its name; it goes when the pointer leaves", async (t) => {
+  const c = await boot(t, { storage: { "roonweb.wall.albums": "on" } });
+  c.click('[data-action="nav"][data-id="albums"]');
+  await c.until(() => c.$(".wall .wt img"));
+  const tile = c.$(".wall .wt img").closest(".wt");
+  // jsdom lays nothing out and loads no pictures: the page in sight is 1000 x 650 from (240, 56); the tile 300 x 300; its picture wide
+  c.run(`{
+    const view = document.getElementById("view"), tile = document.querySelector(".wall .wt img").closest(".wt"), im = tile.querySelector("img");
+    view.getBoundingClientRect = () => ({ left: 240, top: 56, right: 1240, bottom: 706, width: 1000, height: 650 });
+    tile.getBoundingClientRect = () => ({ left: 300, top: 100, right: 600, bottom: 400, width: 300, height: 300 });
+    Object.defineProperty(im, "naturalWidth", { value: 640 }); Object.defineProperty(im, "naturalHeight", { value: 480 });
+    window.over = (el, type = "pointerover", kind = "mouse", related = null) => { const e = new MouseEvent(type, { bubbles: true, relatedTarget: related }); Object.defineProperty(e, "pointerType", { value: kind }); el.dispatchEvent(e); };
+  }`);
+  c.run('over(document.querySelector(".wall .wt img"), "pointerover", "touch")');
+  assert.ok(!c.$(".wall-pop") || c.$(".wall-pop").hidden, "not for a touch");
+  c.run('over(document.querySelector(".wall .wt img"))');
+  const pop = c.$(".wall-pop"), px = (k) => parseFloat(pop.style[k]);
+  assert.equal(pop.hidden, false);
+  assert.ok(Math.abs(px("height") - 260) < .01, `2/5 of the 650 in sight, as 12% taller would be more: ${px("height")}`);
+  assert.ok(Math.abs(px("width") - 260 * 640 / 480) < .01, "in its own shape");
+  assert.ok(Math.abs(px("top") + px("height") / 2 - 250) < .01, "over the tile's middle");
+  assert.equal(pop.querySelector("img").src, tile.querySelector("img").src, "the picture the tile has");
+  assert.equal(pop.querySelector(".wp-name b").textContent, tile.querySelector(".wt-name b").textContent, "with its name");
+  c.run('over(document.querySelector(".wall .wt img"), "pointerout", "mouse", document.querySelector(".wall .wt img").closest(".wt"))');
+  assert.equal(pop.hidden, false, "moving within the tile keeps it");
+  c.run('over(document.querySelector(".wall .wt img"), "pointerout", "mouse", document.body)');
+  assert.equal(pop.hidden, true, "gone when the pointer leaves");
+  c.run('over(document.querySelector(".wall .wt img")); document.getElementById("view").dispatchEvent(new Event("scroll"))');
+  assert.equal(pop.hidden, true, "and when the page scrolls");
+});

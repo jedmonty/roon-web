@@ -1655,12 +1655,19 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 .lm-now { outline: 3px solid var(--accent); outline-offset: -2px; z-index: 1; }
 .lm-lens { position: absolute; z-index: 3; pointer-events: none; border-radius: 50%; --lens-bg: var(--bg); box-shadow: 0 0 0 2px var(--text), var(--shadow); }
 .lmosaic:has(.lm-lens:not([hidden])) .lm-hi { display: none; } /* the magnifier outlines it instead */
-/* A cover or photo pointed at, whole, out of the mosaic (popping out of its tile) */
-.lm-pop { position: absolute; z-index: 3; pointer-events: none; border-radius: 4px; overflow: hidden; background: var(--card);
+/* A cover or photo pointed at, whole, out of the listening mosaic or the image wall (popping out of its tile) */
+:is(.lm-pop, .wall-pop) { pointer-events: none; border-radius: 4px; overflow: hidden; background: var(--card);
   box-shadow: 0 0 0 2px var(--text), 0 18px 50px rgba(0, 0, 0, .55); animation: lm-pop .16s ease-out; }
-.lm-pop img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.lm-pop { position: absolute; z-index: 3; }
+.wall-pop { position: fixed; z-index: 20; }
+:is(.lm-pop, .wall-pop) img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.wall-pop .wp-name { position: absolute; inset: auto 0 0; padding: 34px 14px 12px; color: #fff; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere;
+  background: linear-gradient(transparent, rgba(8, 8, 8, .84)); text-shadow: 0 1px 6px rgba(0,0,0,.5); }
+.wall-pop .wp-name > * { display: block; }
+.wall-pop .wp-name b { font-size: 17px; }
+.wall-pop .wp-name:empty { display: none; }
 @keyframes lm-pop { from { transform: scale(.8); opacity: .3; } }
-@media (prefers-reduced-motion: reduce) { .lm-pop { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.lm-pop, .wall-pop) { animation: none; } }
 .lmosaic:has(.lm-pop:not([hidden])) .lm-hi { display: none; }
 .lm-card { position: absolute; z-index: 3; pointer-events: none; display: flex; flex-direction: column; gap: 2px; width: max-content; max-width: min(320px, 80%);
   padding: 12px 14px; border-radius: 10px; background: var(--raise); color: var(--text); border: 1px solid var(--line); box-shadow: var(--shadow); }

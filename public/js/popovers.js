@@ -56,6 +56,12 @@ function positionPopover(anchor) {
   const r = anchor ? anchor.getBoundingClientRect() : { left: innerWidth / 2, right: innerWidth / 2, top: innerHeight / 2, bottom: innerHeight / 2 };
   popEl.style.left = popEl.style.top = "0px"; // measured with the whole window to grow in, not from where it last was
   const pw = popEl.offsetWidth, ph = popEl.offsetHeight;
+  if (S.pop && S.pop.place && anchor) { // a popover that places itself (the listening mosaic's track card)
+    const p = S.pop.place(r, pw, ph);
+    popEl.style.left = `${p.left}px`;
+    popEl.style.top = `${p.top}px`;
+    return;
+  }
   if (S.pop && S.pop.beside && anchor) {
     const p = positionBeside(S.pop.beside.getBoundingClientRect(), r, pw, ph);
     popEl.style.left = `${p.left}px`;

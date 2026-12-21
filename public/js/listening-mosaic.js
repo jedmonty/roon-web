@@ -6,8 +6,9 @@
 // no scrolling: a treemap, each track a rectangle whose area is in proportion to how often it's been
 // played (one never played counts as LISTEN_MOSAIC.never of a play), the most played first, from the top left.
 // Each is a light colour of its own, the same every time; never played ones are paler. Names are written
-// where there's room. Point at one for a card with its details, click it for its menu; over the
-// smallest, a magnifier shows the tracks around the pointer larger. From the
+// where there's room. Point at one for a card with its details (over the smallest, a magnifier shows
+// the tracks around the pointer larger); click it for its track card: its album and artists, with their
+// pictures, to go to, and what to play. From the
 // keyboard: Tab to the mosaic, the arrow keys go from track to track in order of plays, Enter opens the
 // menu. It keeps to the list's filters (favourites only, one artist's tracks) and redraws as the window
 // changes size. It's drawn on a canvas: thousands of rectangles, most of them a few pixels across.
@@ -145,7 +146,7 @@ function drawMosaicLabel(ctx, r, t, fonts) {
     meta = size >= 13 && h > size * 2.2 + small * 2.6;
     lineH = size * 1.12;
     const room = Math.floor((h - (meta ? small * 2.8 : 0)) / lineH);
-    ctx.font = `600 ${size}px ${fonts.serif}`;
+    ctx.font = `400 ${size}px ${fonts.serif}`;
     lines = room >= 1 ? fitLines(ctx, name, w, room) : [];
     const whole = lines.length && !lines[lines.length - 1].endsWith("…");
     if (whole || size <= 11) break;
@@ -158,7 +159,7 @@ function drawMosaicLabel(ctx, r, t, fonts) {
   ctx.globalAlpha = .7;
   ctx.fillText(fitLines(ctx, clean(t.artist || ""), w, 1)[0] || "", r.x + pad, r.y + r.h - pad - small * 2.5);
   ctx.globalAlpha = .9;
-  ctx.font = `700 ${small}px ${fonts.sans}`;
+  ctx.font = `400 ${small}px ${fonts.sans}`;
   ctx.fillText(playsText(t), r.x + pad, r.y + r.h - pad - small * 1.2);
   ctx.globalAlpha = 1;
 }
@@ -240,7 +241,7 @@ function watchMosaic(page, el) {
     const at = lm.focus == null ? 0 : lm.focus;
     const go = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, PageDown: at + 10, PageUp: at - 10, Home: 0, End: n - 1 }[e.key];
     if (go != null) { e.preventDefault(); showMosaicTrack(page, Math.max(0, Math.min(n - 1, go)), null, true); return; }
-    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openMosaicTrack(page, at); }
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openMosaicTrack(page, at, true); }
   });
 }
 // The card for track i beside the pointer (at [x, y]) or, from the keyboard, beside its rectangle;
@@ -308,13 +309,86 @@ function drawMosaicLens(lm, lens, [x, y], i) {
   ctx.strokeRect(r.x + gap, r.y + gap, r.w - 2 * gap, r.h - 2 * gap);
   ctx.restore();
 }
-// Track i's menu, beside its rectangle (an unseen box over it, for the menu to open from)
-function openMosaicTrack(page, i) {
+// Track i's card, beside its rectangle (an unseen box over it, for the card to open from). From the
+// keyboard, closing it goes back to the mosaic.
+function openMosaicTrack(page, i, byKeys = false) {
   const lm = page.lm, r = lm && lm.rects && lm.rects[i], at = view.querySelector(".lm-at");
   if (!r || !at) return;
   Object.assign(at.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${Math.max(2, r.w)}px`, height: `${Math.max(2, r.h)}px` });
-  showFavTrackActions({ items: lm.rows }, i, at, 60);
+  showMosaicTrack(page, -1);
+  showTrackCard(lm.rows, i, at, byKeys ? () => { const c = view.querySelector(".lmosaic canvas"); if (c) c.focus({ preventScroll: true }); } : null);
 }
+
+/* ---------- the track card ---------- */
+
+// A larger card than the track menu: the track's name and plays, its album (cover) and artists (their
+// photos from Roon, found by name) as large links to their pages, and the menu's actions as buttons.
+// rows: the list it's from (for Play From Here).
+const TRACK_CARD = { artists: 3 };
+const artistPhotos = new Map(); // name -> promise of Roon's image key for the artist, or null
+function artistPhotoKey(name) {
+  if (!artistPhotos.has(name)) {
+    const find = findByName(lookupSession(), "artists", name).then((r) => (r.list && r.list.image_key) || null, () => null);
+    artistPhotos.set(name, find);
+    find.then((k) => { if (!k) artistPhotos.delete(name); }); // not found: ask again another time
+  }
+  return artistPhotos.get(name);
+}
+function trackCardHTML(t, i, n, entries) {
+  const album = clean(t.album || ""), albumBy = clean(t.album_artist || t.artist || "");
+  const artists = splitArtists(t.artist || "").filter((a) => !/^various artists$/i.test(a)).slice(0, TRACK_CARD.artists);
+  const when = t.last_played ? ` · last played ${esc(timeAgo(t.last_played))}` : "";
+  const albumHTML = album ? `<button class="tc-link tc-album" ${albumAttrs(album, albumBy).replace('data-action="open-album"', 'data-action="tc-go" data-kind="album"')}>
+      <span class="tc-pic">${t.image_src ? `<img src="${esc(thumb(t.image_src, 320))}" alt="" loading="lazy">` : icon("album")}</span>
+      <span class="tc-text"><span class="tc-what">Album</span><span class="tc-name">${esc(album)}</span>
+        <span class="tc-sub">${esc(albumBy)}${t.year ? ` · ${esc(String(t.year))}` : ""}</span></span>
+      <span class="tc-arrow">${icon("chevron")}</span></button>` : "";
+  const artistsHTML = artists.map((a) => `<button class="tc-link tc-artist" data-action="tc-go" data-kind="artist" data-name="${esc(a)}">
+      <span class="tc-pic round" data-photo="${esc(a)}"><span class="tc-initials">${esc(initials(a))}</span></span>
+      <span class="tc-text"><span class="tc-what">Artist</span><span class="tc-name">${esc(a)}</span></span>
+      <span class="tc-arrow">${icon("chevron")}</span></button>`).join("");
+  return `<div class="tc">
+    <div class="tc-head"><div class="tc-what">${fmtNum(i + 1)} of ${fmtNum(n)}${t.length ? ` · ${esc(t.length)}` : ""}</div>
+      <h3 class="tc-title">${esc(clean(t.title || ""))}</h3>
+      <div class="tc-plays"><b>${playsText(t)}</b>${when}</div></div>
+    <div class="tc-links">${albumHTML}${artistsHTML}</div>
+    <div class="tc-acts">${entries.map((m, k) => `<button class="menu-item" data-idx="${k}">${icon(m.icon || actionIcon(m.title))}<span>${esc(m.title)}</span></button>`).join("")}</div>
+  </div>`;
+}
+function showTrackCard(rows, i, anchor, onDismiss) {
+  const t = rows[i];
+  if (!t) return;
+  const entries = favTrackEntries({ items: rows }, i, 60);
+  openPopover(anchor, "track-card", trackCardHTML(t, i, rows.length, entries), {
+    onPick: (btn) => {
+      const m = entries[Number(btn.dataset.idx)];
+      closePopover(true);
+      if (m) m.run({ anchor, onDismiss });
+    },
+    onDismiss,
+    // Beside the track: to its right if there's room, else its left, else over the middle
+    place: (r, pw, ph) => {
+      const left = r.right + 12 + pw <= innerWidth - 12 ? r.right + 12 : r.left - 12 - pw >= 12 ? r.left - 12 - pw : Math.max(12, (innerWidth - pw) / 2);
+      return { left, top: Math.min(Math.max(12, r.top + r.height / 2 - ph / 2), Math.max(12, innerHeight - ph - 12)) };
+    },
+  });
+  // The artists' photos, as Roon finds them: over their initials, shown once they've loaded
+  popEl.querySelectorAll(".tc-pic[data-photo]").forEach((el) => artistPhotoKey(el.dataset.photo).then((key) => {
+    if (!key || !el.isConnected) return;
+    const im = document.createElement("img");
+    im.alt = "";
+    im.addEventListener("load", () => el.classList.add("has-photo"));
+    im.addEventListener("error", () => im.remove());
+    im.src = img(key, 240);
+    el.append(im);
+  }));
+}
+// Going to the album or artist: the card closes first
+ACTIONS["tc-go"] = (a) => {
+  closePopover(true);
+  if (a.dataset.kind === "artist") openArtistByName(a.dataset.name);
+  else openAlbumByName(a.dataset.title, a.dataset.artist);
+};
 // A click: the track under it
 ACTIONS["lm-open"] = (canvas, e) => {
   const page = cur(), b = canvas.getBoundingClientRect();

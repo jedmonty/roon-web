@@ -385,17 +385,23 @@ function albumMenu(anchor, al) {
   ]);
 }
 // most: how many tracks Play From Here goes on for.
-function showFavTrackActions(page, i, anchor, most = 60) {
+// What can be done with track i of a list: play it, play from it (with up to `most` after it), add
+// it next, queue it, add it to a playlist. For actionMenu, and the listening mosaic's track card.
+function favTrackEntries(page, i, most = 60) {
   const t = page.items[i];
-  if (!t) return;
+  if (!t) return [];
   const later = page.items.slice(i, i + most).map((x) => x.key);
   const [now, ...adding] = playModes(t.title, (mode, done) => playTracks([t.key], mode, done));
-  actionMenu(anchor, t.title, [
+  return [
     now,
     ...(later.length > 1 ? [{ title: "Play From Here", icon: "playlist", run: () => playTracks(later, "now", `Playing from ${t.title}, ${later.length - 1} more queued`) }] : []),
     ...adding,
     toPlaylistEntry({ key: t.key, title: t.title, artist: t.artist, album: t.album }),
-  ]);
+  ];
+}
+function showFavTrackActions(page, i, anchor, most = 60) {
+  const t = page.items[i];
+  if (t) actionMenu(anchor, t.title, favTrackEntries(page, i, most));
 }
 
 setInterval(() => {

@@ -161,7 +161,7 @@ const LIB = Array.from({ length: 40 }, (_, i) => ({
   key: `k${i}`, title: `Tune ${String(i).padStart(2, "0")}`, artist: `Band ${i % 5}`, album: `Record ${Math.floor(i / 4)}`, album_artist: `Band ${i % 5}`,
   plays: i < 30 ? 30 - i : 0, last_played: i < 30 ? NOW - (i % 3 === 0 ? 400 : 2) * DAY : null, length: "3:00", image_src: `/img/t${i}`,
 }));
-async function bootLib(t, { storage = {}, rows = LIB } = {}) {
+async function bootLib(t, { storage = {}, rows = LIB, routes = {} } = {}) {
   const c = await bootClient({
     zones: [makeZone()],
     storage: { "roonweb.sort.tracks": JSON.stringify({ by: "title", asc: true }), ...storage },
@@ -172,6 +172,7 @@ async function bootLib(t, { storage = {}, rows = LIB } = {}) {
         return { total: out.length, rows: out.slice(Number(offset), Number(offset) + 100) };
       },
       "/api/favourites/play": () => ({ ok: true }),
+      ...routes,
     },
   });
   t.after(c.close);
@@ -353,9 +354,79 @@ test("from the keyboard: the arrow keys go from track to track, in order of play
   key("ArrowRight");
   assert.equal(c.run("cur().lm.focus"), 39, "stays at the end");
   key("Enter");
-  await c.until(() => c.$("#popover button"));
+  await c.until(() => c.$("#popover.track-card"));
   assert.match(c.text("#popover"), /Tune 39/);
+  assert.ok(c.run('document.activeElement.matches(".tc-album")'), "in the card, on its album");
+  c.run('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))');
+  assert.ok(c.$("#popover").hidden);
+  assert.ok(c.run('document.activeElement.matches(".lmosaic canvas")'), "back on the mosaic");
 });
+
+// Roon's search, as findByName walks it, for artists' photos: each "Band n" has the image key art-n
+const BROWSE = {
+  "/api/browse": (req) => {
+    const b = req.body || {};
+    if (b.input) return { action: "list", list: { title: "Search" }, items: [{ hint: "list", title: "Artists", item_key: `cat:${b.input}` }] };
+    if (String(b.item_key).startsWith("cat:")) { const name = b.item_key.slice(4); return { action: "list", list: {}, items: [{ hint: "list", title: name, subtitle: "", item_key: `artist:${name}` }] }; }
+    if (String(b.item_key).startsWith("artist:")) return { action: "list", list: { title: b.item_key.slice(7), image_key: `art-${b.item_key.slice(-1)}` }, items: [] };
+    return { action: "list", list: {}, items: [] };
+  },
+};
+
+test("clicking a track opens its card: its album and artists, with their pictures, to go to, and what to play", async (t) => {
+  const c = await openMosaic(t, { routes: BROWSE });
+  const open = (i) => {
+    const r = lm(c).rects[i];
+    c.run(`document.querySelector(".lmosaic canvas").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: ${r.x + r.w / 2}, clientY: ${r.y + r.h / 2} }))`);
+  };
+  open(4);
+  await c.until(() => c.$("#popover.track-card"));
+  assert.equal(c.text(".tc-title"), "Tune 04");
+  assert.match(c.text(".tc-head"), /5 of 40 · 3:00.*26 plays · last played/s);
+  const album = c.$(".tc-album");
+  assert.equal(album.dataset.title, "Record 1");
+  assert.equal(album.dataset.artist, "Band 4");
+  assert.match(c.text(".tc-album"), /Album\s*Record 1\s*Band 4/);
+  assert.match(album.querySelector("img").getAttribute("src"), /^\/img\/t4/, "its cover");
+  assert.deepEqual(c.$$(".tc-artist").map((x) => x.dataset.name), ["Band 4"]);
+  assert.equal(c.text(".tc-artist .tc-initials"), "B4", "initials until Roon's photo comes");
+  await c.until(() => c.$(".tc-artist img"));
+  assert.match(c.$(".tc-artist img").getAttribute("src"), /^\/api\/image\/art-4\?w=240/, "the artist's photo from Roon");
+  assert.ok(!c.$(".tc-artist .has-photo"), "shown once it's loaded");
+  c.run('document.querySelector(".tc-artist img").dispatchEvent(new Event("load"))');
+  assert.ok(c.$(".tc-artist .tc-pic.has-photo"));
+  assert.deepEqual(c.$$(".tc-acts .menu-item").map((x) => x.textContent.trim()), ["Play Now", "Play From Here", "Add Next", "Queue", "Add to playlist"]);
+  // Play Now plays it
+  c.click(".tc-acts .menu-item");
+  await c.until(() => c.callsTo("/api/favourites/play").length);
+  assert.deepEqual(c.callsTo("/api/favourites/play")[0].body.keys, ["k4"]);
+  assert.ok(c.$("#popover").hidden, "and the card closes");
+  // Going to the album, or the artist
+  c.run("window.went = []; openAlbumByName = (title, artist) => went.push(['album', title, artist]); openArtistByName = (name) => went.push(['artist', name])");
+  open(4);
+  await c.until(() => c.$("#popover.track-card"));
+  c.click(".tc-album");
+  assert.ok(c.$("#popover").hidden, "the card closes first");
+  open(7);
+  await c.until(() => c.$("#popover.track-card"));
+  c.click(".tc-artist");
+  assert.deepEqual(JSON.parse(c.run("JSON.stringify(went)")), [["album", "Record 1", "Band 4"], ["artist", "Band 2"]]);
+  assert.equal(c.run("artistPhotos.size") >= 1, true, "photos found once, for the next time");
+});
+
+test("the mosaic's names are in regular type, not bold", async (t) => {
+  const c = await openMosaic(t);
+  const fonts = c.run(`(() => {
+    const cv = document.querySelector(".lmosaic canvas"), fonts = [];
+    cv.__ctx = new Proxy(cv.getContext("2d"), { set(o, k, v) { if (k === "font") fonts.push(v); o[k] = v; return true; } });
+    cur().lm.w = 0;
+    paintMosaic(cur());
+    return fonts;
+  })()`);
+  assert.ok(fonts.length > 20, `names written: ${fonts.length}`);
+  assert.deepEqual([...new Set(fonts.map((f) => f.split(" ")[0]))], ["400"]);
+});
+
 
 test("the mosaic reads every track, 100 at a time, up to its most", async (t) => {
   const rows = Array.from({ length: 250 }, (_, i) => ({ ...LIB[i % 40], key: `m${i}`, title: `Song ${i}`, plays: 250 - i }));

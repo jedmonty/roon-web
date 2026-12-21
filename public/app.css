@@ -139,10 +139,10 @@ svg { display: block; flex: none; }
 .suggest.stale .sg-opt:not(.sg-all) { opacity: .55; } /* older suggestions while the new ones come */
 
 .view { flex: 1; overflow-y: auto; overflow-x: hidden; outline: none; scroll-behavior: auto; }
-.page { max-width: 1440px; margin: 0 auto; padding: 24px 56px 64px; }
+.page { max-width: 1440px; margin: 0 auto; padding: 8px 56px 64px; } /* (close under the back and forward buttons) */
 .page.narrow { max-width: 1180px; }
 
-.page-title { font: 600 clamp(36px, 5vw, 60px)/1.1 var(--serif); margin: 20px 0 6px; letter-spacing: -.5px; }
+.page-title { font: 600 clamp(36px, 5vw, 60px)/1.1 var(--serif); margin: 4px 0 6px; letter-spacing: -.5px; }
 .page-sub { color: var(--muted); font-size: 14px; margin: 0 0 22px; }
 .section-title { font-size: 19px; font-weight: 400; margin: 40px 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 
@@ -794,7 +794,7 @@ button.sr-name { text-align: left; }
   .page-main { min-width: 0; }
   .side-cover-on .side-cover { display: block; }
   .side-cover-left .side-cover { order: -1; }
-  .side-cover-stack { position: sticky; top: 24px; display: grid; grid-template-columns: minmax(0, 1fr); } /* an artist's photos, one over the other while they change */
+  .side-cover-stack { position: sticky; top: 8px; display: grid; grid-template-columns: minmax(0, 1fr); } /* an artist's photos, one over the other while they change */
   .side-cover-box { grid-area: 1 / 1; place-self: start center; position: relative; display: block; transition: opacity 1.4s ease, visibility 1.4s; aspect-ratio: var(--ar, 1); /* --ar: the picture's own shape, set once it loads */
     width: min(100%, calc((100dvh - 56px - var(--player-h) - 48px) * var(--ar, 1))); } /* the height left by the top bar, player and gaps */
   .side-cover-box.off { opacity: 0; visibility: hidden; }
@@ -1476,7 +1476,7 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 
 /* ---------- responsive ---------- */
 @media (max-width: 1100px) {
-  .page { padding: 18px 28px 56px; }
+  .page { padding: 8px 28px 56px; }
   .np-side { display: none; }
   .np-stage { grid-template-columns: minmax(0, 1fr); }
   /* No room beside the cover: the lyrics take its place, and name the track themselves */
@@ -1515,7 +1515,7 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
   .sg-opt { padding: 8px 16px; } /* bigger rows for fingers */
   .suggest { position: fixed; top: 56px; left: 8px; right: 8px; width: auto; max-height: calc(100dvh - 56px - var(--player-h) - var(--tabs-h) - 16px); }
   .topbar-title { display: none; }
-  .page { padding: 10px 16px 48px; }
+  .page { padding: 6px 16px 48px; }
   .page.home { padding-left: 12px; padding-right: 12px; }
   /* Phones: the library counts are one slim row, so Recent activity and the
      zones come into view straight away. */

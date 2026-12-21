@@ -187,7 +187,12 @@ function totalOf(found) {
   const s = found.filter(Boolean);
   return { plays: s.length ? s.reduce((n, x) => n + x.plays, 0) : playStats.built ? 0 : null, last_played: Math.max(0, ...s.map((x) => x.last)) || null };
 }
-const albumPlays = (x) => totalOf([playStats.byAlbum.get(String(x.key)), playStats.byAlbumName.get(nameKey(x.title, x.artist))]);
+// plays_by_name: the part found by title and artist, which every copy of the album has (counted once when
+// the albums mosaic makes them one).
+function albumPlays(x) {
+  const named = playStats.byAlbumName.get(nameKey(x.title, x.artist));
+  return { ...totalOf([playStats.byAlbum.get(String(x.key)), named]), plays_by_name: named ? named.plays : 0 };
+}
 const artistPlays = (x) => totalOf([playStats.byArtist.get(String(x.name || "").trim().toLowerCase())]);
 // x: { track_key, album_key, title, artist, album }. Its plays by Roon's key for it, or failing that by
 // its title, artist and album (see nameKey), or its title and artist among plays of no known album.

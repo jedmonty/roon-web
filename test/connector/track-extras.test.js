@@ -200,6 +200,8 @@ test("albums and artists have their tracks' plays added up, for their plays mosa
   assert.deepEqual(await rows("artists"), {
     "Fleetwood Mac": [3, ms(13)], "The Beatles": [1, ms(10)], "Kate Bush": [1, ms(9)],
   }, "every play that credits them, also as one of several");
+  const rumours = (await api(env.base, "/api/favourites?kind=albums&all=1")).body.rows.find((r) => r.title === "Rumours");
+  assert.equal(rumours.plays_by_name, 1, "which of its plays are by its name, not its key (every copy of it has those)");
   // A top-up takes the newest day's plays back out of the totals too
   srv.addPlays([{ at: at(13), title: "Dreams", artist: "Fleetwood Mac", album: "Rumours", track_key: "301", album_key: "101" }], -1);
   assert.equal((await rows("albums")).Rumours[0], 2);

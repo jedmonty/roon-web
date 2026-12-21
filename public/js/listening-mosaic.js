@@ -6,7 +6,8 @@
 // Everything in the list (up to LISTEN_MOSAIC.most), as one picture that fills the window below the title,
 // with no scrolling: a treemap, each a rectangle whose area is in proportion to how often it's been played
 // (an album's or artist's tracks' plays added up; one never played counts as LISTEN_MOSAIC.never of a
-// play), the most played first, from the top left. A track is a light colour of its own, the same every
+// play), laid out by random splits (mosaicLayout): the larger ones mostly towards the top left, with smaller
+// ones between them, another arrangement each time it's opened. A track is a light colour of its own, the same every
 // time, with its name where there's room; an album is its cover and an artist their photo (one without
 // is a colour with its name). Never played ones are paler, or dimmed. Point at one for a card with its
 // details (over the smallest, a magnifier shows those around the pointer larger); click it for a larger
@@ -24,6 +25,10 @@ const LISTEN_MOSAIC = {
   lens: 190,    // across, the magnifier over small rectangles (those under `small` pixels either way)
   small: 18,
   pic: 6,       // a picture on rectangles at least this many pixels either way (smaller ones are a colour)
+  split: [.3, .7], // the layout (mosaicLayout): each split's share, at random between these
+  group: [5, 14],  // …until a part has this many (at random between) or fewer
+  groupPx: 36,     // …or is this small either way
+  first: .7,       // how often the part with the largest comes first
   loads: 8,     // pictures loaded at once
 };
 // How each list is shown. sort: the order it's read in (they're put in order of plays here). pics: an
@@ -34,7 +39,7 @@ const MOSAIC_KINDS = {
     sub: (t) => `${esc(clean(t.artist || ""))}${t.album ? ` · ${esc(clean(t.album))}` : ""}` },
   albums: { unit: "album", sort: "title", asc: true, pics: true,
     name: (a) => clean(a.title || ""), by: (a) => clean(a.artist || ""),
-    sub: (a) => `${esc(clean(a.artist || ""))}${a.year ? ` · ${esc(String(a.year))}` : ""}` },
+    sub: (a) => `${esc(clean(a.artist || ""))}${a.year ? ` · ${esc(String(a.year))}` : ""}${a.copies > 1 ? ` · ${a.copies} copies` : ""}` },
   artists: { unit: "artist", sort: "name", asc: true, pics: true, face: true,
     name: (a) => a.name || "", by: (a) => (a.albums ? `${fmtNum(a.albums)} album${a.albums === 1 ? "" : "s"}` : ""),
     sub: (a) => esc(a.albums ? `${fmtNum(a.albums)} album${a.albums === 1 ? "" : "s"} here` : "") },
@@ -110,7 +115,7 @@ function everyRow(page) {
     const seen = new Set();
     let rows = parts.flat().filter((t) => t && !seen.has(t.key) && seen.add(t.key)).slice(0, total);
     const read = rows.length;
-    if (page.favKind === "artists") rows = sameNameOnce(rows);
+    if (page.favKind !== "tracks") rows = sameOnce(rows, page.favKind);
     rows.sort((a, b) => mosaicWeight(b) - mosaicWeight(a)); // (in place, keeping Roon's order among equals)
     return { rows, all: all - (read - rows.length) }; // (those made one count once)
   })();
@@ -119,23 +124,71 @@ function everyRow(page) {
   return read;
 }
 const everyTrack = everyRow;
-// Roon can have two artists of the same name (its own and a file's tags disagreeing). Plays are counted by
-// name, so each would have all of them: one tile for the name instead, with the photo of whichever has one
-// and their albums added up; its plays counted once.
-function sameNameOnce(rows) {
-  const byName = new Map(), out = [];
+// Roon can have the same album, or artist, twice (another copy of the album; its own data and a file's
+// tags disagreeing): one tile for each instead. Albums of the same title and artist: their plays added up,
+// those by name (which each copy has) once; the copy played most is the one shown and played, and
+// `copies` says how many. Artists of the same name: plays are counted by name, so each has all of them:
+// counted once, their albums added up. The picture of whichever has one, and the latest play.
+const sameKey = (s) => clean(String(s || "")).trim().toLowerCase();
+function sameOnce(rows, kind) {
+  const keyOf = kind === "albums" ? (a) => sameKey(a.title) && `${sameKey(a.title)}|${sameKey(a.artist)}` : (a) => sameKey(a.name);
+  const groups = new Map(), out = [];
   for (const a of rows) {
-    const name = String(a.name || "").trim().toLowerCase(), was = name && byName.get(name);
-    if (!was) { const one = { ...a }; if (name) byName.set(name, one); out.push(one); continue; }
-    was.albums = (was.albums || 0) + (a.albums || 0);
-    if (!was.image_src && a.image_src) was.image_src = a.image_src;
-    if ((a.plays || 0) > (was.plays || 0)) was.plays = a.plays;
-    if ((a.last_played || 0) > (was.last_played || 0)) was.last_played = a.last_played;
+    const k = keyOf(a), g = k && groups.get(k);
+    if (g) { g.push(a); continue; }
+    const list = [a];
+    if (k) groups.set(k, list);
+    out.push(list);
   }
-  return out;
+  return out.map((list) => (list.length === 1 ? list[0] : sameMerged(list, kind)));
+}
+function sameMerged(list, kind) {
+  const own = (a) => (a.plays || 0) - (a.plays_by_name || 0), most = (f) => Math.max(0, ...list.map(f));
+  const base = kind === "albums" ? list.reduce((m, a) => (own(a) > own(m) ? a : m)) : list[0];
+  return {
+    ...base, copies: list.length,
+    plays: kind === "albums" ? list.reduce((s, a) => s + own(a), 0) + most((a) => a.plays_by_name || 0) : most((a) => a.plays || 0),
+    last_played: most((a) => a.last_played || 0) || null,
+    image_src: base.image_src || (list.find((a) => a.image_src) || {}).image_src || null,
+    ...(kind === "artists" ? { albums: list.reduce((s, a) => s + (a.albums || 0), 0) } : {}),
+  };
 }
 
 /* ---------- the layout ---------- */
+
+// The mosaic's layout: not in rows, the largest first, but split in two again and again, at a random
+// share (LISTEN_MOSAIC.split) and mostly across the longer side, each part taking some large and some
+// small ones (in order of size, each to whichever part is further below its share), until a part has
+// few enough (LISTEN_MOSAIC.group) or is small: those are laid out as a treemap (below). So small ones
+// sit between larger ones, and nothing lines up for long; the part with the largest comes first (left
+// or above) more often than not. Every area is still in exact proportion to its weight, and they fill
+// x, y, w, h exactly. The same seed lays it out the same way (redrawn at another size, it changes no
+// more than it must). [{ x, y, w, h }]
+function mosaicLayout(weights, x, y, w, h, seed) {
+  const out = new Array(weights.length).fill(null), random = seededRandom(seed), L = LISTEN_MOSAIC;
+  const sum = (items) => items.reduce((s, i) => s + weights[i], 0);
+  const lay = (items, x, y, w, h, total) => {
+    if (items.length <= L.group[0] + Math.floor(random() * (L.group[1] - L.group[0] + 1)) || Math.min(w, h) < L.groupPx) {
+      treemap(items.map((i) => weights[i]), x, y, w, h).forEach((r, k) => { out[items[k]] = r; });
+      return;
+    }
+    const share = L.split[0] + random() * (L.split[1] - L.split[0]), a = [], b = [];
+    let sa = 0, sb = 0;
+    for (const i of items) {
+      const da = share * total - sa, db = (1 - share) * total - sb;
+      if (da > db || (da === db && random() < .5)) { a.push(i); sa += weights[i]; } else { b.push(i); sb += weights[i]; }
+    }
+    if (!a.length || !b.length) { lay(items, x, y, w, h, 0); return; } // (can't be split: one treemap)
+    const big = a[0] === items[0] ? [a, sa, b, sb] : [b, sb, a, sa];
+    const [p, sp, q, sq] = random() < L.first ? big : [big[2], big[3], big[0], big[1]];
+    const across = w > h * 1.3 ? true : h > w * 1.3 ? false : random() < .5, f = sp / total;
+    if (across) { lay(p, x, y, w * f, h, sp); lay(q, x + w * f, y, w - w * f, h, sq); }
+    else { lay(p, x, y, w, h * f, sp); lay(q, x, y + h * f, w, h - h * f, sq); }
+  };
+  const order = weights.map((_, i) => i).filter((i) => weights[i] > 0).sort((p, q) => weights[q] - weights[p] || p - q);
+  if (order.length && w > 0 && h > 0) lay(order, x, y, w, h, sum(order));
+  return out;
+}
 
 // A squarified treemap (Bruls, Huizing and van Wijk): for these weights, largest first, rectangles that
 // fill x, y, w, h exactly, each with an area in proportion to its weight, and as near square as can be.
@@ -313,7 +366,7 @@ function paintMosaic(page) {
   if (!canvas || !lm) return;
   const { width: w, height: h } = box.getBoundingClientRect();
   if (w < 40 || h < 40) return;
-  if (lm.w !== w || lm.h !== h) Object.assign(lm, { w, h, rects: treemap(lm.rows.map(mosaicWeight), 0, 0, w, h) });
+  if (lm.w !== w || lm.h !== h) Object.assign(lm, { w, h, rects: mosaicLayout(lm.rows.map(mosaicWeight), 0, 0, w, h, lm.seed) });
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
@@ -349,7 +402,7 @@ async function drawPlaysMosaic(page) {
   }
   const { rows, all } = got, played = rows.filter((t) => t.plays > 0).length;
   if (!rows.length) { page.lm = null; el.innerHTML = `<div class="empty"><p>No ${units} here to show.</p></div>`; return; }
-  page.lm = { kind, rows, focus: null };
+  page.lm = { kind, rows, focus: null, seed: Math.floor(Math.random() * 2 ** 31) }; // (another layout each time it's opened)
   const how = kind === "tracks" ? "how often you've played it" : "how often you've played its tracks";
   el.innerHTML = `<canvas data-action="lm-open" tabindex="0" role="img" aria-label="Your ${fmtNum(rows.length)} ${units}, each as large as ${how}. Arrow keys go from one to the next, Enter opens its card."></canvas>
     <div class="lm-now" hidden></div><div class="lm-hi" hidden></div><canvas class="lm-lens" hidden aria-hidden="true"></canvas><div class="lm-card" hidden></div><div class="lm-at"></div><p class="lm-live sr-only" aria-live="polite"></p>`;
@@ -522,7 +575,7 @@ function trackCardHTML(t, i, n, entries) {
 }
 function albumCardHTML(a, i, n, entries) {
   return popCardHTML({
-    what: `${fmtNum(i + 1)} of ${fmtNum(n)}${a.format ? ` · ${esc(a.format)}` : ""}`, title: clean(a.title || ""), plays: cardPlays(a, " of its tracks"), entries,
+    what: `${fmtNum(i + 1)} of ${fmtNum(n)}${a.format ? ` · ${esc(a.format)}` : ""}${a.copies > 1 ? ` · ${a.copies} copies, this one played most` : ""}`, title: clean(a.title || ""), plays: cardPlays(a, " of its tracks"), entries,
     links: cardAlbumHTML(clean(a.title || ""), clean(a.artist || ""), a.year, a.image_src) + cardArtistsHTML(a.artist),
   });
 }

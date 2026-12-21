@@ -86,6 +86,30 @@ test("Albums and Artists have a third layout, the listening mosaic: each as larg
   assert.equal(c.run("Wall.plays.albums"), false);
 });
 
+test("the layout: split at random, small ones between large ones, every area still in proportion, filling it exactly", async (t) => {
+  const c = await boot(t);
+  // 300 weights as plays come: a few large, many small, a third never played (half a play)
+  const weights = Array.from({ length: 300 }, (_, i) => (i % 3 === 2 ? .5 : Math.max(1, Math.round(400 / (i + 1) ** 1.1))));
+  const lay = (seed) => JSON.parse(c.run(`JSON.stringify(mosaicLayout(${JSON.stringify(weights)}, 0, 0, 900, 500, ${seed}))`));
+  const r = lay(7), total = weights.reduce((s, v) => s + v, 0);
+  const area = r.reduce((s, q) => s + q.w * q.h, 0);
+  assert.ok(Math.abs(area - 900 * 500) < .01, "fills it");
+  r.forEach((q, i) => assert.ok(Math.abs(q.w * q.h - (weights[i] / total) * 900 * 500) < 1e-6, `area ${i} in proportion`));
+  assert.ok(r.every((q) => q.x >= -1e-9 && q.y >= -1e-9 && q.x + q.w <= 900 + 1e-9 && q.y + q.h <= 500 + 1e-9), "inside it");
+  const overlap = (p, q) => Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x) > 1e-6 && Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y) > 1e-6;
+  for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) assert.ok(!overlap(r[i], r[j]), `${i} and ${j} apart`);
+  // Not in order of size: some smaller one is wholly left of, or above, a larger one
+  const before = (p, q) => p.x + p.w <= q.x + 1e-9 || p.y + p.h <= q.y + 1e-9;
+  assert.ok(r.some((q, i) => r.some((p, j) => j > i && weights[j] < weights[i] && before(p, q))), "small ones among the large");
+  // Nor in a few long rows: many places where a rectangle starts across
+  assert.ok(new Set(r.map((q) => Math.round(q.x))).size > 40);
+  assert.deepEqual(lay(7), r, "the same seed, the same layout");
+  assert.notDeepEqual(lay(8), r, "another seed, another");
+  const worst = r.filter((q) => Math.min(q.w, q.h) > 4).map((q) => Math.max(q.w / q.h, q.h / q.w)).sort((p, q) => p - q);
+  assert.ok(worst[Math.floor(worst.length / 2)] < 2.5, "most near square");
+  assert.deepEqual(JSON.parse(c.run("JSON.stringify(mosaicLayout([3, 0, 1], 0, 0, 40, 40, 1))"))[1], null, "nothing for a weight of 0");
+});
+
 test("its layout is also a choice in Settings, three for Albums and Artists; an older saved one still counts", async (t) => {
   const c = await boot(t, { storage: { "roonweb.wall.artists": "plays", "roonweb.wall.albums": "on" } });
   const options = (id) => JSON.parse(c.run(`JSON.stringify(listChoices("${id}").find((x) => x.id === "wall-${id}").options.map((o) => o[0]))`));
@@ -166,6 +190,29 @@ test("an artist's card: their photo, to their page, and all their tracks", async
   assert.match(c.$(".tc-big img").getAttribute("src"), /^\/api\/dimage\/p0\?w=256/, "their photo");
   c.click(".tc-big");
   assert.deepEqual(c.run("JSON.stringify(went)"), JSON.stringify([["tracks", "Artist 02"], ["artist", "Artist 00"]]));
+});
+
+test("two copies of an album in Roon are one tile: its plays added up, those by its name once; the copy played most", async (t) => {
+  ALBUMS[3].plays_by_name = 2; // (of its 30)
+  ALBUMS.push({ key: "al98", title: "album 03", artist: "Juno Park / Vera Stone", year: 2001, image_src: "/api/dimage/c98", plays: 12, plays_by_name: 2, last_played: NOW - DAY });
+  t.after(() => { ALBUMS.pop(); delete ALBUMS[3].plays_by_name; });
+  const c = await boot(t, { storage: { "roonweb.wall.albums": "plays" } });
+  await ready(c);
+  const rows = JSON.parse(c.run("JSON.stringify(cur().lm.rows)"));
+  assert.equal(rows.length, 20, "one tile");
+  const a = rows.find((r) => r.key === "al3");
+  assert.deepEqual([a.plays, a.copies, a.year, a.image_src, a.last_played], [28 + 10 + 2, 2, 1993, "/api/dimage/c3", NOW - DAY], "the copy played most, with the plays of both");
+  assert.match(c.text(".page-sub"), /All 20 albums/);
+  const i = rows.indexOf(rows.find((r) => r.key === "al3"));
+  c.run(`showMosaicTrack(cur(), ${i}, [20, 20])`);
+  assert.match(c.text(".lm-card"), /Juno Park \/ Vera Stone · 1993 · 2 copies.*40 plays/s);
+  c.run("showMosaicTrack(cur(), -1)");
+  clickTile(c, i);
+  await c.until(() => c.$("#popover.track-card"));
+  assert.match(c.text(".tc-head"), /2 copies, this one played most.*40 plays of its tracks/s);
+  c.click(".tc-acts .menu-item");
+  await c.until(() => c.callsTo("/api/favourites/play").length);
+  assert.equal(c.callsTo("/api/favourites/play")[0].body.key, "al3", "Play Now plays that copy");
 });
 
 test("two artists of the same name in Roon are one tile: their plays counted once, their albums added up", async (t) => {

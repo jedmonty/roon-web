@@ -85,13 +85,30 @@ test("album formats are spelt out like track formats", () => {
   assert.equal(srv.longFormat(null), null);
 });
 
-test("a track's extras: by key, or by title and artist; 0 plays once counted, blank before", () => {
+test("a track's extras: by key, or by title, artist and album; 0 plays once counted, blank before", () => {
   reset();
   assert.equal(srv.trackExtras({ track_key: "x" }).plays, null, "not counted yet");
-  srv.addPlays([{ at: "2026-11-01 10:00", title: "Song", artist: "Band", played_pct: 100 }]); // no key (e.g. a stream)
+  srv.addPlays([{ at: "2026-11-01 10:00", title: "Song", artist: "Band", album: "Record", played_pct: 100 }]); // no key (e.g. a stream)
   srv.playStats.built = Date.now();
-  assert.equal(srv.trackExtras({ title: "SONG", artist: "band" }).plays, 1);
+  assert.equal(srv.trackExtras({ title: "SONG", artist: "band", album: "record" }).plays, 1);
+  assert.equal(srv.trackExtras({ title: "Song", artist: "Band" }).plays, 0, "no album: by key only");
   assert.equal(srv.trackExtras({ track_key: "never" }).plays, 0);
+});
+
+test("the same song on two albums: each copy has only its own plays", () => {
+  reset();
+  srv.addPlays([
+    { at: "2026-11-03 10:00", title: "Dreams", artist: "Fleetwood Mac", album: "Rumours", played_pct: 100, track_key: "r1" },
+    { at: "2026-11-02 10:00", title: "Dreams", artist: "Fleetwood Mac", album: "Rumours", played_pct: 100, track_key: "r1" },
+    { at: "2026-11-01 10:00", title: "Dreams", artist: "Fleetwood Mac", album: "Greatest Hits", played_pct: 100, track_key: "g1" },
+    { at: "2026-10-01 10:00", title: "Dreams", artist: "Fleetwood Mac", album: "Rumours", played_pct: 100, track_key: "old" }, // before the library was imported again
+  ]);
+  srv.playStats.built = Date.now();
+  const of = (key, album) => srv.trackExtras({ track_key: key, title: "Dreams", artist: "Fleetwood Mac", album }).plays;
+  assert.equal(of("r1", "Rumours"), 2, "by its key");
+  assert.equal(of("g1", "Greatest Hits"), 1);
+  assert.equal(of("l1", "The Very Best Of"), 0, "a copy never played: none of the others'");
+  assert.equal(of("new", "Rumours"), 3, "a key Roon's history doesn't know: that album's plays of it");
 });
 
 test("History's missing details are looked up per album in the background", async () => {

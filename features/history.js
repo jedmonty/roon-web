@@ -49,7 +49,7 @@ router.get("/api/history", wrap(async (req, res) => {
         total: r.total,
         offset,
         items: (r.plays || []).map((p, i) => {
-          const ex = trackExtras({ track_key: p.track_key, album_key: p.album_key, title: p.title, artist: p.artist });
+          const ex = trackExtras({ track_key: p.track_key, album_key: p.album_key, title: p.title, artist: p.artist, album: p.album });
           return {
             id: `${offset + i}-${p.track_key || p.title}`,
             at: parseRoonTime(p.at),

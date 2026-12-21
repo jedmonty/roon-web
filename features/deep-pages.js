@@ -93,7 +93,7 @@ router.get("/api/deep/album", wrap(async (req, res) => {
     };
   });
   // Plays and last played change as music plays: added now, not kept with the album.
-  res.json(data.found ? { ...data, tracks: (data.tracks || []).map((t) => withPlays(t, data.artist)) } : data);
+  res.json(data.found ? { ...data, tracks: (data.tracks || []).map((t) => withPlays(t, data.artist, data.title)) } : data);
 }));
 
 // The tracks on an album that credit an artist, for an album opened from their
@@ -189,8 +189,8 @@ router.get("/api/deep/artist-top", wrap(async (req, res) => {
 }));
 
 // Play count and last played for one track (from the connector's play stats).
-function withPlays(t, artist) {
-  const ex = trackExtras({ track_key: t.key, title: t.title, artist });
+function withPlays(t, artist, album) {
+  const ex = trackExtras({ track_key: t.key, title: t.title, artist, album });
   return { ...t, plays: ex.plays, last_played: ex.last_played };
 }
 
@@ -209,7 +209,7 @@ router.get("/api/deep/playlist", wrap(async (req, res) => {
     total: Number(data.total) || 0,
     rows: (data.rows || []).map((x) => {
       const artist = x.track_artist || x.artist || "";
-      const ex = trackExtras({ track_key: x.key, album_key: x.album_key, title: x.title, artist });
+      const ex = trackExtras({ track_key: x.key, album_key: x.album_key, title: x.title, artist, album: x.album });
       return {
         key: x.key || null, title: x.title, artist, album: x.album || null, album_artist: x.artist || null, length: x.length || null,
         year: ex.year, plays: ex.plays, last_played: ex.last_played, format: ex.format, image_src: dimg(x.image),

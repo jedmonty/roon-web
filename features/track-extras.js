@@ -28,7 +28,10 @@ const albumYears = new Map(); // album_key -> year
 // tail = the plays from the newest day read so far; a top-up takes those back
 // out and adds that day (and later) again, so no play is counted twice.
 const playStats = { byKey: new Map(), byName: new Map(), tail: [], tailDay: null, built: 0, busy: null };
-const nameKey = (title, artist) => `${String(title || "").toLowerCase()}|${String(artist || "").toLowerCase()}`;
+// A play by what was played rather than Roon's key for the track: title, artist and album. For plays
+// Roon's key no longer finds (one from before the library was imported again, or without a key), but
+// never another album's copy of the song: that's a track of its own, with plays of its own.
+const nameKey = (title, artist, album) => [title, artist, album].map((s) => String(s || "").toLowerCase()).join("|");
 const localDay = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 async function readPlays(since) {
@@ -44,7 +47,7 @@ async function readPlays(since) {
 function addPlays(plays, sign = 1) {
   for (const p of plays) {
     const at = parseRoonTime(p.at) || 0;
-    for (const [map, k] of [[playStats.byKey, p.track_key], [playStats.byName, nameKey(p.title, p.artist)]]) {
+    for (const [map, k] of [[playStats.byKey, p.track_key], [playStats.byName, nameKey(p.title, p.artist, p.album)]]) {
       if (!k) continue;
       const s = map.get(k) || { plays: 0, last: 0 };
       s.plays = Math.max(0, s.plays + sign);
@@ -131,8 +134,10 @@ const longFormat = (f) => (typeof f === "string"
   ? f.replace(/^(\S+) (\d+)\/(\d+)$/, (m, codec, khz, bits) => `${codec} ${RATE[khz] || khz}kHz ${bits}bit`)
   : f);
 // Extra columns for one track (from History or My Tracks).
+// x: { track_key, album_key, title, artist, album }. Its plays by Roon's key for it, or failing that
+// by its title, artist and album (see nameKey); with no album, by key only.
 function trackExtras(x) {
-  const s = (x.track_key && playStats.byKey.get(x.track_key)) || playStats.byName.get(nameKey(x.title, x.artist));
+  const s = (x.track_key && playStats.byKey.get(x.track_key)) || (x.album ? playStats.byName.get(nameKey(x.title, x.artist, x.album)) : null);
   const al = x.album_key ? albumCache[x.album_key] : null;
   const tr = al && x.track_key ? al.tracks[x.track_key] : null;
   return {
@@ -146,7 +151,7 @@ function trackExtras(x) {
 }
 // A track row from roon_tracks, as the site's track tables show it.
 function trackRow(x) {
-  const ex = trackExtras({ track_key: x.key, album_key: x.album_key, title: x.title, artist: x.artist });
+  const ex = trackExtras({ track_key: x.key, album_key: x.album_key, title: x.title, artist: x.artist, album: x.album });
   return {
     key: x.key, title: x.title, artist: x.track_artist || x.artist, album: x.album || null,
     album_artist: x.artist || null, // whose album it is ("Various Artists" on a compilation): finds the right one
@@ -161,7 +166,7 @@ router.post("/api/track-extras", wrap(async (req, res) => {
   wantAlbums(want);
   res.json({
     pending: albumQueue.size > 0 || !!albumWorker,
-    extras: items.map((x) => (x ? trackExtras({ track_key: x.track_key && String(x.track_key), album_key: x.album_key && String(x.album_key), title: x.title, artist: x.artist }) : null)),
+    extras: items.map((x) => (x ? trackExtras({ track_key: x.track_key && String(x.track_key), album_key: x.album_key && String(x.album_key), title: x.title, artist: x.artist, album: x.album && String(x.album) }) : null)),
   });
 }));
 

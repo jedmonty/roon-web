@@ -193,7 +193,7 @@ async function fillHistoryExtras(page, tries = 0) {
   if (!missing.length) return;
   let r;
   try {
-    r = await api("/api/track-extras", { items: missing.map((e) => ({ track_key: e.track_key, album_key: e.album_key, title: e.title, artist: e.artist })) });
+    r = await api("/api/track-extras", { items: missing.map((e) => ({ track_key: e.track_key, album_key: e.album_key, title: e.title, artist: e.artist, album: e.album })) });
   } catch { return; }
   if (cur() !== page) return;
   // Update just the rows that got something new (not the whole table), unless the order

@@ -53,6 +53,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **Auto radio button**: beside the volume control in the player bar. It turns Roon's "keep playing similar music when the queue ends" on or off for the zone, shows its state, and the queue says *Auto playing* instead of *Nothing up next* while it's on.
 
 ### Fixed
+- **Play counts of a song on several albums**: a copy of a song on another album (a compilation, say) no longer borrows the plays of the copy you played. Each album's copy counts only its own plays, on Tracks, the shelves, the listening mosaic, album and playlist pages and History. Plays Roon no longer links to a track (from before the library was imported again) still count for the same title, artist and album.
 - **The progress bar no longer freezes** when the track ends, or you change zone, while you drag it. Letting go then moved the next track; now it does nothing. The same goes for the arrow keys.
 - **A second copy of Roon Web no longer takes over from the first.** Started where its port is already in use, it connected to Roon before noticing, which cut off the copy that was running. It now takes the port first, and stops there with a message that says so.
 - **Artist photos from TheAudioDB are only of the artist asked for**: it sometimes answers with someone else's, and its first answer was used.

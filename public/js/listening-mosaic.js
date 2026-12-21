@@ -1,11 +1,11 @@
 "use strict";
-// Roon Web: the listening mosaic, another way to show the Tracks, Albums and Artists pages (tracks-view.js
-// draws the Tracks table, library.js the covers, wall.js the image wall).
+// Roon Web: the listening mosaic, another way to show the Tracks, Albums, Artists and Composers pages
+// (tracks-view.js draws the Tracks table, library.js and lists.js the covers, wall.js the image wall).
 // Plain script sharing one global scope with the others; index.html loads it after tracks-view.js.
 //
 // Everything in the list (up to LISTEN_MOSAIC.most), as one picture that fills the window below the title,
 // with no scrolling: a treemap, each a rectangle whose area is in proportion to how often it's been played
-// (an album's or artist's tracks' plays added up; one never played counts as LISTEN_MOSAIC.never of a
+// (an album's, artist's or composer's tracks' plays added up; one never played counts as LISTEN_MOSAIC.never of a
 // play), laid out by random splits (mosaicLayout): the larger ones mostly towards the top left, with smaller
 // ones between them, another arrangement each time it's opened. A track is a light colour of its own, the same every
 // time, with its name where there's room; an album is its cover and an artist their photo (one without
@@ -46,13 +46,18 @@ const MOSAIC_KINDS = {
   artists: { unit: "artist", sort: "name", asc: true, pics: true, face: true,
     name: (a) => a.name || "", by: (a) => (a.albums ? `${fmtNum(a.albums)} album${a.albums === 1 ? "" : "s"}` : ""),
     sub: (a) => esc(a.albums ? `${fmtNum(a.albums)} album${a.albums === 1 ? "" : "s"} here` : "") },
+  composers: { unit: "composer", sort: "name", asc: true, pics: true, face: true,
+    name: (a) => a.name || "", by: (a) => worksText(a),
+    sub: (a) => esc(worksText(a)) },
 };
-// Tracks' choice is its own; Albums' and Artists' is one of their three layouts (wall.js: Wall.plays)
+const worksText = (a) => (a.works ? `${fmtNum(a.works)} work${a.works === 1 ? "" : "s"}` : "");
+// Tracks' choice is its own; Albums', Artists' and Composers' is one of their three layouts (wall.js: Wall.plays)
 const Mosaic = { on: lsGet("roonweb.wall.tracks") === "on", watch: null };
 const tracksMosaicOn = (page) => Mosaic.on && page && page.favKind === "tracks";
 function setTracksMosaic(on) { Mosaic.on = on; lsSet("roonweb.wall.tracks", onOff(on)); }
 // The list a page shows as a mosaic ("tracks", "albums" or "artists"), or null
 function mosaicKind(page) {
+  if (page && page.kind === "list") return wallId(page) === "composers" && Wall.plays.composers ? "composers" : null; // (Roon's own list)
   if (!page || page.kind !== "favs") return null;
   if (page.favKind === "tracks") return Mosaic.on ? "tracks" : null;
   return PLAYS_MOSAIC.has(page.favKind) && Wall.plays[page.favKind] ? page.favKind : null;
@@ -69,16 +74,16 @@ ACTIONS["tracks-mosaic"] = () => {
   setTracksMosaic(!Mosaic.on);
   redrawForMosaic('[data-action="tracks-mosaic"]');
 };
-// Albums and Artists: the button beside the image wall's
+// Albums, Artists and Composers: the button beside the image wall's
 function playsMosaicToggleHTML(id) {
   if (!PLAYS_MOSAIC.has(id)) return "";
   const on = !!Wall.plays[id], unit = MOSAIC_KINDS[id].unit;
-  const label = on ? `Listening mosaic; show the ${id === "albums" ? "covers" : "photos"} again` : `Show every ${unit} as a mosaic of how often its tracks are played`;
+  const label = on ? `Listening mosaic; show the ${id === "albums" ? "covers" : "photos"} again` : `Show every ${unit} as a mosaic of how often ${id === "composers" ? "their music is" : "its tracks are"} played`;
   return `<button class="fav-toggle wall-toggle plays-toggle${on ? " on" : ""}" data-action="plays-mosaic" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon("treemap")}</button>`;
 }
 // Off again: back to the layout it was in before (the covers, or the image wall)
 ACTIONS["plays-mosaic"] = () => {
-  const page = cur(), id = page && page.kind === "favs" && page.favKind;
+  const page = cur(), id = wallId(page);
   if (!PLAYS_MOSAIC.has(id)) return;
   if (Wall.plays[id]) setLayout(id, Wall.was[id] || "off");
   else { Wall.was[id] = layoutOf(id); setLayout(id, "plays"); }
@@ -96,13 +101,21 @@ function redrawForMosaic(button) {
 
 const mosaicWeight = (t) => (t.plays > 0 ? t.plays : LISTEN_MOSAIC.never);
 const playsText = (t) => (t.plays > 0 ? `${fmtNum(t.plays)} play${t.plays === 1 ? "" : "s"}` : "Never played");
+// The list a mosaic shows, as the connector needs to hear it: a library page's own, or on the Composers
+// page (Roon's own list there), the classical composers, all of them or the favourites
+function mosaicQuery(page, extra = {}) {
+  if (page.kind !== "list") return listQuery(page, extra);
+  return new URLSearchParams({ kind: "composers", ...(Library.favOn.composers ? {} : { all: "1" }), ...extra });
+}
+const mosaicSig = (page) => { const q = mosaicQuery(page); q.delete("sort"); q.delete("asc"); return String(q); };
+const mosaicAll = (page) => (page.kind === "list" ? !Library.favOn.composers : page.all);
 // Everything in the list, most played first: { rows, all }. Read 100 at a time (LISTEN_MOSAIC.at at once),
 // saying how far it's got; kept on the page for its filters.
 function everyRow(page) {
-  const sig = shelvesSig(page), K = MOSAIC_KINDS[page.favKind] || MOSAIC_KINDS.tracks;
+  const sig = mosaicSig(page), kind = mosaicKind(page) || "tracks", K = MOSAIC_KINDS[kind];
   if (page.every && page.every.sig === sig) return page.every.read;
   const say = (got, of) => { const el = cur() === page && view.querySelector(".lm-progress"); if (el) el.textContent = `Reading your ${K.unit}s: ${fmtNum(got)} of ${fmtNum(of)}`; };
-  const block = (offset) => api(`/api/favourites?${listQuery(page, { sort: K.sort, asc: K.asc ? "1" : "0", offset })}`);
+  const block = (offset) => api(`/api/favourites?${mosaicQuery(page, { sort: K.sort, asc: K.asc ? "1" : "0", offset })}`);
   const read = (async () => {
     const first = await block(0), all = Number(first.total) || 0, total = Math.min(all, LISTEN_MOSAIC.most);
     if (first.counted === false) return { rows: [], all, counted: false, counting: first.counting, error: first.count_error }; // (and read again: see drawPlaysMosaic)
@@ -118,7 +131,7 @@ function everyRow(page) {
     const seen = new Set();
     let rows = parts.flat().filter((t) => t && !seen.has(t.key) && seen.add(t.key)).slice(0, total);
     const read = rows.length;
-    if (page.favKind !== "tracks") rows = sameOnce(rows, page.favKind);
+    if (kind !== "tracks") rows = sameOnce(rows, kind);
     rows.sort((a, b) => mosaicWeight(b) - mosaicWeight(a)); // (in place, keeping Roon's order among equals)
     return { rows, all: all - (read - rows.length) }; // (those made one count once)
   })();
@@ -527,15 +540,15 @@ function drawMosaicView(page) {
 
 const mosaicBoxHTML = (unit = "track") => `<div class="lmosaic-wrap"><div class="lmosaic"><p class="lm-progress" role="status">Reading your ${unit}s…</p></div></div>`;
 async function drawPlaysMosaic(page) {
-  const box = () => (cur() === page ? view.querySelector(".lmosaic") : null), sig = shelvesSig(page);
+  const box = () => (cur() === page ? view.querySelector(".lmosaic") : null), sig = mosaicSig(page);
   const kind = mosaicKind(page) || "tracks", K = MOSAIC_KINDS[kind], units = `${K.unit}s`;
   let got;
   try { got = await everyRow(page); } catch (e) { const el = box(); if (el) el.innerHTML = `<div class="empty"><p>Couldn’t read the ${units}: ${esc(e.message)}</p></div>`; return; }
   const el = box();
-  if (!el || shelvesSig(page) !== sig || mosaicKind(page) !== kind) return;
+  if (!el || mosaicSig(page) !== sig || mosaicKind(page) !== kind) return;
   if (got.counted === false) { // the connector has only just started and is reading Roon's play history, or can't
     page.every = null;
-    const meanwhile = kind === "tracks" ? "the table shows your tracks" : `the ${kind === "albums" ? "covers" : "photos"} and names show your ${units}`;
+    const meanwhile = kind === "tracks" ? "the table shows your tracks" : `the ${{ albums: "covers", artists: "photos", composers: "portraits" }[kind]} and names show your ${units}`;
     el.innerHTML = got.counting === false
       ? `<div class="empty"><p>The mosaic needs your play counts, and Roon Web couldn’t read your play history from Roon${got.error ? ` (${esc(got.error)})` : ""}. It keeps trying; ${meanwhile} meanwhile.</p></div>`
       : `<p class="lm-progress" role="status">Counting your plays. Roon Web reads your whole play history from Roon after it starts; the mosaic appears when that’s done.</p>`;
@@ -545,11 +558,11 @@ async function drawPlaysMosaic(page) {
   const { rows, all } = got, played = rows.filter((t) => t.plays > 0).length;
   if (!rows.length) { page.lm = null; el.innerHTML = `<div class="empty"><p>No ${units} here to show.</p></div>`; return; }
   page.lm = { kind, rows, focus: null, seed: Math.floor(Math.random() * 2 ** 31) }; // (another layout each time it's opened)
-  const how = kind === "tracks" ? "how often you've played it" : "how often you've played its tracks";
+  const how = kind === "tracks" ? "how often you've played it" : kind === "composers" ? "how often you've played their music" : "how often you've played its tracks";
   el.innerHTML = `<canvas data-action="lm-open" tabindex="0" role="img" aria-label="Your ${fmtNum(rows.length)} ${units}, each as large as ${how}. Arrow keys go from one to the next, Enter opens its card; plus and minus zoom, 0 shows all of it."></canvas>
     <div class="lm-now" hidden></div><div class="lm-hi" hidden></div><canvas class="lm-lens" hidden aria-hidden="true"></canvas><div class="lm-card" hidden></div><div class="lm-at"></div>${zoomControlsHTML()}<p class="lm-live sr-only" aria-live="polite"></p>`;
   const sub = view.querySelector(".page-sub");
-  if (sub) sub.textContent = `${rows.length < all ? `The ${fmtNum(rows.length)} played most of ${fmtNum(all)} ${units}` : `All ${fmtNum(rows.length)} ${page.all ? "" : "favourite "}${units}`}, each as large as ${how.replace("'", "’")}: ${fmtNum(played)} played, ${fmtNum(rows.length - played)} never (${K.pics ? "dimmed" : "paler"})`;
+  if (sub) sub.textContent = `${rows.length < all ? `The ${fmtNum(rows.length)} played most of ${fmtNum(all)} ${units}` : `All ${fmtNum(rows.length)} ${mosaicAll(page) ? "" : "favourite "}${units}`}, each as large as ${how.replace("'", "’")}: ${fmtNum(played)} played, ${fmtNum(rows.length - played)} never (${K.pics ? "dimmed" : "paler"})`;
   watchMosaic(page, el);
   paintMosaic(page);
   if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(() => { if (page.lm) { page.lm.w = 0; paintMosaic(page); } });
@@ -744,7 +757,7 @@ function openMosaicTrack(page, i, byKeys = false, point = null) {
   Object.assign(at.style, { left: `${x}px`, top: `${y}px`, width: "1px", height: "1px" });
   showMosaicTrack(page, -1);
   const back = byKeys ? () => { const c = view.querySelector(".lmosaic canvas"); if (c) c.focus({ preventScroll: true }); } : null;
-  ({ tracks: showTrackCard, albums: showAlbumCard, artists: showArtistCard })[lm.kind || "tracks"](lm.rows, i, at, back);
+  ({ tracks: showTrackCard, albums: showAlbumCard, artists: showArtistCard, composers: showComposerCard })[lm.kind || "tracks"](lm.rows, i, at, back);
 }
 
 /* ---------- the cards ---------- */
@@ -852,10 +865,25 @@ function showAlbumCard(rows, i, anchor, onDismiss) {
 function showArtistCard(rows, i, anchor, onDismiss) {
   if (rows[i]) openCard(anchor, artistCardHTML(rows[i], i, rows.length), [], onDismiss);
 }
+// A composer's: their portrait, as a link to their page
+function composerCardHTML(a, i, n) {
+  const name = a.name || "", pic = a.image_src ? `<img src="${esc(thumb(a.image_src, 256))}" alt="" loading="lazy">` : `<span class="tc-initials">${esc(initials(name))}</span>`;
+  return popCardHTML({
+    what: `${fmtNum(i + 1)} of ${fmtNum(n)}`, title: name, plays: cardPlays(a, " of their music"), entries: [],
+    links: `<button class="tc-link tc-artist tc-big" data-action="tc-go" data-kind="composer" data-name="${esc(name)}">
+        <span class="tc-pic round${a.image_src ? " has-photo" : ""}">${pic}</span>
+        <span class="tc-text"><span class="tc-what">Composer</span><span class="tc-name">${esc(name)}</span>
+          ${a.works ? `<span class="tc-sub">${esc(worksText(a))}</span>` : ""}</span>${cardArrow()}</button>`,
+  });
+}
+function showComposerCard(rows, i, anchor, onDismiss) {
+  if (rows[i]) openCard(anchor, composerCardHTML(rows[i], i, rows.length), [], onDismiss);
+}
 // Going to the album, the artist or their tracks: the card closes first
 ACTIONS["tc-go"] = (a) => {
   closePopover(true);
   if (a.dataset.kind === "artist") openArtistByName(a.dataset.name);
+  else if (a.dataset.kind === "composer") openComposerByName(a.dataset.name);
   else if (a.dataset.kind === "tracks") openNarrowed({ artist: a.dataset.name }, "tracks");
   else openAlbumByName(a.dataset.title, a.dataset.artist);
 };
@@ -875,7 +903,7 @@ function markMosaicPlaying() {
   let i = -1;
   if (np && (lm.kind || "tracks") === "tracks") i = lm.rows.findIndex((t) => isPlayingTrack(t, np));
   else if (np && lm.kind === "artists") i = lm.rows.findIndex((a) => by(a.name));
-  else if (np && np.album) { // the album of that name; of several, the one by the artist playing
+  else if (np && np.album && lm.kind === "albums") { // the album of that name (a composer: not known); of several, the one by the artist playing
     const named = lm.rows.map((a, k) => (same(a.title, np.album) ? k : -1)).filter((k) => k >= 0);
     i = named.length === 1 ? named[0] : named.find((k) => by(lm.rows[k].artist)) ?? -1;
   }

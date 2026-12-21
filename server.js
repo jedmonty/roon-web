@@ -40,6 +40,7 @@ const albumPictures = require("./features/album-pictures");
 const deepPages = require("./features/deep-pages");
 const extras = require("./features/track-extras");
 const library = require("./features/library");
+const composerPlays = require("./features/composer-plays");
 const hearts = require("./features/hearts");
 const folders = require("./features/folders");
 const transport = require("./features/transport");
@@ -184,7 +185,8 @@ function startServer() {
     roon.start_discovery();
     images.pruneThumbs().catch(() => {});
     // Every 10 minutes; until the first count is done (Deep Roon still starting, say), every 30 s
-    setTimeout(function tick() { extras.refreshTrackExtras(); setTimeout(tick, extras.playStats.built ? 10 * 60000 : 30000).unref(); }, 20000).unref();
+    // (and the composers' plays, once the plays have been counted afresh)
+    setTimeout(function tick() { Promise.resolve(extras.refreshTrackExtras()).then(composerPlays.readComposers, () => {}); setTimeout(tick, extras.playStats.built ? 10 * 60000 : 30000).unref(); }, 20000).unref();
     console.log(`Roon Web listening on ${PUBLIC_URL}`);
     console.log("If this is the first run, enable \"Roon Web\" in Roon → Settings → Extensions.");
   });
@@ -196,6 +198,6 @@ module.exports = {
   app, server, wss, state, deep, history, broadcast, roon, pairing, startServer,
   trackExtras: extras.trackExtras, longFormat: extras.longFormat, addPlays: extras.addPlays, setTail: extras.setTail,
   playStats: extras.playStats, albumYears: extras.albumYears, albumCache: extras.albumCache, artistsOf: extras.artistsOf, PLAY_MAPS: extras.PLAY_MAPS,
-  refreshTrackExtras: extras.refreshTrackExtras, dspView: transport.dspView,
+  refreshTrackExtras: extras.refreshTrackExtras, composerTracks: composerPlays.composerTracks, readComposers: composerPlays.readComposers, dspView: transport.dspView,
   restoreAndReload, inSession, HISTORY_NOTIFY, genreImages: genres.genreImages, QUEUE: live.QUEUE,
 };

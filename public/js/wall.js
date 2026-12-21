@@ -20,9 +20,9 @@ const WALL = {
   letters: 60,               // …and how many to try for one where no letter falls on a larger place
   swap: 12,                  // a wall of this many blocks has the far-off ones taken out of the page (windowing.js)
 };
-// Albums and Artists have a third layout, the listening mosaic (listening-mosaic.js): saved as "plays" in
-// place of "on" or "off". was: the layout before it, to go back to (for as long as the page is open).
-const PLAYS_MOSAIC = new Set(["albums", "artists"]);
+// Albums, Artists and Composers have a third layout, the listening mosaic (listening-mosaic.js): saved as
+// "plays" in place of "on" or "off". was: the layout before it, to go back to (for as long as the page is open).
+const PLAYS_MOSAIC = new Set(["albums", "artists", "composers"]);
 const Wall = {
   on: Object.fromEntries([...FULL_WIDTH].map((id) => [id, lsGet(`roonweb.wall.${id}`) === "on"])),
   plays: Object.fromEntries([...PLAYS_MOSAIC].map((id) => [id, lsGet(`roonweb.wall.${id}`) === "plays"])),

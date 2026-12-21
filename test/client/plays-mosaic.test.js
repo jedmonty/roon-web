@@ -110,12 +110,12 @@ test("the layout: split at random, small ones between large ones, every area sti
   assert.deepEqual(JSON.parse(c.run("JSON.stringify(mosaicLayout([3, 0, 1], 0, 0, 40, 40, 1))"))[1], null, "nothing for a weight of 0");
 });
 
-test("its layout is also a choice in Settings, three for Albums and Artists; an older saved one still counts", async (t) => {
+test("its layout is also a choice in Settings, three for Albums, Artists and Composers; an older saved one still counts", async (t) => {
   const c = await boot(t, { storage: { "roonweb.wall.artists": "plays", "roonweb.wall.albums": "on" } });
   const options = (id) => JSON.parse(c.run(`JSON.stringify(listChoices("${id}").find((x) => x.id === "wall-${id}").options.map((o) => o[0]))`));
   assert.deepEqual(options("albums"), ["off", "on", "plays"]);
   assert.deepEqual(options("artists"), ["off", "on", "plays"]);
-  assert.deepEqual(options("composers"), ["off", "on"], "Composers: plays aren't counted by composer");
+  assert.deepEqual(options("composers"), ["off", "on", "plays"]);
   assert.equal(c.run('listChoices("albums").find((x) => x.id === "wall-albums").get()'), "on");
   assert.equal(c.run('listChoices("artists").find((x) => x.id === "wall-artists").get()'), "plays");
   c.run('listChoices("albums").find((x) => x.id === "wall-albums").set("plays")');
@@ -387,4 +387,67 @@ test("zoomed in, covers in sight come larger, once it's still; those out of sigh
     for (const k of ["a@64", "b@64", "c@64", "d@64"]) Pics.cache.set(k, { ok: true, px: 64 * 64 });
     forgetPics(new Set(["a@64"]))`);
   assert.deepEqual(JSON.parse(c.run("JSON.stringify([...Pics.cache.keys()])")), ["a@64", "d@64"]);
+});
+
+/* ---------- Composers ---------- */
+
+const COMPOSERS = PLAYS.map((plays, i) => ({
+  key: `co${i}`, name: `Composer ${String(i).padStart(2, "0")}`, works: i % 3, image_src: i === 4 ? null : `/api/dimage/q${i}`, plays, last_played: plays ? NOW - 2 * DAY : null,
+}));
+async function bootComposers(t, storage = {}) {
+  const c = await bootClient({
+    zones: [makeZone()], storage,
+    routes: {
+      "/api/browse": () => ({ action: "list", list: { title: "Composers", count: 20, level: 0 }, items: COMPOSERS.map((x, i) => ({ title: x.name, subtitle: "2 Compositions", hint: "list", item_key: `k${i}` })) }),
+      "GET /api/favourites": (req) => {
+        const offset = Number(req.query.offset || 0);
+        return { total: COMPOSERS.length, rows: COMPOSERS.slice(offset, offset + 100), counted: true };
+      },
+    },
+  });
+  t.after(c.close);
+  c.run(`{
+    const was = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      return this.matches(".lmosaic, .lmosaic canvas") ? { width: 800, height: 500, left: 0, top: 0, right: 800, bottom: 500, x: 0, y: 0 } : was.call(this);
+    };
+  }`);
+  c.click('[data-action="nav"][data-id="composers"]');
+  await c.until(() => c.run("wallId(cur())") === "composers" && c.$(".card, .lmosaic"));
+  return c;
+}
+
+test("Composers has the listening mosaic too: each classical composer as large as how often their music is played", async (t) => {
+  const c = await bootComposers(t);
+  assert.ok(c.$(".card"), "portraits and names to start with");
+  c.click(".plays-toggle");
+  await ready(c);
+  const m = lm(c);
+  assert.equal(m.kind, "composers");
+  assert.deepEqual(m.keys.slice(0, 3), ["co0", "co2", "co3"], "most played first");
+  const asked = c.callsTo("/api/favourites")[0].query;
+  assert.deepEqual([asked.kind, asked.all, asked.sort, asked.asc], ["composers", "1", "name", "1"], "all the classical composers");
+  assert.match(c.text(".page-sub"), /^All 20 composers, each as large as how often you’ve played their music: 12 played, 8 never \(dimmed\)$/);
+  assert.equal(c.run('localStorage.getItem("roonweb.wall.composers")'), "plays");
+  assert.ok(!c.$("#filterInput") && !c.$(".sideways-toggle"), "no filter box or scrolling across over it");
+  // Pointing at one, and its card
+  c.run("showMosaicTrack(cur(), 1, [20, 20])");
+  assert.match(c.text(".lm-card"), /Composer 02.*2 works.*45 plays · last .*2 of 20/s);
+  c.run("showMosaicTrack(cur(), -1)");
+  c.run("window.went = []; openComposerByName = (n) => went.push(n)");
+  clickTile(c, 1);
+  await c.until(() => c.$("#popover.track-card"));
+  assert.equal(c.text(".tc-title"), "Composer 02");
+  assert.match(c.text(".tc-head"), /2 of 20.*45 plays of their music · last played/s);
+  assert.equal(c.text(".tc-artist .tc-what"), "Composer");
+  c.click(".tc-artist");
+  assert.deepEqual(JSON.parse(c.run("JSON.stringify(went)")), ["Composer 02"], "to their page");
+  // The heart: only the favourites
+  c.run("Library.favOn.composers = true");
+  assert.equal(c.run("String(mosaicQuery(cur()))"), "kind=composers");
+  c.run("Library.favOn.composers = false");
+  // Off again: the portraits
+  c.click(".plays-toggle");
+  await c.until(() => c.$(".card"));
+  assert.equal(c.run('localStorage.getItem("roonweb.wall.composers")'), "off");
 });

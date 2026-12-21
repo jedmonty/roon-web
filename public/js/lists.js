@@ -64,13 +64,13 @@ function renderList(page) {
     const sub = page.subOverride || (isRoot && page.nav && page.nav.unit
       ? `${fmtNum(list.count)} ${page.nav.unit}`
       : clean(list.subtitle) || (list.count ? `${fmtNum(list.count)} items` : ""));
-    const heart = `<span class="title-btns">${isRoot && page.nav && FAV_PAGES[page.nav.id] ? favToggleHTML(page.nav.id) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) + sidewaysToggleHTML(wallId(page)) : ""}</span>`;
+    const heart = `<span class="title-btns">${isRoot && page.nav && FAV_PAGES[page.nav.id] ? favToggleHTML(page.nav.id) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) + playsMosaicToggleHTML(wallId(page)) + (playsMosaicOn(page) ? "" : sidewaysToggleHTML(wallId(page))) : ""}</span>`;
     header = `<div class="title-row"><h1 class="page-title">${esc(title)}</h1>${heart}<span id="pageHeart"></span></div>
       ${sub ? `<p class="page-sub">${esc(sub)}</p>` : ""}
       ${playItem ? `<div class="actions-row">${playButtonsHTML()}</div>` : ""}`;
   }
 
-  const showFilter = items.length > 24;
+  const showFilter = items.length > 24 && !playsMosaicOn(page); // (not over the listening mosaic)
   // Genres and Playlists are wide (more covers / tiles per row), and so are a single artist's page
   // (its albums) and a playlist (its track table). Albums, Artists and Composers have no limit at all.
   const full = isRoot && page.nav && FULL_WIDTH.has(page.nav.id);
@@ -210,6 +210,10 @@ function renderListBody(page) {
   // Scrolling across (sideways.js): the list is the strip, when it's one list of covers (or a wall)
   const across = isSideways(page) && sections.length > 0 && (isWall(page) || (sections.length === 1 && ["grid", "round"].includes(itemMode(page, sections[0].items.map((x) => x.item), sections[0].title))));
   body.classList.toggle("hstrip", across);
+  if (playsMosaicOn(page)) { // Composers' listening mosaic (listening-mosaic.js); one already there stays as it is
+    if (!body.querySelector(".lmosaic")) { body.innerHTML = mosaicBoxHTML("composer"); drawPlaysMosaic(page); }
+    return;
+  }
   if (page.tracksInstead && drawArtistTracks(page, body)) return;
   if (!sections.length) {
     body.innerHTML = `<div class="empty"><p>${page.filter ? "Nothing matches that filter." : page.list.note ? esc(page.list.note) : (page.nav && Library.favOn[page.nav.id] ? `No favourite ${page.nav.unit} yet. Heart some in Roon.` : "Nothing here.")}</p></div>`;

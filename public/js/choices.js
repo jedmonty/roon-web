@@ -31,7 +31,7 @@ const listChoices = (id) => {
     { id: `fav-${id}`, name: "Show", options: [["off", "All"], ["on", "Favourites only"]],
       get: () => onOff(Library.favOn[id]), set: (v) => { Library.favOn[id] = v === "on"; lsSet(`roonweb.fav.${id}`, v); } },
     ...(FULL_WIDTH.has(id) ? [{ id: `wall-${id}`, name: "Layout", options: [["off", id === "albums" ? "Covers and names" : "Photos and names"], ["on", "Image wall"], ...(PLAYS_MOSAIC.has(id) ? [["plays", "Listening mosaic"]] : [])],
-      ...(PLAYS_MOSAIC.has(id) ? { note: `The mosaic sizes each ${id === "albums" ? "album" : "artist"} by how often its tracks are played` } : {}),
+      ...(PLAYS_MOSAIC.has(id) ? { note: id === "composers" ? "The mosaic sizes each composer by how often their music is played" : `The mosaic sizes each ${id === "albums" ? "album" : "artist"} by how often its tracks are played` } : {}),
       get: () => layoutOf(id), set: (v) => setLayout(id, v) },
     { id: `sideways-${id}`, name: "Scrolling", options: [["off", "Vertical"], ["on", "Horizontal"]],
       get: () => onOff(Sideways.on[id]), set: (v) => setSideways(id, v === "on") }] : []),

@@ -10,6 +10,7 @@ const { requireCore, wrap, needDeep, zoneOf } = require("../lib/http");
 const { dimg, same } = require("../lib/text");
 const { playKeys, modeOf, PLAY_MAX } = require("../lib/play-keys");
 const { trackRow, albumPlays, artistPlays, countState } = require("./track-extras");
+const { composerPlays, composerCountState } = require("./composer-plays");
 const { LETTERS, findLetter } = require("../lib/jump");
 const { undoable } = require("./undo");
 const { isDecade } = require("./discover");
@@ -19,9 +20,10 @@ const router = express.Router();
 // all=1 lists everything; otherwise only favourites (hearted albums, artists
 // and tracks; artists need the favorites filter lib/deep-roon-patch.js gives
 // roon_artists). sort is one of the page's columns; asc=1|0. q keeps only rows
-// with those words in them (a title or an artist).
+// with those words in them (a title or an artist). Composers: the classical ones, for the Composers
+// page's listening mosaic (the page itself is Roon's own list).
 const LIB_SORTS = {
-  albums: ["title", "artist", "released", "added", "most_played"], artists: ["name", "albums"],
+  albums: ["title", "artist", "released", "added", "most_played"], artists: ["name", "albums"], composers: ["name"],
   tracks: ["title", "artist", "album", "released", "most_played", "last_played"],
 };
 // Albums narrowed to a genre, a label and/or a decade, or artists to a genre, as opened from Discover
@@ -41,9 +43,9 @@ function listOf(query) {
   const sort = LIB_SORTS[kind].includes(query.sort) ? query.sort : LIB_SORTS[kind][0];
   const asc = query.asc !== "0";
   const text = typeof query.q === "string" ? query.q.replace(/\s+/g, " ").trim().slice(0, 100) : "";
-  const tool = { albums: "roon_library", artists: "roon_artists", tracks: "roon_tracks" }[kind];
+  const tool = { albums: "roon_library", artists: "roon_artists", composers: "roon_artists", tracks: "roon_tracks" }[kind];
   const narrow = narrowing(query, kind);
-  const args = { ...(all ? {} : { favorites: true }), ...(text ? { text } : {}), ...narrow, sort, ascending: asc, limit: 100 };
+  const args = { ...(kind === "composers" ? { classical: true, composers: true } : {}), ...(all ? {} : { favorites: true }), ...(text ? { text } : {}), ...narrow, sort, ascending: asc, limit: 100 };
   const fetchPage = (offset, background) => deep.cached(`lib:${kind}:${all}:${sort}:${asc}:${offset}:${text.toLowerCase()}:${JSON.stringify(narrow)}`, 60000,
     async () => {
       const r = await deep.call(tool, { ...args, offset }, { background });
@@ -80,13 +82,15 @@ router.get("/api/favourites", wrap(async (req, res) => {
     ? { key: x.key, title: x.title, artist: x.artist, year: x.year || null, format: x.format || null, image_src: dimg(x.image), ...albumPlays(x) }
     : kind === "artists"
       ? { key: x.key, name: x.name, albums: x.albums_in_library || 0, image_src: dimg(x.image), ...artistPlays(x) }
-      : trackRow(x));
-  res.json({ kind, total: r.total, offset, rows, ...countState() });
+      : kind === "composers"
+        ? { key: x.key, name: x.name, works: x.works || 0, image_src: dimg(x.image), ...composerPlays(x.name) }
+        : trackRow(x));
+  res.json({ kind, total: r.total, offset, rows, ...(kind === "composers" ? composerCountState() : countState()) });
 }));
 
 // Where a letter starts in the same list, sorted by a name (the A–Z button).
 const JUMP_NAME = {
-  albums: { title: (x) => x.title, artist: (x) => x.artist }, artists: { name: (x) => x.name },
+  albums: { title: (x) => x.title, artist: (x) => x.artist }, artists: { name: (x) => x.name }, composers: { name: (x) => x.name },
   tracks: { title: (x) => x.title, artist: (x) => x.track_artist || x.artist, album: (x) => x.album },
 };
 router.get("/api/favourites/jump", wrap(async (req, res) => {

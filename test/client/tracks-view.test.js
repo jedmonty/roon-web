@@ -383,6 +383,15 @@ test("clicking a track opens its card: its album and artists, with their picture
   open(4);
   await c.until(() => c.$("#popover.track-card"));
   assert.equal(c.text(".tc-title"), "Tune 04");
+  // It opens where the click was: below and to its right, or turned the other way near the window's edges
+  const r4 = lm(c).rects[4], at = c.$(".lm-at").style;
+  assert.deepEqual([parseFloat(at.left), parseFloat(at.top)].map((v) => Math.round(v)), [Math.round(r4.x + r4.w / 2), Math.round(r4.y + r4.h / 2)], "the point clicked");
+  const place = (left, top) => JSON.parse(c.run(`JSON.stringify(S.pop.place({ left: ${left}, top: ${top}, right: ${left + 1}, bottom: ${top + 1}, width: 1, height: 1 }, 400, 300))`));
+  c.run("window.innerWidth = 1200; window.innerHeight = 800");
+  assert.deepEqual(place(100, 200), { left: 100, top: 200 }, "its corner at the click");
+  assert.deepEqual(place(1000, 200), { left: 600, top: 200 }, "to the left of it near the right edge");
+  assert.deepEqual(place(100, 700), { left: 100, top: 400 }, "above it near the bottom");
+  assert.deepEqual(JSON.parse(c.run("JSON.stringify(S.pop.place({ left: 700, top: 250, right: 701, bottom: 251, width: 1, height: 1 }, 400, 700))")), { left: 700, top: 12 }, "too tall either way: inside the window");
   assert.match(c.text(".tc-head"), /5 of 40 · 3:00.*26 plays · last played/s);
   const album = c.$(".tc-album");
   assert.equal(album.dataset.title, "Record 1");

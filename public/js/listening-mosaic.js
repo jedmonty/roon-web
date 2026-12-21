@@ -7,7 +7,7 @@
 // played (one never played counts as LISTEN_MOSAIC.never of a play), the most played first, from the top left.
 // Each is a light colour of its own, the same every time; never played ones are paler. Names are written
 // where there's room. Point at one for a card with its details (over the smallest, a magnifier shows
-// the tracks around the pointer larger); click it for its track card: its album and artists, with their
+// the tracks around the pointer larger); click it for its track card (where you click): its album and artists, with their
 // pictures, to go to, and what to play. From the
 // keyboard: Tab to the mosaic, the arrow keys go from track to track in order of plays, Enter opens the
 // menu. It keeps to the list's filters (favourites only, one artist's tracks) and redraws as the window
@@ -318,12 +318,14 @@ function drawMosaicLens(lm, lens, [x, y], i) {
   ctx.strokeRect(r.x + gap, r.y + gap, r.w - 2 * gap, r.h - 2 * gap);
   ctx.restore();
 }
-// Track i's card, beside its rectangle (an unseen box over it, for the card to open from). From the
-// keyboard, closing it goes back to the mosaic.
-function openMosaicTrack(page, i, byKeys = false) {
+// Track i's card, opening where it was clicked ([x, y] in the mosaic), or from the keyboard, at the
+// middle of its rectangle (an unseen point there for the card to open from). From the keyboard,
+// closing it goes back to the mosaic.
+function openMosaicTrack(page, i, byKeys = false, point = null) {
   const lm = page.lm, r = lm && lm.rects && lm.rects[i], at = view.querySelector(".lm-at");
   if (!r || !at) return;
-  Object.assign(at.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${Math.max(2, r.w)}px`, height: `${Math.max(2, r.h)}px` });
+  const [x, y] = point || [r.x + r.w / 2, r.y + r.h / 2];
+  Object.assign(at.style, { left: `${x}px`, top: `${y}px`, width: "1px", height: "1px" });
   showMosaicTrack(page, -1);
   showTrackCard(lm.rows, i, at, byKeys ? () => { const c = view.querySelector(".lmosaic canvas"); if (c) c.focus({ preventScroll: true }); } : null);
 }
@@ -375,10 +377,11 @@ function showTrackCard(rows, i, anchor, onDismiss) {
       if (m) m.run({ anchor, onDismiss });
     },
     onDismiss,
-    // Beside the track: to its right if there's room, else its left, else over the middle
+    // At the point it opens from (r): its top left corner there, or turned the other way where there
+    // isn't room below or to the right; always inside the window
     place: (r, pw, ph) => {
-      const left = r.right + 12 + pw <= innerWidth - 12 ? r.right + 12 : r.left - 12 - pw >= 12 ? r.left - 12 - pw : Math.max(12, (innerWidth - pw) / 2);
-      return { left, top: Math.min(Math.max(12, r.top + r.height / 2 - ph / 2), Math.max(12, innerHeight - ph - 12)) };
+      const fit = (at, size, room) => Math.min(Math.max(12, at + size <= room - 12 ? at : at - size), Math.max(12, room - size - 12));
+      return { left: fit(r.left, pw, innerWidth), top: fit(r.top, ph, innerHeight) };
     },
   });
   // The artists' photos, as Roon finds them: over their initials, shown once they've loaded
@@ -402,7 +405,7 @@ ACTIONS["tc-go"] = (a) => {
 ACTIONS["lm-open"] = (canvas, e) => {
   const page = cur(), b = canvas.getBoundingClientRect();
   const i = mosaicIndexAt(page && page.lm, e.clientX - b.left, e.clientY - b.top);
-  if (i >= 0) openMosaicTrack(page, i);
+  if (i >= 0) openMosaicTrack(page, i, false, [e.clientX - b.left, e.clientY - b.top]);
 };
 // The track playing now, outlined in the accent colour
 function markMosaicPlaying() {

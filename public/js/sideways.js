@@ -19,7 +19,7 @@ const Sideways = {
   sizes: null, // watches the strip's height
 };
 // Whether this page scrolls across (wallId: the albums or artists of one genre are like the whole list)
-const isSideways = (page) => !!Sideways.on[wallId(page)];
+const isSideways = (page) => !!Sideways.on[wallId(page)] && !playsMosaicOn(page); // (the listening mosaic doesn't scroll)
 function setSideways(id, on) { Sideways.on[id] = on; lsSet(`roonweb.sideways.${id}`, onOff(on)); }
 
 function sidewaysToggleHTML(id) {

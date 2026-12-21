@@ -195,7 +195,7 @@ if (require.main === module) startServer();
 module.exports = {
   app, server, wss, state, deep, history, broadcast, roon, pairing, startServer,
   trackExtras: extras.trackExtras, longFormat: extras.longFormat, addPlays: extras.addPlays, setTail: extras.setTail,
-  playStats: extras.playStats, albumYears: extras.albumYears, albumCache: extras.albumCache,
+  playStats: extras.playStats, albumYears: extras.albumYears, albumCache: extras.albumCache, artistsOf: extras.artistsOf, PLAY_MAPS: extras.PLAY_MAPS,
   refreshTrackExtras: extras.refreshTrackExtras, dspView: transport.dspView,
   restoreAndReload, inSession, HISTORY_NOTIFY, genreImages: genres.genreImages, QUEUE: live.QUEUE,
 };

@@ -1667,6 +1667,11 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 .tc-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .tc-pic svg { width: 40px; height: 40px; }
 .tc-initials { font: 400 30px/1 var(--serif); }
+/* An artist's card (Artists' listening mosaic): their photo as large as an album's cover, and their tracks */
+.tc-big .tc-pic.round { width: 120px; height: 120px; margin: 0; }
+.tc-big .tc-initials { font-size: 40px; }
+.tc-tracks .tc-pic { width: 56px; height: 56px; margin: 0 32px; border-radius: 50%; }
+.tc-tracks .tc-pic svg { width: 26px; height: 26px; }
 .tc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .tc-name { font: 400 21px/1.2 var(--serif); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .tc-sub { font-size: 13px; color: var(--muted); }
@@ -1683,5 +1688,7 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
   .tc-title { font-size: 24px; }
   .tc-pic { width: 84px; height: 84px; }
   .tc-pic.round { width: 64px; height: 64px; margin: 0 10px; }
+  .tc-big .tc-pic.round { width: 84px; height: 84px; margin: 0; }
+  .tc-tracks .tc-pic { width: 48px; height: 48px; margin: 0 18px; }
   .tc-name { font-size: 18px; }
 }

@@ -46,7 +46,7 @@ test("the button beside the title scrolls Albums across: one strip of covers, th
   const btn = () => c.$(".title-row .sideways-toggle");
   assert.equal(btn().getAttribute("aria-pressed"), "false");
   assert.equal(c.$(".hstrip"), null, "down, until you choose");
-  assert.deepEqual(c.$$(".title-btns > button").map((b) => b.dataset.action), ["fav-toggle", "wall-toggle", "sideways-toggle"]);
+  assert.deepEqual(c.$$(".title-btns > button").map((b) => b.dataset.action), ["fav-toggle", "wall-toggle", "plays-mosaic", "sideways-toggle"]);
   c.click(".sideways-toggle");
   assert.equal(btn().getAttribute("aria-pressed"), "true");
   assert.equal(btn().getAttribute("aria-label"), "Scrolls horizontally; scroll vertically instead");

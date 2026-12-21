@@ -1,63 +1,109 @@
 "use strict";
-// Roon Web: the listening mosaic, the other way to show the Tracks page (tracks-view.js draws the table).
+// Roon Web: the listening mosaic, another way to show the Tracks, Albums and Artists pages (tracks-view.js
+// draws the Tracks table, library.js the covers, wall.js the image wall).
 // Plain script sharing one global scope with the others; index.html loads it after tracks-view.js.
 //
-// Every track in the list (up to LISTEN_MOSAIC.most), as one picture that fills the window below the title, with
-// no scrolling: a treemap, each track a rectangle whose area is in proportion to how often it's been
-// played (one never played counts as LISTEN_MOSAIC.never of a play), the most played first, from the top left.
-// Each is a light colour of its own, the same every time; never played ones are paler. Names are written
-// where there's room. Point at one for a card with its details (over the smallest, a magnifier shows
-// the tracks around the pointer larger); click it for its track card (where you click): its album and artists, with their
-// pictures, to go to, and what to play. From the
-// keyboard: Tab to the mosaic, the arrow keys go from track to track in order of plays, Enter opens the
-// menu. It keeps to the list's filters (favourites only, one artist's tracks) and redraws as the window
+// Everything in the list (up to LISTEN_MOSAIC.most), as one picture that fills the window below the title,
+// with no scrolling: a treemap, each a rectangle whose area is in proportion to how often it's been played
+// (an album's or artist's tracks' plays added up; one never played counts as LISTEN_MOSAIC.never of a
+// play), the most played first, from the top left. A track is a light colour of its own, the same every
+// time, with its name where there's room; an album is its cover and an artist their photo (one without
+// is a colour with its name). Never played ones are paler, or dimmed. Point at one for a card with its
+// details (over the smallest, a magnifier shows those around the pointer larger); click it for a larger
+// card where you click: a track's album and artists, an album's own page and its artists, an artist's
+// page and tracks, with their pictures, to go to, and what to play. From the keyboard: Tab to the
+// mosaic, the arrow keys go from one to the next in order of plays, Enter opens the card. It keeps to
+// the list's filters (favourites only, a genre's albums, one artist's tracks) and redraws as the window
 // changes size. It's drawn on a canvas: thousands of rectangles, most of them a few pixels across.
 
 const LISTEN_MOSAIC = {
-  most: 20000,  // tracks at most (the most played, when there are more)
-  never: .5,    // a track never played is drawn as if played this often
+  most: 20000,  // at most (the most played, when there are more)
+  never: .5,    // one never played is drawn as if played this often
   at: 4,        // blocks of 100 read at once
   gap: 1,       // between rectangles large enough to have one
   lens: 190,    // across, the magnifier over small rectangles (those under `small` pixels either way)
   small: 18,
+  pic: 6,       // a picture on rectangles at least this many pixels either way (smaller ones are a colour)
+  loads: 8,     // pictures loaded at once
 };
+// How each list is shown. sort: the order it's read in (they're put in order of plays here). pics: an
+// album's cover or an artist's photo on each (face: a photo's upper part, where faces usually are).
+const MOSAIC_KINDS = {
+  tracks: { unit: "track", sort: "most_played", asc: false,
+    name: (t) => clean(t.title || ""), by: (t) => clean(t.artist || ""),
+    sub: (t) => `${esc(clean(t.artist || ""))}${t.album ? ` · ${esc(clean(t.album))}` : ""}` },
+  albums: { unit: "album", sort: "title", asc: true, pics: true,
+    name: (a) => clean(a.title || ""), by: (a) => clean(a.artist || ""),
+    sub: (a) => `${esc(clean(a.artist || ""))}${a.year ? ` · ${esc(String(a.year))}` : ""}` },
+  artists: { unit: "artist", sort: "name", asc: true, pics: true, face: true,
+    name: (a) => a.name || "", by: (a) => (a.albums ? `${fmtNum(a.albums)} album${a.albums === 1 ? "" : "s"}` : ""),
+    sub: (a) => esc(a.albums ? `${fmtNum(a.albums)} album${a.albums === 1 ? "" : "s"} here` : "") },
+};
+// Tracks' choice is its own; Albums' and Artists' is one of their three layouts (wall.js: Wall.plays)
 const Mosaic = { on: lsGet("roonweb.wall.tracks") === "on", watch: null };
 const tracksMosaicOn = (page) => Mosaic.on && page && page.favKind === "tracks";
 function setTracksMosaic(on) { Mosaic.on = on; lsSet("roonweb.wall.tracks", onOff(on)); }
+// The list a page shows as a mosaic ("tracks", "albums" or "artists"), or null
+function mosaicKind(page) {
+  if (!page || page.kind !== "favs") return null;
+  if (page.favKind === "tracks") return Mosaic.on ? "tracks" : null;
+  return PLAYS_MOSAIC.has(page.favKind) && Wall.plays[page.favKind] ? page.favKind : null;
+}
+const playsMosaicOn = (page) => !!mosaicKind(page);
+const kindOf = (lm) => MOSAIC_KINDS[(lm && lm.kind) || "tracks"];
 function tracksMosaicToggleHTML() {
   const on = Mosaic.on, label = on ? "Listening mosaic; show the table again" : "Show every track as a mosaic of how often it's played";
-  return `<button class="fav-toggle wall-toggle${on ? " on" : ""}" data-action="tracks-mosaic" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon("wall")}</button>`;
+  return `<button class="fav-toggle wall-toggle${on ? " on" : ""}" data-action="tracks-mosaic" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon("treemap")}</button>`;
 }
 ACTIONS["tracks-mosaic"] = () => {
   const page = cur();
   if (!page || page.favKind !== "tracks") return;
   setTracksMosaic(!Mosaic.on);
+  redrawForMosaic('[data-action="tracks-mosaic"]');
+};
+// Albums and Artists: the button beside the image wall's
+function playsMosaicToggleHTML(id) {
+  if (!PLAYS_MOSAIC.has(id)) return "";
+  const on = !!Wall.plays[id], unit = MOSAIC_KINDS[id].unit;
+  const label = on ? `Listening mosaic; show the ${id === "albums" ? "covers" : "photos"} again` : `Show every ${unit} as a mosaic of how often its tracks are played`;
+  return `<button class="fav-toggle wall-toggle plays-toggle${on ? " on" : ""}" data-action="plays-mosaic" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon("treemap")}</button>`;
+}
+// Off again: back to the layout it was in before (the covers, or the image wall)
+ACTIONS["plays-mosaic"] = () => {
+  const page = cur(), id = page && page.kind === "favs" && page.favKind;
+  if (!PLAYS_MOSAIC.has(id)) return;
+  if (Wall.plays[id]) setLayout(id, Wall.was[id] || "off");
+  else { Wall.was[id] = layoutOf(id); setLayout(id, "plays"); }
+  redrawForMosaic(".plays-toggle");
+};
+function redrawForMosaic(button) {
   Library.frame = null; // the title row too, for its button
   render();
   view.scrollTop = 0;
-  const btn = view.querySelector('[data-action="tracks-mosaic"]');
+  const btn = view.querySelector(button);
   if (btn) btn.focus({ preventScroll: true });
-};
+}
 
-/* ---------- the tracks ---------- */
+/* ---------- what's in it ---------- */
 
 const mosaicWeight = (t) => (t.plays > 0 ? t.plays : LISTEN_MOSAIC.never);
 const playsText = (t) => (t.plays > 0 ? `${fmtNum(t.plays)} play${t.plays === 1 ? "" : "s"}` : "Never played");
-// Every track of the list, most played first: { rows, total }. Read 100 at a time (LISTEN_MOSAIC.at at once),
+// Everything in the list, most played first: { rows, all }. Read 100 at a time (LISTEN_MOSAIC.at at once),
 // saying how far it's got; kept on the page for its filters.
-function everyTrack(page) {
-  const sig = shelvesSig(page);
+function everyRow(page) {
+  const sig = shelvesSig(page), K = MOSAIC_KINDS[page.favKind] || MOSAIC_KINDS.tracks;
   if (page.every && page.every.sig === sig) return page.every.read;
-  const say = (got, of) => { const el = cur() === page && view.querySelector(".lm-progress"); if (el) el.textContent = `Reading your tracks: ${fmtNum(got)} of ${fmtNum(of)}`; };
+  const say = (got, of) => { const el = cur() === page && view.querySelector(".lm-progress"); if (el) el.textContent = `Reading your ${K.unit}s: ${fmtNum(got)} of ${fmtNum(of)}`; };
+  const block = (offset) => api(`/api/favourites?${listQuery(page, { sort: K.sort, asc: K.asc ? "1" : "0", offset })}`);
   const read = (async () => {
-    const first = await tracksSorted(page, "most_played", false, 0), all = Number(first.total) || 0, total = Math.min(all, LISTEN_MOSAIC.most);
-    if (first.counted === false) return { rows: [], all, counted: false, counting: first.counting, error: first.count_error }; // (and read again: see drawTracksMosaic)
+    const first = await block(0), all = Number(first.total) || 0, total = Math.min(all, LISTEN_MOSAIC.most);
+    if (first.counted === false) return { rows: [], all, counted: false, counting: first.counting, error: first.count_error }; // (and read again: see drawPlaysMosaic)
     const parts = [first.rows || []], offsets = [];
     for (let at = 100; at < total; at += 100) offsets.push(at);
     let got = parts[0].length;
     say(got, total);
     for (let k = 0; k < offsets.length; k += LISTEN_MOSAIC.at) {
-      const more = await Promise.all(offsets.slice(k, k + LISTEN_MOSAIC.at).map((at) => tracksSorted(page, "most_played", false, at).then((r) => r.rows || [], () => [])));
+      const more = await Promise.all(offsets.slice(k, k + LISTEN_MOSAIC.at).map((at) => block(at).then((r) => r.rows || [], () => [])));
       more.forEach((r) => { parts.push(r); got += r.length; });
       say(Math.min(got, total), total);
     }
@@ -69,6 +115,7 @@ function everyTrack(page) {
   read.catch(() => { if (page.every && page.every.read === read) page.every = null; });
   return read;
 }
+const everyTrack = everyRow;
 
 /* ---------- the layout ---------- */
 
@@ -101,16 +148,79 @@ function treemap(weights, x, y, w, h) {
   }
   return out;
 }
-// Which track is at this point of the mosaic (its own pixels), or -1
+// Which one is at this point of the mosaic (its own pixels), or -1
 function mosaicIndexAt(lm, px, py) {
   if (!lm || !lm.rects) return -1;
   return lm.rects.findIndex((r) => r && px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h);
 }
 
+/* ---------- pictures ---------- */
+
+// Covers and photos, loaded at about the size they're drawn (the connector makes these sizes), the largest
+// rectangles first, LISTEN_MOSAIC.loads at once; each drawn as it comes. Kept for redrawing at another size.
+const PIC_SIZES = [64, 128, 256, 400, 640];
+const Pics = { cache: new Map(), queue: [], busy: 0 }; // cache: `${src}@${size}` -> { im, ok } (ok: null while loading)
+const picSize = (r) => PIC_SIZES.find((s) => s >= Math.max(r.w, r.h) * (window.devicePixelRatio || 1)) || PIC_SIZES[PIC_SIZES.length - 1];
+// The picture loaded nearest this size: this size or larger if there is one, else the largest smaller one
+function loadedPic(src, size) {
+  let best = null;
+  for (const s of PIC_SIZES) {
+    const p = Pics.cache.get(`${src}@${s}`);
+    if (p && p.ok) { if (s >= size) return p.im; best = p.im; }
+  }
+  return best;
+}
+// The pictures this layout wants and hasn't got, in order (replacing what an earlier one wanted)
+function wantPics(page) {
+  const lm = page.lm;
+  Pics.queue = [];
+  if (!lm || !kindOf(lm).pics) return;
+  lm.rects.forEach((r, i) => {
+    const t = lm.rows[i];
+    if (r && t.image_src && Math.min(r.w, r.h) >= LISTEN_MOSAIC.pic) wantPic(page, t.image_src, picSize(r));
+  });
+  pumpPics();
+}
+function wantPic(page, src, size, first = false) {
+  const k = `${src}@${size}`;
+  if (!Pics.cache.has(k)) Pics.queue[first ? "unshift" : "push"]({ page, src, size, k });
+}
+function pumpPics() {
+  while (Pics.busy < LISTEN_MOSAIC.loads && Pics.queue.length) {
+    const { page, src, size, k } = Pics.queue.shift();
+    if (Pics.cache.has(k)) continue;
+    const im = new Image(), entry = { im, ok: null };
+    Pics.cache.set(k, entry);
+    Pics.busy++;
+    const done = (ok) => { entry.ok = ok; Pics.busy--; if (ok) drawPicTiles(page, src); pumpPics(); };
+    im.addEventListener("load", () => done(true));
+    im.addEventListener("error", () => done(false));
+    im.decoding = "async";
+    im.src = thumb(src, size);
+  }
+}
+// A picture has come: the rectangles that show it
+function drawPicTiles(page, src) {
+  const lm = page.lm, canvas = cur() === page && lm && lm.rects && view.querySelector(".lmosaic > canvas");
+  const ctx = canvas && canvas.getContext("2d");
+  if (!ctx) return;
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  lm.rects.forEach((r, i) => { if (r && lm.rows[i].image_src === src) drawMosaicTile(ctx, r, lm.rows[i], lm, Mosaic.fonts); });
+}
+// The picture, filling x, y, w, h and cut to fit (a photo from nearer its top)
+function drawCover(ctx, im, x, y, w, h, face) {
+  const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+  if (!iw || !ih) return false;
+  const s = Math.max(w / iw, h / ih), sw = w / s, sh = h / s;
+  ctx.drawImage(im, (iw - sw) / 2, (ih - sh) * (face ? .3 : .5), sw, sh, x, y, w, h);
+  return true;
+}
+
 /* ---------- drawing ---------- */
 
-// A track's colour: light, of a hue picked at random but always the same for the same track (from its
-// key); paler and greyer when it's never been played.
+// A colour: light, of a hue picked at random but always the same for the same one (from its key);
+// paler and greyer when it's never been played.
 function mosaicColour(key, never = false) {
   let h = 2166136261;
   for (const ch of String(key)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
@@ -134,12 +244,12 @@ function fitLines(ctx, text, width, most) {
   }
   return lines;
 }
-// Its name (and, with room, who and how often) on a track's rectangle
-function drawMosaicLabel(ctx, r, t, fonts) {
+// Its name (and, with room, who or how many albums, and how often) on a rectangle
+function drawMosaicLabel(ctx, r, t, fonts, K = MOSAIC_KINDS.tracks) {
   const pad = Math.max(3, Math.min(12, r.w * .07, r.h * .07)), w = r.w - 2 * pad, h = r.h - 2 * pad;
   if (w < 28 || h < 12) return;
   // The largest type (up to 46px) that fits the whole name, if it can before 11px; then as much as fits
-  const name = clean(t.title || "");
+  const name = K.name(t);
   let size = Math.min(46, h / 2.4, w / 4.4), lines = [], small = 0, meta = false, lineH = 0;
   if (size < 9) return;
   for (;;) {
@@ -158,13 +268,27 @@ function drawMosaicLabel(ctx, r, t, fonts) {
   if (!meta) return;
   ctx.font = `400 ${small}px ${fonts.sans}`;
   ctx.globalAlpha = .7;
-  ctx.fillText(fitLines(ctx, clean(t.artist || ""), w, 1)[0] || "", r.x + pad, r.y + r.h - pad - small * 2.5);
+  ctx.fillText(fitLines(ctx, K.by(t), w, 1)[0] || "", r.x + pad, r.y + r.h - pad - small * 2.5);
   ctx.globalAlpha = .9;
-  ctx.font = `400 ${small}px ${fonts.sans}`;
   ctx.fillText(playsText(t), r.x + pad, r.y + r.h - pad - small * 1.2);
   ctx.globalAlpha = 1;
 }
-// Lay the tracks out for the mosaic's size (again only when that changed) and draw them
+// One rectangle: its picture (dimmed when never played), or its colour and name (fonts: none, no name)
+function drawMosaicTile(ctx, r, t, lm, fonts, gap = r.w > 5 && r.h > 5 ? LISTEN_MOSAIC.gap : 0, pic = null) {
+  const K = kindOf(lm), x = r.x + gap / 2, y = r.y + gap / 2, w = Math.max(.5, r.w - gap), h = Math.max(.5, r.h - gap), never = !(t.plays > 0);
+  const im = pic || (K.pics && t.image_src && Math.min(r.w, r.h) >= LISTEN_MOSAIC.pic ? loadedPic(t.image_src, picSize(r)) : null);
+  ctx.fillStyle = mosaicColour(t.key || K.name(t), never);
+  ctx.fillRect(x, y, w, h);
+  const dim = () => { if (never && K.pics) { ctx.fillStyle = "rgba(18, 18, 24, .6)"; ctx.fillRect(x, y, w, h); } };
+  if (im && drawCover(ctx, im, x, y, w, h, K.face)) return dim();
+  if (fonts) {
+    ctx.fillStyle = "#17171d";
+    ctx.textBaseline = "top";
+    drawMosaicLabel(ctx, r, t, fonts, K);
+  }
+  dim(); // (one without its picture too, among the dimmed ones)
+}
+// Lay it out for the mosaic's size (again only when that changed) and draw it
 function paintMosaic(page) {
   const box = cur() === page && view.querySelector(".lmosaic"), lm = page.lm;
   const canvas = box && box.querySelector("canvas");
@@ -179,48 +303,45 @@ function paintMosaic(page) {
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  lm.rects.forEach((r, i) => {
-    if (!r) return;
-    const g = r.w > 5 && r.h > 5 ? LISTEN_MOSAIC.gap : 0, t = lm.rows[i];
-    ctx.fillStyle = mosaicColour(t.key || t.title, !(t.plays > 0));
-    ctx.fillRect(r.x + g / 2, r.y + g / 2, Math.max(.5, r.w - g), Math.max(.5, r.h - g));
-  });
-  const fonts = { serif: cssFont("--serif"), sans: cssFont("--sans") };
-  ctx.fillStyle = "#17171d";
-  ctx.textBaseline = "top";
-  lm.rects.forEach((r, i) => r && drawMosaicLabel(ctx, r, lm.rows[i], fonts));
+  Mosaic.fonts = { serif: cssFont("--serif"), sans: cssFont("--sans") };
+  lm.rects.forEach((r, i) => r && drawMosaicTile(ctx, r, lm.rows[i], lm, Mosaic.fonts));
+  wantPics(page);
   markMosaicPlaying();
   if (lm.focus != null) showMosaicTrack(page, lm.focus, null);
 }
 
 /* ---------- the page ---------- */
 
-const mosaicBoxHTML = `<div class="lmosaic-wrap"><div class="lmosaic"><p class="lm-progress" role="status">Reading your tracks…</p></div></div>`;
-async function drawTracksMosaic(page) {
+const mosaicBoxHTML = (unit = "track") => `<div class="lmosaic-wrap"><div class="lmosaic"><p class="lm-progress" role="status">Reading your ${unit}s…</p></div></div>`;
+async function drawPlaysMosaic(page) {
   const box = () => (cur() === page ? view.querySelector(".lmosaic") : null), sig = shelvesSig(page);
+  const kind = mosaicKind(page) || "tracks", K = MOSAIC_KINDS[kind], units = `${K.unit}s`;
   let got;
-  try { got = await everyTrack(page); } catch (e) { const el = box(); if (el) el.innerHTML = `<div class="empty"><p>Couldn’t read the tracks: ${esc(e.message)}</p></div>`; return; }
+  try { got = await everyRow(page); } catch (e) { const el = box(); if (el) el.innerHTML = `<div class="empty"><p>Couldn’t read the ${units}: ${esc(e.message)}</p></div>`; return; }
   const el = box();
-  if (!el || shelvesSig(page) !== sig) return;
+  if (!el || shelvesSig(page) !== sig || mosaicKind(page) !== kind) return;
   if (got.counted === false) { // the connector has only just started and is reading Roon's play history, or can't
     page.every = null;
+    const meanwhile = kind === "tracks" ? "the table shows your tracks" : `the ${kind === "albums" ? "covers" : "photos"} and names show your ${units}`;
     el.innerHTML = got.counting === false
-      ? `<div class="empty"><p>The mosaic needs your play counts, and Roon Web couldn’t read your play history from Roon${got.error ? ` (${esc(got.error)})` : ""}. It keeps trying; the table shows your tracks meanwhile.</p></div>`
+      ? `<div class="empty"><p>The mosaic needs your play counts, and Roon Web couldn’t read your play history from Roon${got.error ? ` (${esc(got.error)})` : ""}. It keeps trying; ${meanwhile} meanwhile.</p></div>`
       : `<p class="lm-progress" role="status">Counting your plays. Roon Web reads your whole play history from Roon after it starts; the mosaic appears when that’s done.</p>`;
-    setTimeout(() => { if (box() && tracksMosaicOn(page)) drawTracksMosaic(page); }, SHELF.recount);
+    setTimeout(() => { if (box() && mosaicKind(page) === kind) drawPlaysMosaic(page); }, SHELF.recount);
     return;
   }
   const { rows, all } = got, played = rows.filter((t) => t.plays > 0).length;
-  if (!rows.length) { page.lm = null; el.innerHTML = `<div class="empty"><p>No tracks here to show.</p></div>`; return; }
-  page.lm = { rows, focus: null };
-  el.innerHTML = `<canvas data-action="lm-open" tabindex="0" role="img" aria-label="Your ${fmtNum(rows.length)} tracks, each as large as how often you've played it. Arrow keys go from one to the next, Enter opens its menu."></canvas>
+  if (!rows.length) { page.lm = null; el.innerHTML = `<div class="empty"><p>No ${units} here to show.</p></div>`; return; }
+  page.lm = { kind, rows, focus: null };
+  const how = kind === "tracks" ? "how often you've played it" : "how often you've played its tracks";
+  el.innerHTML = `<canvas data-action="lm-open" tabindex="0" role="img" aria-label="Your ${fmtNum(rows.length)} ${units}, each as large as ${how}. Arrow keys go from one to the next, Enter opens its card."></canvas>
     <div class="lm-now" hidden></div><div class="lm-hi" hidden></div><canvas class="lm-lens" hidden aria-hidden="true"></canvas><div class="lm-card" hidden></div><div class="lm-at"></div><p class="lm-live sr-only" aria-live="polite"></p>`;
   const sub = view.querySelector(".page-sub");
-  if (sub) sub.textContent = `${rows.length < all ? `The ${fmtNum(rows.length)} played most of ${fmtNum(all)} tracks` : `All ${fmtNum(rows.length)} ${page.all ? "" : "favourite "}tracks`}, each as large as how often you’ve played it: ${fmtNum(played)} played, ${fmtNum(rows.length - played)} never (paler)`;
+  if (sub) sub.textContent = `${rows.length < all ? `The ${fmtNum(rows.length)} played most of ${fmtNum(all)} ${units}` : `All ${fmtNum(rows.length)} ${page.all ? "" : "favourite "}${units}`}, each as large as ${how.replace("'", "’")}: ${fmtNum(played)} played, ${fmtNum(rows.length - played)} never (${K.pics ? "dimmed" : "paler"})`;
   watchMosaic(page, el);
   paintMosaic(page);
   if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(() => { if (page.lm) { page.lm.w = 0; paintMosaic(page); } });
 }
+const drawTracksMosaic = drawPlaysMosaic;
 // Redraw when the window (or the room beside the sidebar) changes size; the pointer and the keys
 function watchMosaic(page, el) {
   if (Mosaic.watch) Mosaic.watch.disconnect();
@@ -238,7 +359,7 @@ function watchMosaic(page, el) {
     if (!moved) requestAnimationFrame(() => { const [x, y] = moved; moved = null; showMosaicTrack(page, mosaicIndexAt(page.lm, x, y), [x, y]); });
     moved = spot(e);
   });
-  // (a click focuses it too: only Tab starts at the first track)
+  // (a click focuses it too: only Tab starts at the first)
   let pressed = false;
   canvas.addEventListener("pointerdown", () => { pressed = true; setTimeout(() => { pressed = false; }, 0); });
   canvas.addEventListener("pointerleave", () => showMosaicTrack(page, -1));
@@ -253,28 +374,29 @@ function watchMosaic(page, el) {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openMosaicTrack(page, at, true); }
   });
 }
-// The card for track i beside the pointer (at [x, y]) or, from the keyboard, beside its rectangle;
-// its rectangle outlined. -1: neither.
+// The card for i beside the pointer (at [x, y]) or, from the keyboard, beside its rectangle; its
+// rectangle outlined. -1: neither.
 function showMosaicTrack(page, i, at, byKeys = false) {
   const lm = page.lm, box = view.querySelector(".lmosaic");
   if (!lm || !box) return;
   const card = box.querySelector(".lm-card"), hi = box.querySelector(".lm-hi"), lens = box.querySelector(".lm-lens");
-  const r = i >= 0 && lm.rects && lm.rects[i], t = r && lm.rows[i];
+  const r = i >= 0 && lm.rects && lm.rects[i], t = r && lm.rows[i], K = kindOf(lm);
   if (byKeys || i < 0) lm.focus = i < 0 ? null : i;
   if (!t) { card.hidden = hi.hidden = lens.hidden = true; return; }
   // A small one: the magnifier, around the pointer (or the rectangle's middle)
   const small = Math.min(r.w, r.h) < LISTEN_MOSAIC.small, mid = [r.x + r.w / 2, r.y + r.h / 2];
-  if (small) drawMosaicLens(lm, lens, at || mid, i);
+  if (small) drawMosaicLens(page, lens, at || mid, i);
   lens.hidden = !small;
   Object.assign(hi.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${Math.max(3, r.w)}px`, height: `${Math.max(3, r.h)}px` });
   hi.hidden = false;
   if (card.dataset.i !== String(i)) {
     card.dataset.i = String(i);
-    card.innerHTML = `<b>${esc(clean(t.title || ""))}</b>
-      <span class="lm-c-sub">${esc(clean(t.artist || ""))}${t.album ? ` · ${esc(clean(t.album))}` : ""}</span>
+    const sub = K.sub(t);
+    card.innerHTML = `<b>${esc(K.name(t))}</b>
+      ${sub ? `<span class="lm-c-sub">${sub}</span>` : ""}
       <span class="lm-c-plays">${playsText(t)}${t.last_played ? ` · last ${esc(timeAgo(t.last_played))}` : ""}</span>
       <span class="lm-c-rank">${fmtNum(i + 1)} of ${fmtNum(lm.rows.length)}</span>`;
-    if (byKeys) box.querySelector(".lm-live").textContent = `${clean(t.title || "")}, ${clean(t.artist || "")}, ${playsText(t)}, ${fmtNum(i + 1)} of ${fmtNum(lm.rows.length)}`;
+    if (byKeys) box.querySelector(".lm-live").textContent = [K.name(t), K.by(t), playsText(t), `${fmtNum(i + 1)} of ${fmtNum(lm.rows.length)}`].filter(Boolean).join(", ");
   }
   card.hidden = false;
   // Beside the pointer, or the rectangle; turned the other way near an edge
@@ -286,10 +408,11 @@ function showMosaicTrack(page, i, at, byKeys = false) {
   if (top + ch > H) top = Math.max(0, H - ch - 4);
   Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
 }
-// The magnifier: a round view of the mosaic around [x, y], enlarged until track i is about `small`
-// pixels across (at least twice, at most twelve times), with it outlined
-function drawMosaicLens(lm, lens, [x, y], i) {
-  const L = LISTEN_MOSAIC.lens, dpr = window.devicePixelRatio || 1, r = lm.rects[i];
+// The magnifier: a round view of the mosaic around [x, y], enlarged until i is about `small` pixels
+// across (at least twice, at most twelve times), with it outlined. Covers and photos too: the small ones'
+// are asked for as they come into it.
+function drawMosaicLens(page, lens, [x, y], i) {
+  const lm = page.lm, L = LISTEN_MOSAIC.lens, dpr = window.devicePixelRatio || 1, r = lm.rects[i], K = kindOf(lm);
   const zoom = Math.max(2, Math.min(12, (LISTEN_MOSAIC.small * 1.4) / Math.max(.5, Math.min(r.w, r.h))));
   Object.assign(lens.style, { left: `${x - L / 2}px`, top: `${y - L / 2}px`, width: `${L}px`, height: `${L}px` });
   if (lens.width !== Math.round(L * dpr)) { lens.width = Math.round(L * dpr); lens.height = Math.round(L * dpr); }
@@ -307,34 +430,39 @@ function drawMosaicLens(lm, lens, [x, y], i) {
   ctx.translate(L / 2, L / 2);
   ctx.scale(zoom, zoom);
   ctx.translate(-x, -y);
+  let asked = false;
   lm.rects.forEach((q, k) => {
     if (!q || q.x > x + reach || q.x + q.w < x - reach || q.y > y + reach || q.y + q.h < y - reach) return;
-    const t = lm.rows[k];
-    ctx.fillStyle = mosaicColour(t.key || t.title, !(t.plays > 0));
-    ctx.fillRect(q.x + gap, q.y + gap, Math.max(gap, q.w - 2 * gap), Math.max(gap, q.h - 2 * gap));
+    const t = lm.rows[k], size = picSize({ w: q.w * zoom, h: q.h * zoom });
+    const pic = K.pics && t.image_src ? loadedPic(t.image_src, size) : null;
+    if (K.pics && t.image_src && !pic) { wantPic(page, t.image_src, size, true); asked = true; }
+    drawMosaicTile(ctx, q, t, lm, null, 2 * gap, pic);
   });
+  if (asked) pumpPics();
   ctx.lineWidth = 2.5 / zoom;
-  ctx.strokeStyle = "#17171d";
+  ctx.strokeStyle = K.pics ? "#fff" : "#17171d";
   ctx.strokeRect(r.x + gap, r.y + gap, r.w - 2 * gap, r.h - 2 * gap);
   ctx.restore();
 }
-// Track i's card, opening where it was clicked ([x, y] in the mosaic), or from the keyboard, at the
-// middle of its rectangle (an unseen point there for the card to open from). From the keyboard,
-// closing it goes back to the mosaic.
+// i's card, opening where it was clicked ([x, y] in the mosaic), or from the keyboard, at the middle of
+// its rectangle (an unseen point there for the card to open from). From the keyboard, closing it goes
+// back to the mosaic.
 function openMosaicTrack(page, i, byKeys = false, point = null) {
   const lm = page.lm, r = lm && lm.rects && lm.rects[i], at = view.querySelector(".lm-at");
   if (!r || !at) return;
   const [x, y] = point || [r.x + r.w / 2, r.y + r.h / 2];
   Object.assign(at.style, { left: `${x}px`, top: `${y}px`, width: "1px", height: "1px" });
   showMosaicTrack(page, -1);
-  showTrackCard(lm.rows, i, at, byKeys ? () => { const c = view.querySelector(".lmosaic canvas"); if (c) c.focus({ preventScroll: true }); } : null);
+  const back = byKeys ? () => { const c = view.querySelector(".lmosaic canvas"); if (c) c.focus({ preventScroll: true }); } : null;
+  ({ tracks: showTrackCard, albums: showAlbumCard, artists: showArtistCard })[lm.kind || "tracks"](lm.rows, i, at, back);
 }
 
-/* ---------- the track card ---------- */
+/* ---------- the cards ---------- */
 
-// A larger card than the track menu: the track's name and plays, its album (cover) and artists (their
-// photos from Roon, found by name) as large links to their pages, and the menu's actions as buttons.
-// rows: the list it's from (for Play From Here).
+// Larger cards than the menus: a track's name and plays, its album (cover) and artists (their photos from
+// Roon, found by name) as large links to their pages, and the menu's actions as buttons. An album's: its
+// cover, as a link to its page, its artists and what to play; an artist's: their photo, as a link to their
+// page, and their tracks. rows: the list it's from (for Play From Here).
 const TRACK_CARD = { artists: 3 };
 const artistPhotos = new Map(); // name -> promise of Roon's image key for the artist, or null
 function artistPhotoKey(name) {
@@ -345,40 +473,64 @@ function artistPhotoKey(name) {
   }
   return artistPhotos.get(name);
 }
-function trackCardHTML(t, i, n, entries) {
-  const album = clean(t.album || ""), albumBy = clean(t.album_artist || t.artist || "");
-  const artists = splitArtists(t.artist || "").filter((a) => !/^various artists$/i.test(a)).slice(0, TRACK_CARD.artists);
-  const when = t.last_played ? ` · last played ${esc(timeAgo(t.last_played))}` : "";
-  const albumHTML = album ? `<button class="tc-link tc-album" ${albumAttrs(album, albumBy).replace('data-action="open-album"', 'data-action="tc-go" data-kind="album"')}>
-      <span class="tc-pic">${t.image_src ? `<img src="${esc(thumb(t.image_src, 320))}" alt="" loading="lazy">` : icon("album")}</span>
-      <span class="tc-text"><span class="tc-what">Album</span><span class="tc-name">${esc(album)}</span>
-        <span class="tc-sub">${esc(albumBy)}${t.year ? ` · ${esc(String(t.year))}` : ""}</span></span>
-      <span class="tc-arrow">${icon("chevron")}</span></button>` : "";
-  const artistsHTML = artists.map((a) => `<button class="tc-link tc-artist" data-action="tc-go" data-kind="artist" data-name="${esc(a)}">
+const cardArrow = () => `<span class="tc-arrow">${icon("chevron")}</span>`;
+// An album's link: its cover, name, and whose it is
+function cardAlbumHTML(title, by, year, src) {
+  return `<button class="tc-link tc-album" ${albumAttrs(title, by).replace('data-action="open-album"', 'data-action="tc-go" data-kind="album"')}>
+      <span class="tc-pic">${src ? `<img src="${esc(thumb(src, 320))}" alt="" loading="lazy">` : icon("album")}</span>
+      <span class="tc-text"><span class="tc-what">Album</span><span class="tc-name">${esc(title)}</span>
+        <span class="tc-sub">${esc(by)}${year ? ` · ${esc(String(year))}` : ""}</span></span>${cardArrow()}</button>`;
+}
+// Links to the artists credited (photos: see cardPhotos), Various Artists left out
+const cardArtistsHTML = (text) => splitArtists(text || "").filter((a) => !/^various artists$/i.test(a)).slice(0, TRACK_CARD.artists)
+  .map((a) => `<button class="tc-link tc-artist" data-action="tc-go" data-kind="artist" data-name="${esc(a)}">
       <span class="tc-pic round" data-photo="${esc(a)}"><span class="tc-initials">${esc(initials(a))}</span></span>
-      <span class="tc-text"><span class="tc-what">Artist</span><span class="tc-name">${esc(a)}</span></span>
-      <span class="tc-arrow">${icon("chevron")}</span></button>`).join("");
+      <span class="tc-text"><span class="tc-what">Artist</span><span class="tc-name">${esc(a)}</span></span>${cardArrow()}</button>`).join("");
+function popCardHTML({ what, title, plays, links, entries }) {
   return `<div class="tc">
-    <div class="tc-head"><div class="tc-what">${fmtNum(i + 1)} of ${fmtNum(n)}${t.length ? ` · ${esc(t.length)}` : ""}</div>
-      <h3 class="tc-title">${esc(clean(t.title || ""))}</h3>
-      <div class="tc-plays"><b>${playsText(t)}</b>${when}</div></div>
-    <div class="tc-links">${albumHTML}${artistsHTML}</div>
-    <div class="tc-acts">${entries.map((m, k) => `<button class="menu-item" data-idx="${k}">${icon(m.icon || actionIcon(m.title))}<span>${esc(m.title)}</span></button>`).join("")}</div>
+    <div class="tc-head"><div class="tc-what">${what}</div>
+      <h3 class="tc-title">${esc(title)}</h3>
+      <div class="tc-plays">${plays}</div></div>
+    <div class="tc-links">${links}</div>
+    ${entries.length ? `<div class="tc-acts">${entries.map((m, k) => `<button class="menu-item" data-idx="${k}">${icon(m.icon || actionIcon(m.title))}<span>${esc(m.title)}</span></button>`).join("")}</div>` : ""}
   </div>`;
 }
-function showTrackCard(rows, i, anchor, onDismiss) {
-  const t = rows[i];
-  if (!t) return;
-  const entries = favTrackEntries({ items: rows }, i, 60);
-  openPopover(anchor, "track-card", trackCardHTML(t, i, rows.length, entries), {
+const cardPlays = (t, of = "") => `<b>${playsText(t)}</b>${t.plays > 0 ? of : ""}${t.last_played ? ` · last played ${esc(timeAgo(t.last_played))}` : ""}`;
+function trackCardHTML(t, i, n, entries) {
+  return popCardHTML({
+    what: `${fmtNum(i + 1)} of ${fmtNum(n)}${t.length ? ` · ${esc(t.length)}` : ""}`, title: clean(t.title || ""), plays: cardPlays(t), entries,
+    links: (t.album ? cardAlbumHTML(clean(t.album), clean(t.album_artist || t.artist || ""), t.year, t.image_src) : "") + cardArtistsHTML(t.artist),
+  });
+}
+function albumCardHTML(a, i, n, entries) {
+  return popCardHTML({
+    what: `${fmtNum(i + 1)} of ${fmtNum(n)}${a.format ? ` · ${esc(a.format)}` : ""}`, title: clean(a.title || ""), plays: cardPlays(a, " of its tracks"), entries,
+    links: cardAlbumHTML(clean(a.title || ""), clean(a.artist || ""), a.year, a.image_src) + cardArtistsHTML(a.artist),
+  });
+}
+function artistCardHTML(a, i, n) {
+  const name = a.name || "", pic = a.image_src ? `<img src="${esc(thumb(a.image_src, 256))}" alt="" loading="lazy">` : `<span class="tc-initials">${esc(initials(name))}</span>`;
+  return popCardHTML({
+    what: `${fmtNum(i + 1)} of ${fmtNum(n)}`, title: name, plays: cardPlays(a, " of their tracks"), entries: [],
+    links: `<button class="tc-link tc-artist tc-big" data-action="tc-go" data-kind="artist" data-name="${esc(name)}">
+        <span class="tc-pic round${a.image_src ? " has-photo" : ""}">${pic}</span>
+        <span class="tc-text"><span class="tc-what">Artist</span><span class="tc-name">${esc(name)}</span>
+          ${a.albums ? `<span class="tc-sub">${fmtNum(a.albums)} album${a.albums === 1 ? "" : "s"}</span>` : ""}</span>${cardArrow()}</button>
+      <button class="tc-link tc-tracks" data-action="tc-go" data-kind="tracks" data-name="${esc(name)}">
+        <span class="tc-pic">${icon("track")}</span>
+        <span class="tc-text"><span class="tc-what">Tracks</span><span class="tc-name">All their tracks</span></span>${cardArrow()}</button>`,
+  });
+}
+// The card at the point it opens from: its top left corner there, or turned the other way where there
+// isn't room below or to the right; always inside the window
+function openCard(anchor, html, entries, onDismiss) {
+  openPopover(anchor, "track-card", html, {
     onPick: (btn) => {
       const m = entries[Number(btn.dataset.idx)];
       closePopover(true);
       if (m) m.run({ anchor, onDismiss });
     },
     onDismiss,
-    // At the point it opens from (r): its top left corner there, or turned the other way where there
-    // isn't room below or to the right; always inside the window
     place: (r, pw, ph) => {
       const fit = (at, size, room) => Math.min(Math.max(12, at + size <= room - 12 ? at : at - size), Math.max(12, room - size - 12));
       return { left: fit(r.left, pw, innerWidth), top: fit(r.top, ph, innerHeight) };
@@ -395,23 +547,48 @@ function showTrackCard(rows, i, anchor, onDismiss) {
     el.append(im);
   }));
 }
-// Going to the album or artist: the card closes first
+function showTrackCard(rows, i, anchor, onDismiss) {
+  const t = rows[i];
+  if (!t) return;
+  const entries = favTrackEntries({ items: rows }, i, 60);
+  openCard(anchor, trackCardHTML(t, i, rows.length, entries), entries, onDismiss);
+}
+function showAlbumCard(rows, i, anchor, onDismiss) {
+  const a = rows[i];
+  if (!a) return;
+  const entries = albumEntries(a);
+  openCard(anchor, albumCardHTML(a, i, rows.length, entries), entries, onDismiss);
+}
+function showArtistCard(rows, i, anchor, onDismiss) {
+  if (rows[i]) openCard(anchor, artistCardHTML(rows[i], i, rows.length), [], onDismiss);
+}
+// Going to the album, the artist or their tracks: the card closes first
 ACTIONS["tc-go"] = (a) => {
   closePopover(true);
   if (a.dataset.kind === "artist") openArtistByName(a.dataset.name);
+  else if (a.dataset.kind === "tracks") openNarrowed({ artist: a.dataset.name }, "tracks");
   else openAlbumByName(a.dataset.title, a.dataset.artist);
 };
-// A click: the track under it
+// A click: the one under it
 ACTIONS["lm-open"] = (canvas, e) => {
   const page = cur(), b = canvas.getBoundingClientRect();
   const i = mosaicIndexAt(page && page.lm, e.clientX - b.left, e.clientY - b.top);
   if (i >= 0) openMosaicTrack(page, i, false, [e.clientX - b.left, e.clientY - b.top]);
 };
-// The track playing now, outlined in the accent colour
+// What's playing now, outlined in the accent colour: the track, its album, or its artist (the first credited)
 function markMosaicPlaying() {
   const page = cur(), lm = page && page.lm, el = view.querySelector(".lm-now");
   if (!el || !lm || !lm.rects) return;
-  const np = playingTrack(), i = np ? lm.rows.findIndex((t) => isPlayingTrack(t, np)) : -1, r = i >= 0 && lm.rects[i];
+  const np = playingTrack(), same = (a, b) => clean(a || "").toLowerCase() === clean(b || "").toLowerCase();
+  const by = (name) => !!np.artist && (same(name, np.artist) || splitArtists(np.artist).some((x) => splitArtists(name || "").some((y) => same(x, y)))); // (either may credit several)
+  let i = -1;
+  if (np && (lm.kind || "tracks") === "tracks") i = lm.rows.findIndex((t) => isPlayingTrack(t, np));
+  else if (np && lm.kind === "artists") i = lm.rows.findIndex((a) => by(a.name));
+  else if (np && np.album) { // the album of that name; of several, the one by the artist playing
+    const named = lm.rows.map((a, k) => (same(a.title, np.album) ? k : -1)).filter((k) => k >= 0);
+    i = named.length === 1 ? named[0] : named.find((k) => by(lm.rows[k].artist)) ?? -1;
+  }
+  const r = i >= 0 && lm.rects[i];
   el.hidden = !r;
   if (r) Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${Math.max(4, r.w)}px`, height: `${Math.max(4, r.h)}px` });
 }

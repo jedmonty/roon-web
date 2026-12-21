@@ -156,7 +156,7 @@ const playsBarHTML = (n) => (n > 0 ? `<span class="pbar" style="--p:${Math.min(1
 // The name and the album say which one (a title alone is on many albums).
 function playingTrack() {
   const z = zone(), np = z && z.now_playing && z.now_playing.three_line;
-  return np ? { title: clean(np.line1 || ""), album: clean(np.line3 || "") } : null;
+  return np ? { title: clean(np.line1 || ""), artist: clean(np.line2 || ""), album: clean(np.line3 || "") } : null;
 }
 const isPlayingTrack = (t, np = playingTrack()) => !!(np && np.title && clean(t.title || "") === np.title && (!np.album || !t.album || clean(t.album) === np.album));
 function markPlayingTracks() {

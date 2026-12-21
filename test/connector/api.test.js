@@ -353,7 +353,7 @@ test("library lists pass the sort through, and fall back to a safe one", async (
 
 test("library rows: albums, artists and tracks (the track's own artist), with image links", async () => {
   const a = (await call("/api/favourites?kind=albums&all=1")).body;
-  assert.deepEqual(a.rows[0], { key: "102", title: "Abbey Road", artist: "The Beatles", year: 1969, format: "FLAC 44/16", image_src: "/api/dimage/imga" });
+  assert.deepEqual(a.rows[0], { key: "102", title: "Abbey Road", artist: "The Beatles", year: 1969, format: "FLAC 44/16", image_src: "/api/dimage/imga", plays: null, last_played: null }, "with its tracks' plays added up (blank until counted)");
   const ar = (await call("/api/favourites?kind=artists&all=1")).body;
   assert.deepEqual(ar.rows.map((x) => [x.name, x.albums]), [["Fleetwood Mac", 7], ["Kate Bush", 3], ["The Beatles", 12]]);
   const t = (await call("/api/favourites?kind=tracks&all=1")).body;

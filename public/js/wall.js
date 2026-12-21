@@ -20,8 +20,13 @@ const WALL = {
   letters: 60,               // …and how many to try for one where no letter falls on a larger place
   swap: 12,                  // a wall of this many blocks has the far-off ones taken out of the page (windowing.js)
 };
+// Albums and Artists have a third layout, the listening mosaic (listening-mosaic.js): saved as "plays" in
+// place of "on" or "off". was: the layout before it, to go back to (for as long as the page is open).
+const PLAYS_MOSAIC = new Set(["albums", "artists"]);
 const Wall = {
   on: Object.fromEntries([...FULL_WIDTH].map((id) => [id, lsGet(`roonweb.wall.${id}`) === "on"])),
+  plays: Object.fromEntries([...PLAYS_MOSAIC].map((id) => [id, lsGet(`roonweb.wall.${id}`) === "plays"])),
+  was: {},
   sizes: null, // watches its width
 };
 // The page's name if it's one that can be a wall. The albums or artists of one genre, or decade, are like the whole list.
@@ -30,7 +35,14 @@ const wallId = (page) => {
   return FULL_WIDTH.has(id) ? id : null;
 };
 const isWall = (page) => !!Wall.on[wallId(page)];
-function setWall(id, on) { Wall.on[id] = on; lsSet(`roonweb.wall.${id}`, onOff(on)); }
+// "off" (covers or photos, and names), "on" (the image wall) or "plays" (the listening mosaic)
+const layoutOf = (id) => (Wall.plays[id] ? "plays" : onOff(Wall.on[id]));
+function setLayout(id, v) {
+  Wall.on[id] = v === "on";
+  if (PLAYS_MOSAIC.has(id)) Wall.plays[id] = v === "plays";
+  lsSet(`roonweb.wall.${id}`, PLAYS_MOSAIC.has(id) && v === "plays" ? "plays" : onOff(v === "on"));
+}
+function setWall(id, on) { setLayout(id, onOff(on)); }
 
 function wallToggleHTML(id) {
   const on = !!Wall.on[id], label = on ? "Image wall; show the names again" : "Show as an image wall";

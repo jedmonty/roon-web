@@ -9,7 +9,7 @@ const { libraryChanged } = require("../lib/freshness");
 const { requireCore, wrap, needDeep, zoneOf } = require("../lib/http");
 const { dimg, same } = require("../lib/text");
 const { playKeys, modeOf, PLAY_MAX } = require("../lib/play-keys");
-const { trackRow, countState } = require("./track-extras");
+const { trackRow, albumPlays, artistPlays, countState } = require("./track-extras");
 const { LETTERS, findLetter } = require("../lib/jump");
 const { undoable } = require("./undo");
 const { isDecade } = require("./discover");
@@ -75,12 +75,13 @@ router.get("/api/favourites", wrap(async (req, res) => {
   if (req.query.refresh === "1" && offset === 0) libraryChanged(); // the heart was clicked: read the lists afresh
   needDeep(all ? "Sorting this list needs" : "Favourites need");
   const r = await rowsFrom(fetchPage, offset);
+  // (albums and artists with their tracks' plays added up, for their plays mosaics)
   const rows = r.rows.map((x) => kind === "albums"
-    ? { key: x.key, title: x.title, artist: x.artist, year: x.year || null, format: x.format || null, image_src: dimg(x.image) }
+    ? { key: x.key, title: x.title, artist: x.artist, year: x.year || null, format: x.format || null, image_src: dimg(x.image), ...albumPlays(x) }
     : kind === "artists"
-      ? { key: x.key, name: x.name, albums: x.albums_in_library || 0, image_src: dimg(x.image) }
+      ? { key: x.key, name: x.name, albums: x.albums_in_library || 0, image_src: dimg(x.image), ...artistPlays(x) }
       : trackRow(x));
-  res.json({ kind, total: r.total, offset, rows, ...(kind === "tracks" ? countState() : {}) });
+  res.json({ kind, total: r.total, offset, rows, ...countState() });
 }));
 
 // Where a letter starts in the same list, sorted by a name (the A–Z button).

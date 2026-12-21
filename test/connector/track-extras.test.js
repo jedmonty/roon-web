@@ -12,9 +12,7 @@ test.after(stopServer);
 
 const P = (at, title, key, pct = 100) => ({ at, title, artist: "A", album: "B", played_pct: pct, track_key: key, album_key: "9" });
 function reset() {
-  srv.playStats.byKey = new Map();
-  srv.playStats.byName = new Map();
-  srv.playStats.byTitle = new Map();
+  for (const m of srv.PLAY_MAPS) srv.playStats[m] = new Map();
   srv.playStats.error = null;
   srv.playStats.tail = [];
   srv.playStats.tailDay = null;
@@ -179,5 +177,38 @@ test("the track list says whether the plays have been counted yet, or why they c
   stubDeep(srv.deep, libraryTools());
   await srv.refreshTrackExtras();
   assert.deepEqual(pick(await ask()), { counted: true }, "counted at the next try");
-  assert.equal("counted" in (await api(env.base, "/api/favourites?kind=albums&all=1")).body, false, "only for tracks");
+  assert.equal((await api(env.base, "/api/favourites?kind=albums&all=1")).body.counted, true, "albums and artists say so too, for their plays mosaics");
+});
+
+test("albums and artists have their tracks' plays added up, for their plays mosaics", async () => {
+  stubDeep(srv.deep, libraryTools());
+  reset();
+  const rows = async (kind) => Object.fromEntries((await api(env.base, `/api/favourites?kind=${kind}&all=1`)).body.rows.map((r) => [r.title || r.name, [r.plays, r.last_played]]));
+  assert.deepEqual((await rows("albums")).Rumours, [null, null], "blank before the plays are counted");
+  const at = (day) => `2026-11-${String(day).padStart(2, "0")} 10:00`, ms = (day) => new Date(2026, 10, day, 10).getTime();
+  srv.addPlays([
+    { at: at(13), title: "Dreams", artist: "Fleetwood Mac", album: "Rumours", track_key: "301", album_key: "101" },
+    { at: at(12), title: "Go Your Own Way", artist: "Fleetwood Mac", album: "Rumours", track_key: "305", album_key: "101" },
+    { at: at(11), title: "Songbird", artist: "Fleetwood Mac", album: "Rumours" }, // (no longer in the library: no keys)
+    { at: at(10), title: "Come Together", artist: "The Beatles", album: "Abbey Road", track_key: "302", album_key: "102" },
+    { at: at(9), title: "Don't Give Up", artist: "Peter Gabriel / Kate Bush", album: "So", track_key: "401", album_key: "400" },
+  ]);
+  srv.playStats.built = Date.now();
+  assert.deepEqual(await rows("albums"), {
+    Rumours: [3, ms(13)], "Abbey Road": [1, ms(10)], "Hounds of Love": [0, null],
+  }, "every track of the album, also a play of one no longer in the library; 0 for none, once counted");
+  assert.deepEqual(await rows("artists"), {
+    "Fleetwood Mac": [3, ms(13)], "The Beatles": [1, ms(10)], "Kate Bush": [1, ms(9)],
+  }, "every play that credits them, also as one of several");
+  // A top-up takes the newest day's plays back out of the totals too
+  srv.addPlays([{ at: at(13), title: "Dreams", artist: "Fleetwood Mac", album: "Rumours", track_key: "301", album_key: "101" }], -1);
+  assert.equal((await rows("albums")).Rumours[0], 2);
+  srv.playStats.built = 0;
+});
+
+test("the artists a play credits: split as the site splits them, and as written", () => {
+  assert.deepEqual(srv.artistsOf("Peter Gabriel / Kate Bush"), ["peter gabriel / kate bush", "peter gabriel", "kate bush"]);
+  assert.deepEqual(srv.artistsOf("Earth, Wind & Fire"), ["earth, wind & fire"], "one band, with a comma in its name");
+  assert.deepEqual(srv.artistsOf("Tyler, the Creator"), ["tyler, the creator", "tyler", "the creator"], "the whole name counts too");
+  assert.deepEqual(srv.artistsOf(""), []);
 });

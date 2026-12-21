@@ -343,16 +343,16 @@ function renderFavourites(page) {
   else if (page.error && !items.length) body = `<div class="empty"><div><h2>Couldn’t load ${page.all ? `${unit}s` : "favourites"}</h2><p>${esc(page.error)}</p></div></div>`;
   else if (!items.length && page.q) body = `<div class="empty"><div><h2>Nothing matches “${esc(page.q)}”</h2><p>The filter looks for words in ${page.favKind === "artists" ? "the artist’s name" : "the title and the artist"}.</p></div></div>`;
   else if (!items.length) body = page.all ? `<div class="empty"><p>No ${unit}s.</p></div>` : `<div class="empty"><div><h2>No favourite ${unit}s ${page.only ? "here" : "yet"}</h2><p>Heart ${unit}s in Roon and they’ll show up here.</p></div></div>`;
+  else if (playsMosaicOn(page)) body = mosaicBoxHTML({ albums: "album", artists: "artist" }[page.favKind]); // listening-mosaic.js
   else if (isWall(page)) body = `<div class="fgrid">${head}${list(wallBoxHTML)}</div>`;
   else if (page.favKind === "albums") body = `<div class="fgrid">${head}${list(cardGrids(page, favAlbumCardHTML))}</div>`;
   else if (page.favKind === "artists") body = `<div class="fgrid">${head}${list(cardGrids(page, libArtistCardHTML))}</div>`;
-  else if (tracksMosaicOn(page)) body = mosaicBoxHTML; // tracks-view.js
   else body = trackShelvesBoxHTML(page) + tracksTableHTML(page, head, earlier);
   windowing.reset();
   // The title and the filter box are drawn once and stay, so typing in the box is never interrupted.
   if (!Library.frame || Library.frame.page !== page || !Library.frame.el.isConnected) {
     view.innerHTML = `<div class="page wide${fullPage(page.favKind) ? " full" : ""}">
-      <div class="title-row"><h1 class="page-title">${esc(title)}</h1><span class="title-btns">${FAV_PAGES[page.favKind] ? favToggleHTML(page.favKind, page.only ? !page.all : undefined) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) + sidewaysToggleHTML(wallId(page)) : ""}${page.favKind === "tracks" ? tracksMosaicToggleHTML() + tracksPlayHTML() : ""}</span>
+      <div class="title-row"><h1 class="page-title">${esc(title)}</h1><span class="title-btns">${FAV_PAGES[page.favKind] ? favToggleHTML(page.favKind, page.only ? !page.all : undefined) : ""}${wallId(page) ? wallToggleHTML(wallId(page)) + playsMosaicToggleHTML(wallId(page)) + (playsMosaicOn(page) ? "" : sidewaysToggleHTML(wallId(page))) : ""}${page.favKind === "tracks" ? tracksMosaicToggleHTML() + tracksPlayHTML() : ""}</span>
         <label class="lib-filter">${icon("search")}<input id="libFilter" type="search" placeholder="Filter ${unit}s" aria-label="Filter ${unit}s" value="${esc(page.q)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label></div>
       <p class="page-sub" role="status"></p>
       <div class="fav-body"></div>
@@ -361,12 +361,12 @@ function renderFavourites(page) {
   }
   const frame = Library.frame.el, bodyEl = frame.querySelector(".fav-body");
   frame.querySelector(".page-sub").textContent = items ? `${fmtNum(page.total)} ${what}${page.total === 1 ? "" : "s"}${page.q ? ` matching “${page.q}”` : ""}` : page.all ? "" : "Favourites";
-  keepFocus(bodyEl, () => { bodyEl.innerHTML = body + (items && moreBelow(page) && !across && !tracksMosaicOn(page) ? sentinelHTML("fSentinel") : ""); });
+  keepFocus(bodyEl, () => { bodyEl.innerHTML = body + (items && moreBelow(page) && !across && !playsMosaicOn(page) ? sentinelHTML("fSentinel") : ""); });
   fitStrip();
   if (view.querySelector(".wall")) drawWall(page);
   else if (view.querySelector(".ftable")) { windowing.watch(view.querySelector(".ftable")); fitTrackHead(); }
   else watchCards();
-  if (view.querySelector(".lmosaic")) drawTracksMosaic(page);
+  if (view.querySelector(".lmosaic")) drawPlaysMosaic(page);
   fillTrackShelves(page);
   pager.watch(page, "#fSentinel", () => loadFavourites(page, false));
   pagerBefore.watch(page, "#fEarlier", () => loadEarlier(page));
@@ -379,11 +379,13 @@ function showFavAlbumActions(page, i, anchor) {
 // The … on an album's cover ({ key, title, artist }). Deep Roon plays it by its key; it has no
 // radio for an album, so that goes through Roon's own list (home.js).
 function albumMenu(anchor, al) {
-  actionMenu(anchor, al.title, [
-    ...playModes(al.title, (mode, done) => playFavourites({ kind: "album", key: al.key, mode }, done)),
-    { title: "Start Radio", run: () => startAlbumRadio(al.title, clean(al.artist || "")) },
-  ]);
+  actionMenu(anchor, al.title, albumEntries(al));
 }
+// (also the listening mosaic's album card)
+const albumEntries = (al) => [
+  ...playModes(al.title, (mode, done) => playFavourites({ kind: "album", key: al.key, mode }, done)),
+  { title: "Start Radio", run: () => startAlbumRadio(al.title, clean(al.artist || "")) },
+];
 // most: how many tracks Play From Here goes on for.
 // What can be done with track i of a list: play it, play from it (with up to `most` after it), add
 // it next, queue it, add it to a playlist. For actionMenu, and the listening mosaic's track card.

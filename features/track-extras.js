@@ -30,13 +30,34 @@ const albumYears = new Map(); // album_key -> year
 // byKey: by Roon's key for the track. byName: by title, artist and album (plays whose album Roon's history
 // gives). byTitle: by title and artist, for plays whose album it doesn't: any copy of the song may be the one.
 // error: why the plays couldn't be counted, until they are (see countState).
-const playStats = { byKey: new Map(), byName: new Map(), byTitle: new Map(), tail: [], tailDay: null, built: 0, busy: null, error: null };
+// For the Albums and Artists plays mosaics, the same plays added up: byAlbum by Roon's key for the album (plays
+// of tracks still in the library have it), byAlbumName by album and artist for the rest; byArtist by each
+// artist a play credits (see artistsOf), in lower case.
+const playStats = {
+  byKey: new Map(), byName: new Map(), byTitle: new Map(), byAlbum: new Map(), byAlbumName: new Map(), byArtist: new Map(),
+  tail: [], tailDay: null, built: 0, busy: null, error: null,
+};
+const PLAY_MAPS = ["byKey", "byName", "byTitle", "byAlbum", "byAlbumName", "byArtist"];
 const STARTED = Date.now();
 const DEEP_GRACE = 3 * 60000; // how long Deep Roon may take to get going before it's said to be the trouble
 // A play by what was played rather than Roon's key for the track: title, artist and album. For plays
 // Roon's key no longer finds (one from before the library was imported again, or without a key), but
 // never another album's copy of the song: that's a track of its own, with plays of its own.
 const nameKey = (title, artist, album) => [title, artist, album].map((s) => String(s || "").toLowerCase()).join("|");
+// The artists a play credits, as the site splits them (public/js/history.js, splitArtists): by " / ", and by
+// ", " except where one word and a part with "&" or "and" make one name ("Earth, Wind & Fire"); and the whole
+// credit as written too, for a name with a comma of its own ("Tyler, the Creator"). In lower case.
+function artistsOf(text) {
+  const all = String(text || "").trim(), out = new Set(all ? [all.toLowerCase()] : []);
+  for (const group of all.split(" / ")) {
+    const parts = group.split(", ").map((p) => p.trim()).filter(Boolean);
+    for (let i = parts.length - 2; i >= 0; i--) {
+      if (!/\s/.test(parts[i]) && /(&| and )/i.test(parts[i + 1])) parts.splice(i, 2, `${parts[i]}, ${parts[i + 1]}`);
+    }
+    for (const p of parts) out.add(p.toLowerCase());
+  }
+  return [...out];
+}
 const localDay = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 async function readPlays(since) {
@@ -52,7 +73,13 @@ async function readPlays(since) {
 function addPlays(plays, sign = 1) {
   for (const p of plays) {
     const at = parseRoonTime(p.at) || 0;
-    for (const [map, k] of [[playStats.byKey, p.track_key], p.album ? [playStats.byName, nameKey(p.title, p.artist, p.album)] : [playStats.byTitle, nameKey(p.title, p.artist)]]) {
+    const where = [
+      [playStats.byKey, p.track_key],
+      p.album ? [playStats.byName, nameKey(p.title, p.artist, p.album)] : [playStats.byTitle, nameKey(p.title, p.artist)],
+      p.album_key ? [playStats.byAlbum, String(p.album_key)] : [playStats.byAlbumName, p.album ? nameKey(p.album, p.artist) : null],
+      ...artistsOf(p.artist).map((a) => [playStats.byArtist, a]),
+    ];
+    for (const [map, k] of where) {
       if (!k) continue;
       const s = map.get(k) || { plays: 0, last: 0 };
       s.plays = Math.max(0, s.plays + sign);
@@ -89,7 +116,7 @@ function refreshTrackExtras() {
     const t0 = Date.now();
     if (full) {
       const plays = await readPlays();
-      playStats.byKey = new Map(); playStats.byName = new Map(); playStats.byTitle = new Map();
+      for (const m of PLAY_MAPS) playStats[m] = new Map();
       addPlays(plays);
       setTail(plays);
       playStats.built = Date.now();
@@ -153,6 +180,15 @@ function countState() {
   if (playStats.built) return { counted: true };
   return { counted: false, counting: !playStats.error, ...(playStats.error ? { count_error: playStats.error } : {}) };
 }
+// An album's plays, its tracks' added up ({ key, title, artist }: a row of the albums list): those by its
+// key, and those of no known album under its title and artist. An artist's ({ name }): every play that
+// credits them. { plays, last_played }: 0 plays once counted, blank before.
+function totalOf(found) {
+  const s = found.filter(Boolean);
+  return { plays: s.length ? s.reduce((n, x) => n + x.plays, 0) : playStats.built ? 0 : null, last_played: Math.max(0, ...s.map((x) => x.last)) || null };
+}
+const albumPlays = (x) => totalOf([playStats.byAlbum.get(String(x.key)), playStats.byAlbumName.get(nameKey(x.title, x.artist))]);
+const artistPlays = (x) => totalOf([playStats.byArtist.get(String(x.name || "").trim().toLowerCase())]);
 // x: { track_key, album_key, title, artist, album }. Its plays by Roon's key for it, or failing that by
 // its title, artist and album (see nameKey), or its title and artist among plays of no known album.
 function trackExtras(x) {
@@ -191,4 +227,4 @@ router.post("/api/track-extras", wrap(async (req, res) => {
   });
 }));
 
-module.exports = { router, trackExtras, trackRow, countState, longFormat, addPlays, setTail, playStats, albumYears, albumCache, refreshTrackExtras };
+module.exports = { router, trackExtras, trackRow, albumPlays, artistPlays, artistsOf, PLAY_MAPS, countState, longFormat, addPlays, setTail, playStats, albumYears, albumCache, refreshTrackExtras };

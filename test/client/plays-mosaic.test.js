@@ -168,6 +168,19 @@ test("an artist's card: their photo, to their page, and all their tracks", async
   assert.deepEqual(c.run("JSON.stringify(went)"), JSON.stringify([["tracks", "Artist 02"], ["artist", "Artist 00"]]));
 });
 
+test("two artists of the same name in Roon are one tile: their plays counted once, their albums added up", async (t) => {
+  ARTISTS.push({ key: "ar99", name: "artist 02 ", albums: 4, image_src: null, plays: 45, last_played: NOW - DAY });
+  t.after(() => ARTISTS.pop());
+  const c = await boot(t, { id: "artists", storage: { "roonweb.wall.artists": "plays" } });
+  await ready(c);
+  const rows = JSON.parse(c.run("JSON.stringify(cur().lm.rows)"));
+  assert.equal(rows.length, 20, "one tile for the name");
+  const a = rows.find((r) => r.name === "Artist 02");
+  assert.deepEqual([a.key, a.plays, a.albums, a.image_src, a.last_played], ["ar2", 45, 6, null, NOW - DAY], "the first one's, with the albums of both and the latest play");
+  assert.equal(rows.filter((r) => /artist 02/i.test(r.name)).length, 1);
+  assert.match(c.text(".page-sub"), /All 20 artists/);
+});
+
 test("while the plays are being counted, or can't be, it says so; meanwhile the covers show the albums", async (t) => {
   const c = await boot(t, { storage: { "roonweb.wall.albums": "plays" }, counted: false });
   await c.until(() => /Counting your plays/.test(c.text(".lmosaic")));

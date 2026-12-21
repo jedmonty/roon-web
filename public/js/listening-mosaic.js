@@ -107,15 +107,33 @@ function everyRow(page) {
       more.forEach((r) => { parts.push(r); got += r.length; });
       say(Math.min(got, total), total);
     }
-    const seen = new Set(), rows = parts.flat().filter((t) => t && !seen.has(t.key) && seen.add(t.key)).slice(0, total);
+    const seen = new Set();
+    let rows = parts.flat().filter((t) => t && !seen.has(t.key) && seen.add(t.key)).slice(0, total);
+    const read = rows.length;
+    if (page.favKind === "artists") rows = sameNameOnce(rows);
     rows.sort((a, b) => mosaicWeight(b) - mosaicWeight(a)); // (in place, keeping Roon's order among equals)
-    return { rows, all };
+    return { rows, all: all - (read - rows.length) }; // (those made one count once)
   })();
   page.every = { sig, read };
   read.catch(() => { if (page.every && page.every.read === read) page.every = null; });
   return read;
 }
 const everyTrack = everyRow;
+// Roon can have two artists of the same name (its own and a file's tags disagreeing). Plays are counted by
+// name, so each would have all of them: one tile for the name instead, with the photo of whichever has one
+// and their albums added up; its plays counted once.
+function sameNameOnce(rows) {
+  const byName = new Map(), out = [];
+  for (const a of rows) {
+    const name = String(a.name || "").trim().toLowerCase(), was = name && byName.get(name);
+    if (!was) { const one = { ...a }; if (name) byName.set(name, one); out.push(one); continue; }
+    was.albums = (was.albums || 0) + (a.albums || 0);
+    if (!was.image_src && a.image_src) was.image_src = a.image_src;
+    if ((a.plays || 0) > (was.plays || 0)) was.plays = a.plays;
+    if ((a.last_played || 0) > (was.last_played || 0)) was.last_played = a.last_played;
+  }
+  return out;
+}
 
 /* ---------- the layout ---------- */
 

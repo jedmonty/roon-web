@@ -9,6 +9,7 @@
 // - In each row, beyond the columns: a bar for how often it's been played, a badge for a high-resolution
 //   file, and a mark on the track playing now. Also used by an artist's tracks and a playlist's.
 // - Play and Shuffle for the whole list, as sorted and filtered (features/library.js /api/favourites/play-list).
+// - Shelves above the table. (The other way to show the page, the listening mosaic, is listening-mosaic.js.)
 
 /* ---------- album groups ---------- */
 
@@ -160,7 +161,7 @@ function playingTrack() {
 const isPlayingTrack = (t, np = playingTrack()) => !!(np && np.title && clean(t.title || "") === np.title && (!np.album || !t.album || clean(t.album) === np.album));
 function markPlayingTracks() {
   const np = playingTrack();
-  view.querySelectorAll(".lm-tile").forEach((x) => x.classList.toggle("playing", isPlayingTrack({ title: x.dataset.title, album: x.dataset.album }, np)));
+  markMosaicPlaying(); // listening-mosaic.js
   view.querySelectorAll(".frow").forEach((r) => {
     const name = r.querySelector(".f-name"), album = r.querySelector(".f-album");
     r.classList.toggle("playing", !!(np && name && isPlayingTrack({ title: name.textContent, album: album ? album.textContent : "" }, np)));
@@ -272,57 +273,3 @@ ACTIONS["tshelf-play"] = (a) => {
   const rows = shelfOf(a), title = a.closest(".shelf").querySelector(".tshelf-title").textContent;
   if (rows.length) playTracks(rows.map((t) => t.key), "now", `Playing ${title}: ${rows.length} tracks`);
 };
-
-/* ---------- the listening mosaic ----------
-   The other way to show Tracks (the button beside its title, or Settings): the tracks you've played most,
-   SHELF.top of them, as a mosaic of light-coloured tiles with their names, larger the more you've played them. They keep the
-   order of their plays, left to right and down, as near as the sizes allow (the grid fills its gaps
-   with the smaller ones that come next). Each says its artist and plays too (a small one, when pointed
-   at); click for its menu. With the list's filters: favourites only, or one artist's tracks. */
-
-const Mosaic = { on: lsGet("roonweb.wall.tracks") === "on" };
-const tracksMosaicOn = (page) => Mosaic.on && page && page.favKind === "tracks";
-function setTracksMosaic(on) { Mosaic.on = on; lsSet("roonweb.wall.tracks", onOff(on)); }
-function tracksMosaicToggleHTML() {
-  const on = Mosaic.on, label = on ? "Listening mosaic; show the table again" : "Show your most played as a mosaic";
-  return `<button class="fav-toggle wall-toggle${on ? " on" : ""}" data-action="tracks-mosaic" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon("wall")}</button>`;
-}
-ACTIONS["tracks-mosaic"] = () => {
-  const page = cur();
-  if (!page || page.favKind !== "tracks") return;
-  setTracksMosaic(!Mosaic.on);
-  Library.frame = null; // the title row too, for its button
-  render();
-  view.scrollTop = 0;
-  const btn = view.querySelector('[data-action="tracks-mosaic"]');
-  if (btn) btn.focus({ preventScroll: true });
-};
-// How many squares a track's picture takes across (and down): the most played few the most
-const mosaicSpan = (rank, n) => (rank < Math.max(1, Math.round(n * .012)) ? 3 : rank < Math.round(n * .12) ? 2 : 1);
-const mosaicBoxHTML = `<div class="lmosaic-wrap"><div class="lmosaic" aria-label="Your most played tracks"><div class="spinner"></div></div></div>`;
-// A tile's colour: light, of a hue picked at random but always the same for the same track (from its
-// key), so the mosaic looks the same each time. Covers aren't used: the tracks of one album share one.
-function mosaicColour(key) {
-  let h = 2166136261;
-  for (const ch of String(key)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
-  return `hsl(${h % 360} ${52 + ((h >>> 9) % 28)}% ${78 + ((h >>> 17) % 9)}%)`;
-}
-function mosaicTileHTML(t, i, n) {
-  const span = mosaicSpan(i, n), name = clean(t.title), by = clean(t.artist || ""), plays = `${fmtNum(t.plays)} play${t.plays === 1 ? "" : "s"}`;
-  return `<button class="lm-tile lm-s${span}${isPlayingTrack(t) ? " playing" : ""}" style="--c:${mosaicColour(t.key || name)}" data-action="lm-open" data-i="${i}" data-title="${esc(name)}" data-album="${esc(clean(t.album || ""))}" aria-label="${esc(name)}, ${esc(by)}, ${plays}" title="${esc(name)} · ${esc(by)} · ${plays}">
-    <span class="lm-name">${esc(name)}</span>
-    <span class="lm-meta"><span class="lm-by">${esc(by)}</span><span class="lm-plays">${plays}</span></span>
-  </button>`;
-}
-async function drawTracksMosaic(page) {
-  const box = () => (cur() === page ? view.querySelector(".lmosaic") : null);
-  const sig = shelvesSig(page), rows = await mostPlayed(page).catch(() => []), el = box();
-  if (!el || shelvesSig(page) !== sig) return;
-  page.mosaic = rows;
-  el.innerHTML = rows.length ? rows.map((t, i) => mosaicTileHTML(t, i, rows.length)).join("")
-    : `<div class="empty"><p>Nothing played yet${page.only || !page.all ? " here" : ""}. Play some tracks and they’ll show up here, larger the more you play them.</p></div>`;
-  el.classList.toggle("none", !rows.length);
-  const sub = view.querySelector(".page-sub");
-  if (sub && rows.length) sub.textContent = `Your ${fmtNum(rows.length)} most played ${rows.length === 1 ? "track" : "tracks"}${page.all ? "" : " among your favourites"}, larger the more you’ve played them`;
-}
-ACTIONS["lm-open"] = (a) => { const page = cur(); if (page && page.mosaic) showFavTrackActions({ items: page.mosaic }, Number(a.dataset.i), a, SHELF.top); };

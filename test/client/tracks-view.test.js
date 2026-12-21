@@ -177,7 +177,7 @@ async function bootLib(t, { storage = {}, rows = LIB } = {}) {
   t.after(c.close);
   c.run('S.zoneId = S.zoneId || "z1"');
   c.click('[data-action="nav"][data-id="tracks"]');
-  await c.until(() => c.$(".ftable .frow, .lmosaic"));
+  await c.until(() => c.$(".ftable .frow, .lmosaic, .page .empty"));
   return c;
 }
 const shelf = (c, id) => c.$$(`[data-shelf="${id}"] .strip-card .card-title`).map((x) => x.textContent);
@@ -221,41 +221,180 @@ test("no shelves while filtering, nor when too few tracks for them", async (t) =
   assert.equal(few.$$(".tshelf").length, 0, "fewer than four for each");
 });
 
-test("the listening mosaic: the most played, larger the more they've been played", async (t) => {
-  const c = await bootLib(t);
+/* ---------- the listening mosaic (listening-mosaic.js) ---------- */
+
+// jsdom lays nothing out: the mosaic gets a size of its own, w x h
+function sizeMosaic(c, w, h) {
+  c.run(`{
+    const was = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      return this.matches(".lmosaic, .lmosaic canvas") ? { width: ${w}, height: ${h}, left: 0, top: 0, right: ${w}, bottom: ${h}, x: 0, y: 0 } : was.call(this);
+    };
+    if (cur().lm) { cur().lm.w = 0; paintMosaic(cur()); }
+  }`);
+}
+const lm = (c) => JSON.parse(c.run("JSON.stringify({ titles: cur().lm.rows.map((t) => t.title), plays: cur().lm.rows.map((t) => t.plays), rects: cur().lm.rects, w: cur().lm.w, h: cur().lm.h })"));
+async function openMosaic(t, opts, [w, h] = [800, 500]) {
+  const c = await bootLib(t, opts);
+  sizeMosaic(c, w, h);
   c.click('[data-action="tracks-mosaic"]');
-  await c.until(() => c.$(".lm-tile"));
+  await c.until(() => c.run("!!(cur().lm && cur().lm.rects)"));
+  return c;
+}
+const area = (r) => r.w * r.h;
+
+test("the listening mosaic: every track, played or not, each as large as how often it's been played", async (t) => {
+  const c = await openMosaic(t);
   assert.equal(c.run('localStorage.getItem("roonweb.wall.tracks")'), "on", "remembered");
   assert.equal(c.$(".ftable"), null, "in place of the table");
   assert.equal(c.$("#fSentinel"), null, "and loads no more of the list");
-  const tiles = c.$$(".lm-tile");
-  assert.equal(tiles.length, 30, "only tracks that have been played");
-  assert.deepEqual(tiles.slice(0, 3).map((x) => x.dataset.title), ["Tune 00", "Tune 01", "Tune 02"], "most played first");
-  const size = (x) => Number(x.className.match(/lm-s(\d)/)[1]);
-  assert.deepEqual(tiles.map(size), [...tiles.map(size)].sort((a, b) => b - a), "never smaller before larger");
-  assert.equal(size(tiles[0]), 3);
-  assert.equal(size(tiles.at(-1)), 1);
-  assert.match(tiles[0].getAttribute("aria-label"), /Tune 00, Band 0, 30 plays/);
-  assert.equal(tiles[0].querySelector(".lm-name").textContent, "Tune 00", "the name on it");
-  assert.equal(c.$$(".lmosaic img").length, 0, "no covers: the tracks of an album would all look the same");
-  const colour = (x) => x.style.getPropertyValue("--c");
-  assert.match(colour(tiles[0]), /^hsl\(\d+ \d+% (7[89]|8\d)%\)$/, "a light colour");
-  assert.ok(new Set(tiles.map(colour)).size > 20, "of many hues");
-  assert.equal(c.run(`mosaicColour("k3")`), colour(tiles[3]), "the same for the same track each time");
-  assert.match(c.text(".page-sub"), /Your 30 most played tracks/);
-  c.click(tiles[4]);
-  await c.until(() => c.$("#popover button"));
-  assert.match(c.text("#popover"), /Tune 04/);
+  assert.ok(c.$(".lmosaic canvas"), "drawn on a canvas");
+  const m = lm(c);
+  assert.equal(m.titles.length, 40, "every track, the never played too");
+  assert.deepEqual(m.titles.slice(0, 3), ["Tune 00", "Tune 01", "Tune 02"], "most played first");
+  assert.deepEqual(m.plays, [...m.plays].sort((a, b) => b - a));
+  // In proportion: 6 plays twice the size of 3; never played half of one play
+  const at = (plays) => m.rects[m.plays.indexOf(plays)];
+  assert.ok(Math.abs(area(at(6)) / area(at(3)) - 2) < 1e-9, "6 plays: twice 3");
+  assert.ok(Math.abs(area(at(30)) / area(at(1)) - 30) < 1e-9, "30 plays: 30 times 1");
+  assert.ok(Math.abs(area(at(0)) / area(at(1)) - .5) < 1e-9, "never played: half of once");
+  const sizes = m.rects.map(area);
+  assert.ok(sizes.every((v, i) => i === 0 || v <= sizes[i - 1] + 1e-9), "never larger than one played more");
+  assert.ok(new Set(m.plays.filter(Boolean)).size === new Set(sizes.slice(0, 30).map((v) => v.toFixed(6))).size, "a size for every count of plays");
+  assert.match(c.text(".page-sub"), /All 40 tracks, each as large as how often you’ve played it: 30 played, 10 never/);
+  assert.equal(c.$$(".lmosaic img").length, 0, "no covers");
+  assert.match(c.run("mosaicColour('k3')"), /^hsl\(\d+ (5[2-9]|[67]\d)% (7[4-9]|8[0-3])%\)$/, "a light colour");
+  assert.match(c.run("mosaicColour('k35', true)"), /^hsl\(\d+ (1[89]|2\d|3[01])% (8[4-9])%\)$/, "paler, never played");
+  assert.equal(c.run("mosaicColour('k3')"), c.run("mosaicColour('k3')"), "the same for the same track each time");
   c.click('[data-action="tracks-mosaic"]');
   await c.until(() => c.$(".ftable .frow"));
   assert.equal(c.run('localStorage.getItem("roonweb.wall.tracks")'), "off");
 });
 
-test("the mosaic with nothing played says so; the choice is on the Settings page too", async (t) => {
-  const c = await bootLib(t, { storage: { "roonweb.wall.tracks": "on" }, rows: LIB.slice(30) });
-  await c.until(() => c.$(".lmosaic .empty"));
-  assert.match(c.text(".lmosaic"), /Nothing played yet/);
+test("the mosaic fills its space exactly, without overlaps, and fits it again when the window changes", async (t) => {
+  const c = await openMosaic(t);
+  const fills = (m) => {
+    const sum = m.rects.reduce((s, r) => s + area(r), 0);
+    assert.ok(Math.abs(sum - m.w * m.h) < 1e-6, `all of ${m.w} x ${m.h}: ${sum}`);
+    for (const r of m.rects) assert.ok(r.x >= -1e-9 && r.y >= -1e-9 && r.x + r.w <= m.w + 1e-6 && r.y + r.h <= m.h + 1e-6, "inside it");
+    for (let i = 0; i < m.rects.length; i++) for (let j = i + 1; j < m.rects.length; j++) {
+      const a = m.rects[i], b = m.rects[j];
+      const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      assert.ok(ox <= 1e-6 || oy <= 1e-6, `${i} and ${j} don't overlap`);
+    }
+  };
+  fills(lm(c));
+  sizeMosaic(c, 390, 700); // a phone
+  const m = lm(c);
+  assert.deepEqual([m.w, m.h], [390, 700]);
+  fills(m);
+  // As square as the treemap can: the larger ones, not long strips
+  const top = m.rects.slice(0, 10).map((r) => Math.max(r.w / r.h, r.h / r.w));
+  assert.ok(Math.max(...top) < 3, `nearly square: ${top.map((v) => v.toFixed(2))}`);
+});
+
+test("the treemap, on its own: exact areas, any shape, any number", async (t) => {
+  const c = await bootLib(t);
+  const run = (weights, w, h) => JSON.parse(c.run(`JSON.stringify(treemap(${JSON.stringify(weights)}, 0, 0, ${w}, ${h}))`));
+  let seed = 7;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const many = Array.from({ length: 3000 }, () => Math.floor(1 / Math.pow(rand(), 1.2)) || .5).sort((a, b) => b - a);
+  for (const [weights, w, h] of [[[1], 300, 200], [[5, 5], 100, 400], [[9, 3, 2, 1, 1, .5], 640, 360], [many, 1500, 700]]) {
+    const rects = run(weights, w, h), total = weights.reduce((s, v) => s + v, 0);
+    assert.equal(rects.length, weights.length);
+    rects.forEach((r, i) => assert.ok(Math.abs(area(r) - (weights[i] / total) * w * h) < 1e-6 * w * h, `${weights.length}: #${i} in proportion`));
+  }
+  assert.deepEqual(run([], 100, 100), []);
+  assert.deepEqual(run([1, 2], 0, 100), [null, null], "no room: nothing");
+});
+
+test("pointing at a track: a card with its details, and a magnifier over small ones; a click opens its menu", async (t) => {
+  const c = await openMosaic(t);
+  const m = lm(c), r = m.rects[4];
+  c.run("showMosaicTrack(cur(), 4, [20, 30])");
+  assert.equal(c.$(".lm-card").hidden, false);
+  assert.match(c.text(".lm-card"), /Tune 04.*Band 4 · Record 1.*26 plays · last .*5 of 40/s);
+  assert.equal(c.$(".lm-hi").hidden, false, "its rectangle outlined");
+  assert.ok(Math.abs(parseFloat(c.$(".lm-hi").style.width) - r.w) < .01);
+  assert.equal(c.$(".lm-lens").hidden, true, "no magnifier over a large one");
+  c.run("showMosaicTrack(cur(), 35, [20, 30])");
+  assert.match(c.text(".lm-card"), /Never played/);
+  c.run("showMosaicTrack(cur(), -1)");
+  assert.equal(c.$(".lm-card").hidden, true, "gone when the pointer leaves");
+  // A click on its rectangle
+  c.run(`document.querySelector(".lmosaic canvas").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: ${r.x + r.w / 2}, clientY: ${r.y + r.h / 2} }))`);
+  await c.until(() => c.$("#popover button"));
+  assert.match(c.text("#popover"), /Tune 04/);
+  c.run("closePopover()");
+  // So small, it's magnified
+  sizeMosaic(c, 160, 100);
+  const small = lm(c).rects[39];
+  assert.ok(Math.min(small.w, small.h) < 18, "a small one");
+  c.run(`showMosaicTrack(cur(), 39, [${small.x}, ${small.y}])`);
+  assert.equal(c.$(".lm-lens").hidden, false, "magnified");
+  assert.match(c.text(".lm-card"), /Tune 39/);
+});
+
+test("from the keyboard: the arrow keys go from track to track, in order of plays; Enter opens the menu", async (t) => {
+  const c = await openMosaic(t);
+  const canvas = c.$(".lmosaic canvas"), key = (k) => c.run(`document.querySelector(".lmosaic canvas").dispatchEvent(new KeyboardEvent("keydown", { key: "${k}", bubbles: true }))`);
+  assert.equal(canvas.getAttribute("tabindex"), "0");
+  assert.match(canvas.getAttribute("aria-label"), /40 tracks/);
+  c.run('document.querySelector(".lmosaic canvas").focus()');
+  assert.equal(c.run("cur().lm.focus"), 0, "Tab to it: the most played");
+  assert.match(c.text(".lm-live"), /Tune 00, Band 0, 30 plays, 1 of 40/);
+  key("ArrowRight"); key("ArrowRight");
+  assert.equal(c.run("cur().lm.focus"), 2);
+  assert.match(c.text(".lm-card"), /Tune 02/);
+  key("ArrowLeft");
+  assert.equal(c.run("cur().lm.focus"), 1);
+  key("End");
+  assert.equal(c.run("cur().lm.focus"), 39);
+  key("ArrowRight");
+  assert.equal(c.run("cur().lm.focus"), 39, "stays at the end");
+  key("Enter");
+  await c.until(() => c.$("#popover button"));
+  assert.match(c.text("#popover"), /Tune 39/);
+});
+
+test("the mosaic reads every track, 100 at a time, up to its most", async (t) => {
+  const rows = Array.from({ length: 250 }, (_, i) => ({ ...LIB[i % 40], key: `m${i}`, title: `Song ${i}`, plays: 250 - i }));
+  let c = await openMosaic(t, { rows });
+  assert.equal(lm(c).titles.length, 250);
+  const offsets = c.callsTo("/api/favourites").filter((q) => q.query.sort === "most_played" && q.query.asc === "0").map((q) => Number(q.query.offset || 0));
+  assert.deepEqual([...new Set(offsets)].sort((a, b) => a - b), [0, 100, 200]);
+  c.close();
+  c = await bootLib(t, { rows });
+  c.run("LISTEN_MOSAIC.most = 150");
+  sizeMosaic(c, 800, 500);
+  c.click('[data-action="tracks-mosaic"]');
+  await c.until(() => c.run("!!(cur().lm && cur().lm.rects)"));
+  assert.equal(lm(c).titles.length, 150, "only the most played, when there are more");
+  assert.match(c.text(".page-sub"), /The 150 played most of 250 tracks/);
+});
+
+test("the track playing now is outlined in the mosaic", async (t) => {
+  const c = await openMosaic(t);
+  c.run('Object.assign(zone().now_playing.three_line, { line1: "Tune 03", line2: "Band 3", line3: "Record 0" }); renderPlayer()');
+  await c.until(() => c.$(".lm-now") && !c.$(".lm-now").hidden);
+  assert.ok(Math.abs(parseFloat(c.$(".lm-now").style.width) - lm(c).rects[3].w) < .01);
+});
+
+test("the mosaic with no tracks says so, with none played shows them all alike; the choice is on the Settings page too", async (t) => {
+  let c = await bootLib(t, { storage: { "roonweb.wall.tracks": "on" }, rows: [] });
+  await c.until(() => c.$(".page .empty"));
+  assert.equal(c.$(".lmosaic canvas"), null, "nothing to draw");
   assert.ok(c.run('listChoices("tracks").some((x) => x.id === "wall-tracks")'));
+  c.close();
+  c = await openMosaic(t, { rows: LIB.slice(30) });
+  const sizes = lm(c).rects.map(area);
+  assert.ok(sizes.every((v) => Math.abs(v - sizes[0]) < 1e-6), "all the same size");
+  assert.match(c.text(".page-sub"), /0 played, 10 never/);
+  // The list had tracks, its mosaic reads none (they went in the meantime)
+  c.run("cur().every = { sig: shelvesSig(cur()), read: Promise.resolve({ rows: [], all: 0 }) }; drawTracksMosaic(cur())");
+  await c.until(() => c.$(".lmosaic .empty"));
+  assert.match(c.text(".lmosaic"), /No tracks here/);
+  assert.equal(c.run("cur().lm"), null);
 });
 
 test("a shelf folds away to its heading, and stays folded", async (t) => {

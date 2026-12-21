@@ -5,7 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
-- **Tracks uses the whole width of the window**, like Albums, Artists and Composers: its table (with room for every column), shelves (covers up to 190px, so more of them on a wide screen) and listening mosaic.
+- **Tracks uses the whole width of the window**, like Albums, Artists and Composers: its shelves (covers up to 190px, so more of them on a wide screen), listening mosaic and table. On a window 16:9 or wider the table stops at 1500px, room for every column without gaping spaces between them.
 - **After A–Z, the list scrolls back as well as on**: what comes before the letter loads by itself as you scroll up (or left, scrolling across), with what you're looking at kept still, instead of waiting behind a *Show earlier* button. The letter's covers still start a row of their own.
 
 ### Added

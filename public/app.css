@@ -929,6 +929,9 @@ button.sr-name { text-align: left; }
 /* The Tracks page has the size of each file too, where there's still more room */
 @container ftable (min-width: 1370px) { .sized .fhead, .sized .frow { --fx: 56px 60px 104px 160px 92px; } .sized .f-size { display: block; } }
 .f-size { text-align: right; }
+/* On a window 16:9 or wider, the Tracks table (on its full-width page) stops at a width with room for every
+   column (the last joins at 1370px) but no gaping spaces between them: about 325px for the track's name, 200px for artist and album */
+@media (min-aspect-ratio: 16/9) { .page.full .ftable { max-width: 1500px; } }
 .fhead { font-size: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 /* Header row stays pinned to the top of the scrolling list */
 .ftable .fhead { position: sticky; top: 0; z-index: 3; background: var(--bg); }

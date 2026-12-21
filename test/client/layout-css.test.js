@@ -40,8 +40,9 @@ test("extra columns are hidden until there's room, and on phones", () => {
   assert.match(css, /\.h-when, \.h-pct, \.h-len, \.h-artist, \.h-album, \.hrow \.f-x \{ display: none; \}/);
 });
 
-test("Tracks, Playlists, Folders and History use widths up to 2200px; Home, Discover, Genres, a genre's page, Albums, Artists and Composers any width", () => {
+test("Playlists, Folders and History use widths up to 2200px; Home, Discover, Genres, a genre's page, Albums, Artists, Composers and Tracks any width (Tracks' table less, on a wide window)", () => {
   assert.match(css, /\.page\.wide \{ max-width: 2200px; \}/);
+  assert.match(css, /@media \(min-aspect-ratio: 16\/9\) \{ \.page\.full \.ftable \{ max-width: 1500px; \} \}/, "Tracks' table, on a wide window: every column, without gaps between them");
   assert.match(css, /\.page\.home, \.page\.genre-page, \.page\.full \{ max-width: none; padding-left: 24px; padding-right: 24px; \}/);
   assert.match(css, /\.page\.genre-page, \.page\.full \{ padding-left: 16px; padding-right: 16px; \}/, "phones");
   assert.match(css, /\.page\.full \.grid \{ grid-template-columns: repeat\(auto-fill, minmax\(max\(150px, 5\.2vw\), 1fr\)\); \}/, "more covers, and slowly bigger ones from about 2900px");

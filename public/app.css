@@ -785,7 +785,7 @@ button.sr-name { text-align: left; }
   -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
 /* The wide screen layout of an album or artist (Settings can turn it off), in a window with room for it: at
    least 1200 px wide and 4:3; any other has the normal layout. The banner and list take the left half, a large cover or photo the right half (or the other way round: side-cover-left). The picture
-   fits the visible height and stays put while the list scrolls. The button in its corner steps through
+   fits the visible height, centred in it (a wide one, narrower than that height, has room above and below), and stays put while the list scrolls. The button in its corner steps through
    right, left and off; the same button on the banner's picture brings it back. */
 .hero-art-wrap { position: relative; flex: none; align-self: center; }
 .side-cover, .side-cover-btn { display: none; }
@@ -794,8 +794,9 @@ button.sr-name { text-align: left; }
   .page-main { min-width: 0; }
   .side-cover-on .side-cover { display: block; }
   .side-cover-left .side-cover { order: -1; }
-  .side-cover-stack { position: sticky; top: 8px; display: grid; grid-template-columns: minmax(0, 1fr); } /* an artist's photos, one over the other while they change */
-  .side-cover-box { grid-area: 1 / 1; place-self: start center; position: relative; display: block; transition: opacity 1.4s ease, visibility 1.4s; aspect-ratio: var(--ar, 1); /* --ar: the picture's own shape, set once it loads */
+  .side-cover-stack { position: sticky; top: 8px; display: grid; grid-template-columns: minmax(0, 1fr); /* an artist's photos, one over the other while they change */
+    height: calc(100dvh - 56px - var(--player-h) - var(--tabs-h, 0px) - 16px); } /* the page's visible height, less 8px above and below */
+  .side-cover-box { grid-area: 1 / 1; place-self: center; position: relative; display: block; transition: opacity 1.4s ease, visibility 1.4s; aspect-ratio: var(--ar, 1); /* --ar: the picture's own shape, set once it loads */
     width: min(100%, calc((100dvh - 56px - var(--player-h) - 48px) * var(--ar, 1))); } /* the height left by the top bar, player and gaps */
   .side-cover-box.off { opacity: 0; visibility: hidden; }
   .side-cover img { width: 100%; height: 100%; object-fit: contain; }

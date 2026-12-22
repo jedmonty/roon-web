@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **The large picture beside an artist or album is centred vertically**: in the wide screen layout it sits in the middle of the page's visible height, with equal room above and below, instead of at the top (a wide window left a gap under it).
 - **More colours in the Tracks listening mosaic**: every hue from deep to light and soft to vivid, instead of light pastels only; on the deeper ones the names are white. Never played tracks stay pale.
 - **Tracks uses the whole width of the window**, like Albums, Artists and Composers: its shelves (covers up to 190px, so more of them on a wide screen), listening mosaic and table. On a window 16:9 or wider the table stops at 1500px, room for every column without gaping spaces between them.
 - **After A–Z, the list scrolls back as well as on**: what comes before the letter loads by itself as you scroll up (or left, scrolling across), with what you're looking at kept still, instead of waiting behind a *Show earlier* button. The letter's covers still start a row of their own.

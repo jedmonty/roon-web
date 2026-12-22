@@ -291,7 +291,7 @@ function popOutBox(tile, frame, a = 1, shown = true) {
 const picAspect = (im) => (im && im.naturalWidth && im.naturalHeight ? im.naturalWidth / im.naturalHeight : 0);
 // The wall's, and the Genres page's tiles' (genre-tiles.js): one, kept on the page body, with the tile's name on it. Pointing with a mouse only (a touch
 // opens the tile); gone when the pointer leaves the tile, or anything scrolls, or is pressed.
-const WallPop = { el: null, tile: null, tiles: ".wall .wt, .genre-grid .tile" };
+const WallPop = { el: null, tile: null, tiles: ".wall .wt, .gmosaic .wt, .genre-grid .tile" };
 function showWallPop(tile) {
   const im = tile.querySelector("img"), a = picAspect(im);
   if (!a || !tile.isConnected) return hideWallPop();

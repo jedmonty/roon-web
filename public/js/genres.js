@@ -21,7 +21,6 @@ function renderGenrePage(page) {
   const parent = gpath.length >= 2 ? gpath[gpath.length - 2] : null;
   const playItem = page.items.find((i) => i.hint === "action_list" && /^play genre/i.test(i.title));
   page.playItem = playItem;
-  const subs = page.items.filter((i) => i.hint === "list" && !/^(artists|albums)$/i.test(i.title));
   view.innerHTML = `<div class="page genre-page">
     <section class="genre-hero">
       <div class="gh-inner">
@@ -31,12 +30,8 @@ function renderGenrePage(page) {
       </div>
       <div class="gh-pics"><div class="gh-back"></div><div class="gh-photo" aria-hidden="true"></div><div class="gh-tiles"></div></div>
     </section>
-    <div id="genreShelves"><div class="spinner"></div></div>
-    ${subs.length ? `<section class="shelf">
-        <div class="shelf-head"><h2>Subgenres</h2></div>
-        <div class="subgenres">${subs.map((s) => `<button class="subg" data-i="${page.items.indexOf(s)}">
-          <span>${esc(clean(s.title))}</span>${s.subtitle ? `<small>${esc(clean(s.subtitle))}</small>` : ""}</button>`).join("")}</div>
-      </section>` : ""}
+    <div class="genre-bar" id="genreBar"></div>
+    <div id="genreBody"></div>
   </div>`;
   setTitle(title);
   if (GenreBanner.sizes) GenreBanner.sizes.disconnect();
@@ -52,7 +47,24 @@ function renderGenrePage(page) {
         if (cur() === page) showBannerPhoto(page);
       });
   }
-  loadGenreShelves(page);
+  renderGenreBody(page);
+  loadGenreShelves(page); // in the mosaic too: the banner's pictures are of what's on them
+}
+// Below the banner: shelves with the subgenres after them, or the mosaic with those above it (genre-mosaic.js).
+function renderGenreBody(page) {
+  const subs = page.items.filter((i) => i.hint === "list" && !/^(artists|albums)$/i.test(i.title));
+  pager.stop();
+  windowing.reset();
+  if (GenreView.mosaic) return renderGenreMosaic(page, subs);
+  if (GenreView.sizes) GenreView.sizes.disconnect();
+  $("#genreBar").innerHTML = genreViewHTML();
+  $("#genreBody").innerHTML = `<div id="genreShelves"><div class="spinner"></div></div>
+    ${subs.length ? `<section class="shelf">
+        <div class="shelf-head"><h2>Subgenres</h2></div>
+        <div class="subgenres">${subs.map((s) => `<button class="subg" data-i="${page.items.indexOf(s)}">
+          <span>${esc(clean(s.title))}</span>${s.subtitle ? `<small>${esc(clean(s.subtitle))}</small>` : ""}</button>`).join("")}</div>
+      </section>` : ""}`;
+  if (page.shelves) drawGenreShelves(page);
 }
 
 /* ---------- the banner ----------
@@ -170,10 +182,13 @@ async function loadGenreShelves(page) {
     try { page.shelves = await api("/api/genre-shelves", { session: S.session, path }); }
     catch { page.shelves = { albums: [], artists: [] }; }
   }
-  const el = $("#genreShelves");
-  if (!el || cur() !== page) return;
+  if (cur() !== page) return;
   fitBanner(page);
-  const sh = page.shelves;
+  drawGenreShelves(page);
+}
+function drawGenreShelves(page) {
+  const el = $("#genreShelves"), sh = page.shelves;
+  if (!el) return;
   const shelf = (kind, heading, items, total) => !items.length ? "" : `<section class="shelf">
       <div class="shelf-head">
         <h2>${heading}</h2>

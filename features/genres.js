@@ -136,7 +136,9 @@ router.post("/api/genre-shelves", requireCore, wrap(async (req, res) => {
   const gpath = (Array.isArray(b.path) ? b.path : []).filter((s) => typeof s === "string").slice(0, 4);
   if (!gpath.length) return res.status(400).json({ error: "path required" });
   const key = `shelves|${gpath.join("\u0001").toLowerCase()}`;
-  res.json(await cache.get(key, 10 * 60000, () => genreShelves(gpath, `${b.session || "default"}:gshelf`)));
+  const all = await cache.get(key, 10 * 60000, () => genreShelves(gpath, `${b.session || "default"}:gshelf`));
+  // The shelves have 20 of each; the page's mosaic, without Deep Roon, all that were read (all: true)
+  res.json(b.all === true ? all : { ...all, albums: all.albums.slice(0, 20), artists: all.artists.slice(0, 20) });
 }));
 async function genreShelves(gpath, session) {
   const base = { hierarchy: "genres", multi_session_key: session };
@@ -169,8 +171,6 @@ async function genreShelves(gpath, session) {
       data.albums.sort((x, y) => rank(x) - rank(y));
     } catch { /* keep Roon's order */ }
   }
-  data.albums = data.albums.slice(0, 20);
-  data.artists = data.artists.slice(0, 20);
   return data;
 }
 

@@ -74,6 +74,8 @@ const CHOICES = [
   ] },
   { title: "Home and Genres", rows: [
     { id: "home", name: "Sections on Home", note: "Which show, and in what order", button: ["arrange-home", "Arrange"] },
+    { id: "genreview", name: "A genre’s page", note: "The mosaic has its artists, large, among its albums", options: [["shelves", "Shelves"], ["mosaic", "Mosaic"]],
+      get: () => (GenreView.mosaic ? "mosaic" : "shelves"), set: (v) => setGenreView(v) },
     { id: "genrephotos", name: "Genre photos", note: "On the Genres page, in Genres for you, on Discover, and at the top of a genre’s page",
       list: () => [["bw", "Black and white"], ["violet", "Violet"], ["warm", "Warm"], ["faded", "Faded colour"], ["colour", "Full colour"]],
       get: () => document.documentElement.dataset.genrePhotos || "bw",

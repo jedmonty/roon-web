@@ -40,7 +40,7 @@ test("extra columns are hidden until there's room, and on phones", () => {
   assert.match(css, /\.h-when, \.h-pct, \.h-len, \.h-artist, \.h-album, \.hrow \.f-x \{ display: none; \}/);
 });
 
-test("Playlists, Folders and History use widths up to 2200px; Home, Discover, Genres, a genre's page, Albums, Artists, Composers and Tracks any width (Tracks' table less, on a wide window)", () => {
+test("Playlists and Folders use widths up to 2200px, as does History's table; Home, Discover, Genres, a genre's page, Albums, Artists, Composers and Tracks any width (Tracks' table less, on a wide window)", () => {
   assert.match(css, /\.page\.wide \{ max-width: 2200px; \}/);
   assert.match(css, /@media \(min-aspect-ratio: 16\/9\) \{ \.page\.full \.ftable \{ max-width: 1500px; \} \}/, "Tracks' table, on a wide window: every column, without gaps between them");
   assert.match(css, /\.page\.home, \.page\.genre-page, \.page\.full \{ max-width: none; padding-left: 24px; padding-right: 24px; \}/);
@@ -50,8 +50,27 @@ test("Playlists, Folders and History use widths up to 2200px; Home, Discover, Ge
   assert.match(css, /\.genre-hero \{[^}]*margin: -24px -24px 10px;/, "its banner goes to both edges");
   assert.match(css, /\.page\.wide\.discover \{ --g: 24px; max-width: none; padding: 4px var\(--g\) 48px; \}/);
   assert.match(css, /\.page\.wide\.genres \{ --g: 24px; max-width: none; padding: 4px var\(--g\) var\(--g\); \}/);
-  assert.match(css, /\.page\.history \{ max-width: 2200px; \}/);
+  assert.match(css, /\.page\.history \{ max-width: none; \}/, "its left edge is where the other pages' is");
+  assert.match(css, /\.htable \{ max-width: 2200px;/);
   assert.match(css, /\.page\.wide \.grid \{ grid-template-columns: repeat\(auto-fill, minmax\(150px, 1fr\)\)/, "fixed-size covers: wider shows more");
+});
+
+test("a wide window: the page's title, buttons and filter box sit in the top bar, beside the search box and past the back and forward buttons", () => {
+  const wide = /\n@media \(min-width: 1200px\) \{\n  \.topbar([\s\S]*?)\n\}/.exec(css)[1];
+  assert.match(wide, /\.page > :is\(\.home-head, \.title-row, \.page-title\) \{\s*position: fixed; top: 0; left: calc\(var\(--side-w\) \+ 24px\); right: 304px; height: 56px;/);
+  assert.match(wide, /\.main:has\(\.back-btn:not\(\[hidden\]\)\) \.page > :is\([^{]*\{ left: calc\(var\(--side-w\) \+ 112px\); \}/);
+  assert.match(wide, /\.lib-filter \{[^}]*flex: 0 1000 260px;/, "the filter box gives way before the title is cut short");
+  assert.match(wide, /\.topbar-title \{ visibility: hidden; \}/, "the title isn't there twice");
+});
+
+test("Home beyond a phone: the counts are a line of text, and its sections have no grey boxes", () => {
+  const m = /@media \(min-width: 821px\) \{\n  \.stats \{ display: flex;([\s\S]*?)\n\}/.exec(css);
+  assert.ok(m);
+  assert.match(m[1], /\.home \.panel\.light \{ padding: 0; background: none; \}/);
+});
+
+test("the player bar takes dark mode's colours under Now Playing", () => {
+  assert.match(css, /\nbody\.np-showing \.player, :root\[data-theme="dark"\] \{/);
 });
 
 test("the Genres mosaic has the columns and rows genre-tiles.js picks, and names grow with their tile", () => {

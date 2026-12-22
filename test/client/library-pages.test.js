@@ -320,7 +320,7 @@ test("list covers ask the connector for a small version", async (t) => {
 
 test("long lists let the browser skip off-screen rows (CSS)", () => {
   const css = require("fs").readFileSync(require("path").join(__dirname, "..", "..", "public", "app.css"), "utf8");
-  assert.match(css, /\.frow, \.hrow \{ content-visibility: auto; contain-intrinsic-size: auto 66px; \}/);
+  assert.match(css, /\.frow, \.hrow \{ content-visibility: auto; contain-intrinsic-size: auto 50px; \}/);
 });
 
 test("the table header is pinned while scrolling (sticky)", () => {

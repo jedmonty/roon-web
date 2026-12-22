@@ -5,6 +5,13 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **A cleaner look that shows more, mostly for larger windows**:
+  - *One row at the top*: from 1200 pixels wide, a page's title sits in the top bar with its buttons and filter box, beside the search box, and stays there as you scroll. It had a row of its own under an empty one.
+  - *Home without boxes*: the library counts are one line instead of four large tiles, and Recent activity, Daily Mixes and the rest sit on the page itself instead of in grey boxes, with headings in the titles' typeface.
+  - *Shorter rows* in the tables: covers are 40 px, so a tall window shows about 20 rows of Tracks or History instead of 12 to 14. History's artist and album names are no longer purple: they get their colour when pointed at, as on Tracks.
+  - *The same edges and corners*: pages with a title start at the same left edge, and covers, photos and tiles have slightly rounded corners.
+  - *Now Playing without black bars*: a blurred copy of the artist photo fills what the photo doesn't cover, and the player bar is dark there in light mode too.
+  - Phones keep their layout: only the corners and Now Playing change there.
 - **The large picture beside an artist or album is centred vertically**: in the wide screen layout it sits in the middle of the page's visible height, with equal room above and below, instead of at the top (a wide window left a gap under it).
 - **More colours in the Tracks listening mosaic**: every hue from deep to light and soft to vivid, instead of light pastels only; on the deeper ones the names are white. Never played tracks stay pale.
 - **Tracks uses the whole width of the window**, like Albums, Artists and Composers: its shelves (covers up to 190px, so more of them on a wide screen), listening mosaic and table. On a window 16:9 or wider the table stops at 1500px, room for every column without gaping spaces between them.

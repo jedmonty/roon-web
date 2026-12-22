@@ -429,7 +429,7 @@ const wave = $("#wave");
 const wctx = wave.getContext("2d");
 let colors = {};
 function readColors() {
-  const cs = getComputedStyle(document.documentElement);
+  const cs = getComputedStyle($("#player")); // the bar's own: dark while Now Playing is open
   colors = { accent: cs.getPropertyValue("--accent").trim(), wave: cs.getPropertyValue("--wave").trim(), head: cs.getPropertyValue("--playhead").trim() };
 }
 // Roon's real waveform for each zone's current track arrives from the

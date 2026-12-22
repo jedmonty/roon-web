@@ -374,10 +374,11 @@ test("a Roon artist image the connector found a bigger web copy of is left out; 
   assert.equal(asked, "dup,own");
 });
 
-test("slideshow photos show whole, on black (CSS)", () => {
+test("slideshow photos show whole, over a blurred copy that fills the screen (CSS)", () => {
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
-  assert.match(css, /\.np-bg\.photo \{[^}]*background-size: contain/);
-  assert.match(css, /\.np-backdrop \{[^}]*background: #000/);
+  assert.match(css, /\.np-bg\.photo::before \{[^}]*background: inherit; background-size: cover;[^}]*filter: blur/, "the copy behind");
+  assert.match(css, /--w: min\(100cqw, 100cqh \* var\(--ar, 1\)\); --h: min\(100cqh, 100cqw \/ var\(--ar, 1\)\);/, "the photo: as large as fits, in its own shape");
+  assert.match(css, /\.np-backdrop \{[^}]*background: #000; container-type: size;/);
 });
 
 test("quiet mode fades the cover to 20% and dims the rest (CSS)", () => {

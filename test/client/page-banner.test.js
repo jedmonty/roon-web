@@ -446,7 +446,7 @@ test("the large cover shows only in a window with room for it, whatever the scre
   assert.match(css, /\n\.side-cover, \.side-cover-btn \{ display: none; \}/, "hidden elsewhere");
   assert.match(css, /\.side-cover-left \.side-cover \{ order: -1; \}/);
   assert.match(css, /\n  \.side-cover-on \.hero-art-wrap \{ display: none; \}/, "the banner leaves out its small copy, in the wide layout only");
-  assert.match(css, /@media \(min-aspect-ratio: 4\/3\) and \(min-width: 1200px\) \{\s*\.page\.side-cover-on \{ max-width: none; display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
+  assert.match(css, /@media \(min-aspect-ratio: 4\/3\) and \(min-width: 1200px\) \{\s*\.page\.side-cover-on \{ max-width: none; padding-left: 24px; padding-right: 24px; display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
 });
 
 test("in the wide layout the banner is only its text: no picture behind it, in the page's own colours (CSS)", () => {

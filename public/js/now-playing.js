@@ -127,6 +127,7 @@ function openNowPlaying(o = {}) {
   $("#nowPlaying").hidden = false;
   if (NowPlaying.heart && !NowPlaying.heart.busy) NowPlaying.heart = null; // it may have changed in a Roon app
   document.body.classList.add("np-showing"); // the bar's track info repeats what's on screen: hide it
+  readColors(); // the bar is dark now, and its seek bar is drawn with the bar's colours
   requestQueue();
   renderNowPlaying();
   applyNpCoverSize();
@@ -143,6 +144,8 @@ function closeNowPlaying(o = {}) {
   if ($("#nowPlaying").hidden) return;
   $("#nowPlaying").hidden = true;
   document.body.classList.remove("np-showing", "np-cover-in-bar");
+  readColors();
+  tick();
   stopSlideshow(); stopAmbient();
   const onEntry = history.state && history.state.np;
   if (onEntry && o.leaving) S.replaceNext = true;
@@ -292,6 +295,7 @@ function showSlide(i) {
     if (layers.length < 2) return;
     const back = layers[1 - slide.front];
     back.style.backgroundImage = `url("${url.replace(/"/g, "%22")}")`;
+    if (im.naturalHeight) back.style.setProperty("--ar", im.naturalWidth / im.naturalHeight); // its edges fade into the blurred copy around it (app.css)
     back.className = "np-bg layer photo on";
     layers[slide.front].classList.remove("on");
     slide.front = 1 - slide.front;

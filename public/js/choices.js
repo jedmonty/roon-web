@@ -52,6 +52,8 @@ const CHOICES = [
   { title: "General", rows: [
     { id: "theme", name: "Light or dark mode", options: [["auto", "Same as device"], ["light", "Light"], ["dark", "Dark"]],
       get: () => document.documentElement.dataset.theme || "auto", set: (v) => setTheme(v) },
+    { id: "albumcolour", name: "Colour from the playing album", note: "A little of its cover’s colour behind the top of the page and the player bar", options: ON_OFF,
+      get: () => onOff(AlbumColour.on), set: (v) => setAlbumColour(v === "on") },
     { id: "wide", name: "Allow wide screen layouts", note: "A large cover or photo beside the list on album and artist pages. A window that’s too narrow for it has the normal layout.", options: ON_OFF,
       get: () => onOff(wideLayouts()), set: (v) => lsSet("roonweb.wide", v) },
     { id: "zone", name: "Zone", note: "The one this browser controls", list: () => (S.zones.size ? zonesByName().map((z) => [z.zone_id, z.display_name]) : [["", "No zones"]]),

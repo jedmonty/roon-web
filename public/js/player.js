@@ -364,6 +364,7 @@ function renderPlayer() {
   // The track: clicking it opens Now Playing (the cover is the button for the
   // keyboard); its artists and album are links to their pages.
   const cover = np && coverSrc(z, 140) ? `<img class="thumb" src="${esc(coverSrc(z, 140))}" alt="">` : `<span class="thumb"></span>`;
+  updateAlbumColour(np ? coverSrc(z, 140) : null); // album-colour.js
   patch($("#npMini"), np
     ? `<button class="np-open" data-action="open-nowplaying" aria-label="Open now playing">${cover}</button><div><div class="t">${esc(l1)}</div><div class="s">${trackLinksHTML(l2, l3)}</div>${fmt ? `<div class="f">${fmt}</div>` : ""}</div>`
     : `${cover}<div><div class="t">${z ? "Nothing playing" : "No zone selected"}</div><div class="s">${z ? esc(z.display_name) : ""}</div></div>`);

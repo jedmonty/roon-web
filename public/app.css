@@ -28,11 +28,16 @@
   --tabs-h: 0px; /* the tabs under the player bar: phones only */
   color-scheme: light;
 }
+/* The playing album's colour (album-colour.js), behind the top of the page and the player bar: --wash. It gives
+   one for each theme; with nothing playing, or turned off in Settings, there's none. It fades from one to the next. */
+@property --wash { syntax: "<color>"; inherits: true; initial-value: transparent; }
+:root { --wash: var(--wash-light, transparent); transition: --wash 1.2s ease; }
+:root[data-wash] { --muted: #696975; } /* a little darker: it's on the colour too */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #141418; --side: #1b1b20; --card: #212127; --raise: #26262d;
     --text: #ececf1; --muted: #9b9ba8; --faint: #6c6c78; --line: #2b2b33;
-    --accent: #8d84ff; --accent-fill: #6a5eee; --panel: #3533c9; --wave: #3d3d47;
+    --accent: #8d84ff; --accent-fill: #6a5eee; --panel: #3533c9; --wave: #3d3d47; --wash: var(--wash-dark, transparent);
     --shadow: 0 10px 40px rgba(0, 0, 0, .5);
     color-scheme: dark;
   }
@@ -41,7 +46,7 @@
 body.np-showing .player, :root[data-theme="dark"] {
   --bg: #141418; --side: #1b1b20; --card: #212127; --raise: #26262d;
   --text: #ececf1; --muted: #9b9ba8; --faint: #6c6c78; --line: #2b2b33;
-  --accent: #8d84ff; --accent-fill: #6a5eee; --panel: #3533c9; --wave: #3d3d47;
+  --accent: #8d84ff; --accent-fill: #6a5eee; --panel: #3533c9; --wave: #3d3d47; --wash: var(--wash-dark, transparent);
   --shadow: 0 10px 40px rgba(0, 0, 0, .5);
   color-scheme: dark;
 }
@@ -170,6 +175,14 @@ svg { display: block; flex: none; }
   /* Room for the installed app's back and forward buttons, and no second title in the middle */
   .main:has(.back-btn:not([hidden])) .page > :is(.home-head, .title-row, .page-title) { left: calc(var(--side-w) + 112px); }
   .main:has(.page > :is(.home-head, .title-row, .page-title)) .topbar-title { visibility: hidden; }
+}
+
+/* The album's colour. The pinned headings have the page's own background, fixed to the window like its own, so the
+   colour goes on through them. (Touch screens can't do that, and have it in the player bar only.) */
+@media (min-width: 821px) and (hover: hover) {
+  :root :is(.main, .fsortbar, .fsec, .ftable .fhead, .htable .hhead) {
+    background: radial-gradient(60vw 460px at 32% -40px, var(--wash), transparent) fixed, radial-gradient(45vw 340px at 92% -60px, var(--wash), transparent) fixed, var(--bg);
+  }
 }
 
 /* settings */
@@ -1167,7 +1180,7 @@ button.sr-name { text-align: left; }
   /* The middle (controls and the waveform seek bar) grows with a wide screen:
      55% of the width, never less than 880px when there's room for that. */
   grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, max(880px, 55vw)) minmax(170px, 1fr);
-  align-items: center; gap: 16px; padding: 0 16px; border-top: 1px solid var(--line); background: var(--bg); z-index: 5;
+  align-items: center; gap: 16px; padding: 0 16px; border-top: 1px solid var(--line); background: linear-gradient(90deg, var(--wash), transparent 45%) var(--bg); z-index: 5;
 }
 .np-mini { display: flex; align-items: center; gap: 14px; min-width: 0; text-align: left; cursor: pointer; }
 .np-open { flex: none; display: block; border-radius: 4px; }

@@ -18,6 +18,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **After A–Z, the list scrolls back as well as on**: what comes before the letter loads by itself as you scroll up (or left, scrolling across), with what you're looking at kept still, instead of waiting behind a *Show earlier* button. The letter's covers still start a row of their own.
 
 ### Added
+- **A little of the playing album's colour** behind the top of the page and the player bar, taken from its cover: the colour the cover has most of (none, if it's black and white), fading to the next as the album changes. It's as pale in light mode, and as dark in dark mode, whatever the cover, so text on it stays easy to read. On a touch screen it's in the player bar only. *Colour from the playing album* on the Settings page turns it off.
 - **Genre photos pop out**: pointing at a tile on the Genres page brings its photo out of the mosaic, whole, with the genre's name, sized as on the image wall.
 - **The Tracks mosaic pops out album covers**: pointing at a track brings its album's cover out of the mosaic, sized as the other mosaics' pictures are, with the card beside it.
 - **Covers and photos pop out of the listening mosaics and the image wall**: pointing at an album, artist or composer brings their picture out, whole, a little taller than its tile (no more than 2/5 of the mosaic's height, or of the page in sight on the wall); in the listening mosaic with the card beside it, on the wall with the name on it.

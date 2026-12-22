@@ -123,6 +123,7 @@ None of these needs a restart. The **Settings** page (the cog beside the logo) l
 | Setting | Where | Choices |
 |---|---|---|
 | **Light or dark mode** | Sun/moon switch beside the logo | Light, dark, or the same as the device (at first; the Settings page can set it back) |
+| **Colour from the playing album** | Settings page | On (at first): a little of the cover's colour behind the top of the page and the player bar. Off: always the plain page |
 | **Zone** | Zone picker in the player bar | The zone this browser controls |
 | **Banner size** on album and artist pages | Small button in the banner's bottom-right corner | Full, 35% smaller, half that; albums and artists each keep their own |
 | **Review / Biography** on album and artist pages | *Review* or *Biography* button at the start of the genre row | Shown or folded away (folded at first); albums and artists each keep their own |

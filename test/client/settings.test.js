@@ -99,7 +99,7 @@ const pick = (c, id, v) => {
 test("Settings shows each choice as it was saved, or its default", async (t) => {
   const c = await openChoices(t, { storage: { "roonweb.hero.artist": "2", "roonweb.sidecover.album": "left", "roonweb.quiet": "on", "roonweb.fav.tracks": "on",
     "roonweb.sort.albums": '{"by":"released","asc":false}', "roonweb.recentSearches": '["abba","bach"]' } });
-  const want = { theme: "auto", wide: "on", genrephotos: "bw", zone: "z1", "hero-album": "0", "hero-artist": "2", "side-album": "left", "side-artist": "right", "art-album": "off", "blind-artist": "closed",
+  const want = { theme: "auto", albumcolour: "on", wide: "on", genrephotos: "bw", zone: "z1", "hero-album": "0", "hero-artist": "2", "side-album": "left", "side-artist": "right", "art-album": "off", "blind-artist": "closed",
     npcover: "0", slideshow: "on", quiet: "on", "fav-albums": "off", "fav-tracks": "on", "sort-albums": "released", "order-albums": "desc", "sort-artists": "name", "order-tracks": "asc" };
   for (const [id, v] of Object.entries(want)) assert.equal(shown(c, id), v, id);
   assert.equal(c.text("#setRecent"), "2 remembered");
@@ -112,7 +112,7 @@ test("the choices are grouped by what they're about, each once", async (t) => {
   const c = await openChoices(t);
   const ids = (g) => [...new Set([...g.querySelectorAll("[data-choice], .set-btn")].map((e) => e.dataset.choice || e.dataset.action))].join(" ");
   assert.deepEqual(c.$$(".choice-group").map((g) => [g.querySelector("h3").textContent, ids(g)]), [
-    ["General", "theme wide zone clear-recent"],
+    ["General", "theme albumcolour wide zone clear-recent"],
     ["Albums", "fav-albums wall-albums sideways-albums sort-albums order-albums hero-album side-album turns-album art-album blind-album"],
     ["Artists", "fav-artists wall-artists sideways-artists sort-artists order-artists hero-artist side-artist turns-artist art-artist blind-artist"],
     ["Composers", "fav-composers wall-composers sideways-composers"],

@@ -742,11 +742,9 @@ button.sr-name { text-align: left; }
 }
 
 /* ---------- a genre's page ---------- */
-/* Its title row is the library pages' own, with Play now in the quiet colours of Tracks' Play button */
-.title-row .split { flex: none; background: var(--card); color: var(--text); }
-.title-row .split button { height: 36px; padding: 0 16px; font-weight: 700; white-space: nowrap; }
-.title-row .split button + button { padding: 0 11px; border-color: var(--line); }
-.title-row .split button:hover { background: var(--line); }
+/* Its title row is the library pages' own, with the same Play now as every other page (.split) */
+.title-row .split { flex: none; }
+.title-row .split button { white-space: nowrap; }
 @media (max-width: 1199px) { .title-row .split { margin-top: 14px; } } /* level with the buttons beside it */
 @media (max-width: 820px) { .title-row:has(.split) { flex-wrap: wrap; row-gap: 0; margin-bottom: 8px; } .title-row > .page-title { min-width: 0; overflow-wrap: anywhere; } }
 .shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 40px 0 18px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }

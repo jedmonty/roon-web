@@ -144,6 +144,7 @@ test("genre photos: every place that shows them has the chosen look: the same ph
 
 test("a genre's title row: Play now goes to a line of its own on a phone instead of off the edge", () => {
   assert.match(css, /@media \(max-width: 820px\) \{ \.title-row:has\(\.split\) \{ flex-wrap: wrap;/);
+  assert.doesNotMatch(css, /\.title-row \.split[^{]*\{[^}]*(background|color|height|padding|font)/, "and it looks like Play now on every other page");
 });
 
 test("a genre's shelves: the heading and its buttons on one line, artists round", () => {

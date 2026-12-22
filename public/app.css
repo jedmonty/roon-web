@@ -794,10 +794,7 @@ button.sr-name { text-align: left; }
 .strip-card.round .art.placeholder::after { content: none; }
 /* Under the banner: the switch between shelves and mosaic, and in the mosaic the subgenres before it */
 .genre-bar { display: flex; align-items: flex-start; justify-content: flex-end; gap: 10px 24px; margin: 16px 0 12px; }
-.gview { flex: none; }
-.gview button { padding: 5px 14px; border-radius: 16px; font-size: 13px; }
-.gview button:hover { background: var(--line); }
-.gview button[aria-pressed="true"] { background: var(--accent-fill); color: var(--accent-ink); }
+#genreBar .wall-toggle { margin: -3px -8px -3px 0; }
 #genreShelves > .shelf:first-child .shelf-head { margin-top: 8px; }
 .gpills { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .gpill { max-width: 100%; height: 34px; padding: 0 14px; border-radius: 17px; background: var(--card); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -816,9 +813,7 @@ button.sr-name { text-align: left; }
   .gh-inner { padding: 40px 16px 16px; }
   .gh-inner .split button { padding: 0 14px; white-space: nowrap; } /* on one line beside a narrow photo too */
   .gh-inner .split button + button { padding: 0 10px; }
-  .genre-bar { flex-direction: column-reverse; align-items: stretch; }
-  .gview { align-self: flex-end; }
-  .gpills { flex: none; }
+  .genre-bar { column-gap: 8px; }
   .strip { grid-auto-columns: 42%; gap: 14px; }
   .shelf-head .snav { display: none; }
 }
@@ -1058,6 +1053,8 @@ button.sr-name { text-align: left; }
 /* A genre's mosaic (genre-mosaic.js) is made of the same blocks and pictures; its artists say who they are */
 .gmosaic { --g: 8px; container-type: inline-size; display: grid; gap: var(--g); overflow-anchor: none; }
 .gmosaic > * { --sq: calc((100cqi - (var(--n) - 1) * var(--g)) / var(--n)); }
+.gmosaic > .wblock { content-visibility: visible; pointer-events: none; } /* a picture can hang over into the next block */
+.gmosaic .wt { pointer-events: auto; }
 .view:has(.gmosaic) { scrollbar-gutter: stable; }
 .gm-artist .wt-name { opacity: 1; }
 @media (max-width: 820px) { .gmosaic { --g: 4px; } .gm-artist .wt-name { padding: 26px 10px 8px; } }

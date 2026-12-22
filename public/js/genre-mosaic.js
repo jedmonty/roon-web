@@ -2,104 +2,198 @@
 // Roon Web: a genre's page as a mosaic: its artists, large, among its albums, with the subgenres above it.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
-/* The page shows either shelves of albums and artists (genres.js) or this, as chosen with the switch under
-   its banner or in Settings; remembered per browser. It's laid out like the image wall (wall.js): blocks a few
-   squares high and as wide as the page, more of them as you scroll. An album is always one square and an artist
-   2 × 2 or 3 × 3, so the albums fill whatever the artists leave. Both lists run through the whole of it: the albums
-   you play most and the artists with most albums first, and as many of each in a block as makes them end together. */
+/* The page shows either shelves of albums and artists (genres.js) or this, as chosen with the button under
+   its banner (the image wall's) or in Settings; remembered per browser. Each artist's photo, 2 × 2 or 3 × 3 squares,
+   has that artist's albums of the genre around it, a square each, the most played nearest. Those clusters fill the
+   page from the top, the artists you play most first, fitted together so that no places stay empty. What's next to
+   what depends on all of them, so everything is read first; it's drawn a few blocks of rows at a time as you scroll. */
 const GMIX = {
-  ahead: 200, // fewer than this many of a kind left to place, and more to load: load them
-  huge: .5,   // the chance of a 3 × 3 artist in a block
-  random: .6, // how much of a block artists can take at random places; with more they're in a grid
-  tries: 12,
-  swap: 12,   // a mosaic of this many blocks has the far-off ones taken out of the page (windowing.js)
+  most: 6000,  // no more of each than this
+  at: 6,       // requests of 100 at once
+  large: 9,    // an artist with this many albums here is 3 × 3
+  down: 5,     // how many rows under the first with room an artist may go
+  few: 80,     // up to this many artists…
+  tries: 12,   // …are arranged so many times over, until nothing's left empty
+  rows: 6,     // rows in a block…
+  draw: 8,     // …and how many blocks are drawn at a time
+  swap: 12,    // a mosaic of this many blocks has the far-off ones taken out of the page (windowing.js)
 };
 const GenreView = { mosaic: lsGet("roonweb.genreview") === "mosaic", sizes: null };
-const GMIX_KINDS = ["artists", "albums"];
 
 /* ---------- the arrangement ---------- */
 
-// Artists in a grid of 2 × 2, at random places in it or (ordered) one after the other, and the albums in what's left.
-function mixGrid(cols, rows, artists, random, ordered) {
-  const cells = Array.from({ length: (cols / 2) * (rows / 2) }, (_, i) => ({ i, at: ordered ? i : random() }));
-  const taken = new Set(cells.sort((a, b) => a.at - b.at).slice(0, artists).map((c) => c.i)), tiles = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    if (!taken.has((r >> 1) * (cols / 2) + (c >> 1))) tiles.push({ r, c, w: 1, h: 1 });
-    else if (!(r % 2) && !(c % 2)) tiles.push({ r, c, w: 2, h: 2 });
+/** Clusters ({ artist, albums }: what's in them, artist null for albums without a photo to go round) and loose
+    albums (used to fill gaps, the rest at the end) on a page cols squares wide: { rows, tiles }, a tile being
+    { r, c, w, h, kind: "artists" | "albums", n } with n as given. */
+function mixLayout(cols, clusters, loose, random) {
+  let best = null;
+  for (let t = 0; t < (clusters.length > GMIX.few ? 1 : GMIX.tries) && !(best && !best.gaps); t++) {
+    const one = mixOnce(cols, clusters, loose, random);
+    if (!best || one.gaps < best.gaps) best = one;
   }
-  return tiles;
+  return best;
 }
-const mixArrange = (cols, rows, larger, random) => arrangeTiles(0, cols, rows, random, { larger: () => larger, tries: GMIX.tries });
-const mixSizes = (artists, huge) => [...Array(huge).fill([3, 3]), ...Array(artists - huge).fill([2, 2])];
-// The last block: everything that's left. Where it can't come out even, the last places stay empty.
-function lastMixBlock(cols, artists, albums, random) {
-  const squares = 4 * artists + albums, least = Math.max(artists ? 2 : 1, Math.ceil(squares / cols));
-  const filled = (tiles) => { let n = 0; return tiles.filter((t) => t.w > 1 || n++ < albums); }; // the first places
-  for (let rows = least; rows < least + 2; rows++) {
-    const empty = rows * cols - squares;
-    if (empty >= cols) break;
-    for (let k = 0; k < GMIX.tries * 3; k++) { // the empty places at the end of the last row, nothing after them
-      const all = mixArrange(cols, rows, mixSizes(artists, 0), random);
-      if (all && all.filter((t) => t.w === 1).slice(albums).every((t) => t.r === rows - 1 && t.c >= cols - empty)) return { rows, tiles: filled(all) };
+function mixOnce(cols, clusters, loose, random) {
+  const grid = [], tiles = [], pool = [...loose];
+  let top = 0, bottom = 0; // the first row with room, and the first with nothing in it
+  const row = (r) => grid[r] || (grid[r] = new Uint8Array(cols));
+  const free = (r, c) => r >= 0 && c >= 0 && c < cols && !(grid[r] && grid[r][c]);
+  const fits = (r, c, w, h) => { for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (!free(y, x)) return false; return true; };
+  const mark = (r, c, w, h, on) => { for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) row(y)[x] = on; };
+  // Would an artist still fit somewhere over this place? If not, it's a gap for an album
+  const roomy = (r, c) => fits(r, c, 2, 2) || fits(r, c - 1, 2, 2) || fits(r - 1, c, 2, 2) || fits(r - 1, c - 1, 2, 2);
+  const put = (t) => {
+    mark(t.r, t.c, t.w, t.h, 1);
+    tiles.push(t);
+    bottom = Math.max(bottom, t.r + t.h);
+    while (row(top).every(Boolean)) top++;
+  };
+  // n places for albums around a middle, near it, rather in gaps and beside what's there than out in the open
+  const around = (y, x, size, n) => {
+    const got = [], wide = size + 2 + Math.ceil(Math.sqrt(n)), reach = 2 + Math.ceil(n / cols) + size, from = Math.max(top, Math.floor(y) - reach), to = Math.max(Math.ceil(y) + reach, bottom + size + Math.ceil(n / cols)); // (rows with nothing in them for all of these)
+    let left = Math.max(0, Math.floor(x) - wide), right = Math.min(cols, Math.ceil(x) + wide + 1);
+    while (got.length < n) {
+      let best = null;
+      for (let r = from; r <= to; r++) for (let c = left; c < right; c++) {
+        if (!free(r, c)) continue;
+        const dy = r - y, dx = c - x, sides = !free(r - 1, c) + !free(r, c - 1) + !free(r, c + 1) + !free(r + 1, c);
+        const cost = dy * dy + dx * dx + dy * .4 - sides * (.45 + size * .2) - (roomy(r, c) ? 0 : 1.6);
+        if (!best || cost < best.cost) best = { cost, r, c };
+      }
+      if (!best) { left = 0; right = cols; continue; } // none so near; across the page there is
+      mark(best.r, best.c, 1, 1, 1);
+      got.push(best);
     }
+    for (const g of got) mark(g.r, g.c, 1, 1, 0);
+    return got;
+  };
+  const place = ({ artist, albums }) => {
+    const size = artist === null ? 0 : albums.length >= GMIX.large && cols >= 6 ? 3 : 2;
+    let best = null;
+    for (let r = top; r <= bottom && (r <= top + GMIX.down || !best); r++) for (let c = 0; c + (size || 1) <= cols; c++) {
+      if (!fits(r, c, size || 1, size || 1)) continue;
+      mark(r, c, size, size, 1);
+      const y = r + Math.max(0, size - 1) / 2, x = c + Math.max(0, size - 1) / 2, at = around(y, x, size, albums.length);
+      for (const g of at) mark(g.r, g.c, 1, 1, 1);
+      let score = (r - top) * 1.2 + random() * .8, end = r + size;
+      for (const g of at) { score += Math.hypot(g.r - y, g.c - x) / Math.sqrt(at.length); end = Math.max(end, g.r + 1); }
+      for (let k = top; k < end; k++) for (let x2 = Math.max(0, c - 5); x2 < Math.min(cols, c + size + 5); x2++) if (free(k, x2) && !roomy(k, x2)) score += 2.5;
+      for (const g of at) mark(g.r, g.c, 1, 1, 0);
+      mark(r, c, size, size, 0);
+      if (!best || score < best.score) best = { score, r, c, at };
+    }
+    if (size) put({ r: best.r, c: best.c, w: size, h: size, kind: "artists", n: artist });
+    best.at.forEach((g, i) => put({ r: g.r, c: g.c, w: 1, h: 1, kind: "albums", n: albums[i] }));
+  };
+  // Gaps nothing has gone into by now: a loose album
+  const fill = (to) => { for (let r = top; r < to && pool.length; r++) for (let c = 0; c < cols && pool.length; c++) if (free(r, c) && !roomy(r, c)) put({ r, c, w: 1, h: 1, kind: "albums", n: pool.shift() }); };
+  for (const cluster of clusters) {
+    place(cluster);
+    fill(bottom - 3);
   }
-  const tiles = filled(mixGrid(cols, 2 * Math.ceil(squares / cols / 2), artists, random, true));
-  return { rows: Math.max(...tiles.map((t) => t.r + t.h)), tiles };
+  for (let r = top; pool.length; r++) for (let c = 0; c < cols && pool.length; c++) if (free(r, c)) put({ r, c, w: 1, h: 1, kind: "albums", n: pool.shift() });
+  const gaps = closeGaps(tiles, cols, bottom, free, (r, c, w, h) => mark(r, c, w, h, 1));
+  return { rows: bottom, tiles, gaps };
 }
-/** The next block for a mosaic `cols` (an even number) across, or null when it has to wait for more to load.
-    left: how many are still to come, { artists, albums }; here: how many of those are loaded. */
-function mixBlock(cols, left, here, random) {
-  const whole = here.artists === left.artists && here.albums === left.albums, all = 4 * left.artists + left.albums;
-  if (!all) return null;
-  const rows = cols < 6 ? 6 : 4 + 2 * Math.floor(random() * 2), squares = cols * rows;
-  if (all < squares * 2) return whole ? lastMixBlock(cols, left.artists, left.albums, random) : null;
-  const share = (4 * left.artists) / all, most = Math.min(left.artists, squares / 4);
-  let artists = Math.min(most, Math.floor((share * squares) / 4 + random())); // (now and then one more, so that a few among hundreds of albums are spread out too)
-  artists = Math.max(artists, Math.ceil((squares - left.albums) / 4)); // too few albums for the rest
-  const huge = artists && cols >= 6 && share < GMIX.random - .1 && squares - 4 * artists >= 5 && random() < GMIX.huge ? 1 : 0;
-  const albums = squares - 4 * artists - 5 * huge;
-  if (artists > here.artists || albums > here.albums) return null;
-  const tiles = ((4 * artists + 5 * huge) / squares <= GMIX.random && mixArrange(cols, rows, mixSizes(artists, huge), random)) || null;
-  return tiles ? { rows, tiles } : { rows, tiles: mixGrid(cols, rows, artists, random) };
+// What's still empty with something under it: an artist beside it as wide or high as the gap grows into it, or else
+// an album. How many places are still empty after that
+function closeGaps(tiles, cols, bottom, free, mark) {
+  const at = new Map();
+  const note = (t) => { for (let y = t.r; y < t.r + t.h; y++) for (let x = t.c; x < t.c + t.w; x++) at.set(y * cols + x, t); };
+  tiles.forEach(note);
+  const grow = (t, r, c) => { // into the row or column that r, c is in
+    const across = c < t.c || c >= t.c + t.w, x = across ? c : t.c, y = across ? t.r : r, w = across ? 1 : t.w, h = across ? t.h : 1;
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (!free(j, i)) return false;
+    Object.assign(t, { r: Math.min(t.r, y), c: Math.min(t.c, x), ...(across ? { w: t.w + 1 } : { h: t.h + 1 }) });
+    mark(y, x, w, h);
+    note(t);
+    return true;
+  };
+  const covered = (r, c) => { while (++r < bottom) if (!free(r, c)) return true; return false; };
+  for (const kind of ["artists", "albums"]) for (let r = 0; r < bottom - 1; r++) for (let c = 0; c < cols; c++) {
+    if (!free(r, c) || !covered(r, c)) continue;
+    const near = [[r, c - 1], [r, c + 1], [r - 1, c], [r + 1, c]].filter(([, x]) => x >= 0 && x < cols).map(([y, x]) => at.get(y * cols + x));
+    near.some((t) => t && t.kind === kind && t.w * t.h < (kind === "albums" ? 2 : 12) && grow(t, r, c));
+  }
+  let gaps = 0;
+  for (let r = 0; r < bottom - 1; r++) for (let c = 0; c < cols; c++) if (free(r, c) && covered(r, c)) gaps++;
+  return gaps;
 }
 
 /* ---------- what's in it ----------
-   page.mix: { artists, albums: { rows, total, pics }, deep, cols, blocks, used }. pics: which rows have a picture,
-   in order (the others aren't in the mosaic; a line at the end says how many); used: how many of those are placed. */
+   page.mix: { artists, albums: { rows, total }, deep, clusters, loose, without, cols, blocks, shown }. In clusters and
+   loose, artists and albums are numbers in their rows. without: how many of each have no picture, and aren't in it. */
 
-const mixMore = (mix) => GMIX_KINDS.some((k) => mix[k].rows.length < mix[k].total);
-function addToMix(list, rows, total) {
-  rows.forEach((x, i) => { if (wallPicture(x)) list.pics.push(list.rows.length + i); });
-  list.rows.push(...rows);
-  list.total = rows.length ? Math.max(total, list.rows.length) : list.rows.length; // (nothing came: that was all)
+// Each artist with their albums, the most played first. An album of several goes with the first who's here; one whose
+// artist has no photo, with the others by the same name; alone, or a compilation, it's loose.
+function mixClusters(artists, albums) {
+  const key = (s) => plainMarks(clean(s || "")).trim().toLowerCase(), groups = new Map(), loose = [], without = { artists: 0, albums: 0 };
+  const known = new Map();
+  artists.forEach((x, i) => {
+    const k = key(x.title || x.name);
+    if (!wallPicture(x)) without.artists++;
+    if (known.has(k) && (wallPicture(artists[known.get(k)]) || !wallPicture(x))) return; // (twice in Roon: once)
+    known.set(k, i);
+  });
+  for (const [k, i] of known) groups.set(k, { artist: wallPicture(artists[i]) ? i : null, albums: [], plays: 0 });
+  albums.forEach((x, i) => {
+    if (!wallPicture(x)) return void without.albums++;
+    const by = clean(x.artist || x.subtitle || ""), names = [by, ...splitArtists(by)].map(key), k = names.find((n) => known.has(n)) || names[0];
+    if (!k || k === "various artists") return void loose.push(i);
+    if (!groups.has(k)) groups.set(k, { artist: null, albums: [], plays: 0 });
+    const g = groups.get(k);
+    g.albums.push(i);
+    g.plays += x.plays || 0;
+  });
+  const clusters = [];
+  for (const g of groups.values()) {
+    if (g.artist === null && g.albums.length < 2) loose.push(...g.albums);
+    else clusters.push(g);
+  }
+  for (const g of clusters) g.albums.sort((a, b) => (albums[b].plays || 0) - (albums[a].plays || 0));
+  return { clusters: clusters.sort((a, b) => b.plays - a.plays || b.albums.length - a.albums.length), loose, without };
+}
+// All of a genre's albums or artists: { rows, total }
+async function readMix(kind, genre, say) {
+  const block = (offset) => api(`/api/favourites?${new URLSearchParams({ kind, all: "1", sort: kind === "albums" ? "most_played" : "albums", asc: "0", genre, offset })}`);
+  const first = await block(0), total = first.total || 0, rows = [...first.rows], offsets = [];
+  for (let at = 100; at < Math.min(total, GMIX.most); at += 100) offsets.push(at);
+  say(rows.length, total);
+  for (let k = 0; k < offsets.length; k += GMIX.at) {
+    for (const r of await Promise.all(offsets.slice(k, k + GMIX.at).map(block))) rows.push(...r.rows);
+    say(rows.length, total);
+  }
+  return { rows, total };
 }
 async function loadMix(page) {
   if (page.mixBusy) return;
   page.mixBusy = true;
-  const mix = page.mix || { artists: { rows: [], total: 1, pics: [] }, albums: { rows: [], total: 1, pics: [] }, deep: true, cols: 0, blocks: [], used: { artists: 0, albums: 0 } };
-  const genre = clean(page.list.title), sorts = { artists: "albums", albums: "most_played" };
+  const genre = clean(page.list.title), got = {};
+  const say = (kind) => (n, of) => {
+    got[kind] = [n, of];
+    const el = cur() === page && $(".gm-progress"), sum = (i) => Object.values(got).reduce((a, x) => a + x[i], 0);
+    if (el && sum(1) > 600) el.textContent = `Reading ${fmtNum(sum(0))} of ${fmtNum(sum(1))} albums and artists`;
+  };
+  let deep = true, artists, albums;
   try {
-    const kinds = GMIX_KINDS.filter((k) => mix[k].rows.length < mix[k].total && mix[k].pics.length - mix.used[k] < GMIX.ahead);
-    const got = await Promise.all(kinds.map((kind) => api(`/api/favourites?${new URLSearchParams({ kind, all: "1", sort: sorts[kind], asc: "0", genre, offset: mix[kind].rows.length })}`)));
-    if (!page.mix && !got.some((r) => r.total > 0)) throw new Error("not in Deep Roon");
-    kinds.forEach((kind, i) => addToMix(mix[kind], got[i].rows, got[i].total));
-  } catch (e) {
-    if (page.mix) { for (const k of GMIX_KINDS) mix[k].total = mix[k].rows.length; toast(e.message); } // what's here stays
-    else { // without Deep Roon, or a genre it doesn't know: Roon's own lists of them
-      mix.deep = false;
-      const r = await api("/api/genre-shelves", { session: S.session, path: genrePathOf(page), all: true }).catch(() => ({}));
-      for (const k of GMIX_KINDS) addToMix(mix[k], r[k] || [], 0);
-    }
+    [artists, albums] = await Promise.all([readMix("artists", genre, say("artists")), readMix("albums", genre, say("albums"))]);
+    if (!artists.total && !albums.total) throw new Error("not in Deep Roon");
+  } catch { // without Deep Roon, or a genre it doesn't know: Roon's own lists of them
+    deep = false;
+    const r = await api("/api/genre-shelves", { session: S.session, path: genrePathOf(page), all: true }).catch(() => ({}));
+    [artists, albums] = ["artists", "albums"].map((k) => ({ rows: r[k] || [], total: r[`${k}_total`] || 0 }));
   }
-  page.mix = mix;
+  page.mix = { artists, albums, deep, ...mixClusters(artists.rows, albums.rows), cols: 0, blocks: [], shown: 0 };
   page.mixBusy = false;
-  if (cur() === page && $("#genreMosaic")) drawMix(page, false);
+  if (cur() === page && $("#genreMosaic")) drawMix(page, true);
 }
 
 /* ---------- on the page ---------- */
 
-const genreViewHTML = () => `<div class="seg gview" role="group" aria-label="Show albums and artists as">${[["shelves", "Shelves"], ["mosaic", "Mosaic"]].map(([v, name]) =>
-  `<button data-action="genre-view" data-view="${v}" aria-pressed="${(v === "mosaic") === GenreView.mosaic}">${name}</button>`).join("")}</div>`;
+const genreViewHTML = () => {
+  const on = GenreView.mosaic, label = on ? "Mosaic; show the shelves again" : "Show as a mosaic of artists and their albums";
+  return `<button class="fav-toggle wall-toggle${on ? " on" : ""}" data-action="genre-view" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon("wall")}</button>`;
+};
 function setGenreView(v) {
   GenreView.mosaic = v === "mosaic";
   lsSet("roonweb.genreview", v);
@@ -108,7 +202,7 @@ function renderGenreMosaic(page, subs) {
   $("#genreBar").innerHTML = `<div class="gpills" role="group" aria-label="Subgenres">${subs.map((s) =>
     `<button class="gpill" data-i="${page.items.indexOf(s)}"${s.subtitle ? ` title="${esc(clean(s.subtitle))}"` : ""}>${esc(clean(s.title))}</button>`).join("")}${
     subs.length ? `<button class="gpill gpill-more" data-action="genre-pills" hidden></button>` : ""}</div>${genreViewHTML()}`;
-  $("#genreBody").innerHTML = `<div id="genreMosaic"><div class="gmosaic"></div><p class="wall-end" hidden></p>${sentinelHTML("gmSentinel")}</div>`;
+  $("#genreBody").innerHTML = `<div id="genreMosaic"><div class="gmosaic"></div><p class="wall-end" hidden></p><p class="wall-end gm-progress"></p>${sentinelHTML("gmSentinel")}</div>`;
   fitPills(page);
   if (GenreView.sizes) GenreView.sizes.disconnect();
   GenreView.sizes = new ResizeObserver(() => { fitPills(page); fitMix(page); });
@@ -135,72 +229,70 @@ function fitPills(page) {
 }
 
 function mixColumns(mix, el) {
-  const width = wallWidth(el) || 1200, few = mixMore(mix) ? 0 : (4 * mix.artists.pics.length + mix.albums.pics.length) / WALL.mix; // a small genre has larger squares
-  const cols = wallColumns(width, Math.max(360, roomBelow(el).height), parseFloat(getComputedStyle(el).rowGap) || 8, few);
-  return Math.max(4, cols + (cols % 2));
+  const width = wallWidth(el) || 1200, squares = mix.clusters.reduce((n, g) => n + (g.artist === null ? 0 : 4) + g.albums.length, mix.loose.length); // a small genre has larger squares
+  return Math.max(4, wallColumns(width, Math.max(360, roomBelow(el).height), parseFloat(getComputedStyle(el).rowGap) || 8, squares / WALL.mix));
 }
-// The blocks that can be laid out with what's loaded; returns the new ones.
-function layMix(page) {
-  const { mix } = page, added = [];
+// Rows in blocks, a tile in the one its top is in: it may hang over into the next
+function layMix(page, cols) {
+  const { mix } = page;
   page.seed = page.seed || 1 + Math.floor(Math.random() * 1e9); // the same mosaic on the way back
-  for (;;) {
-    const here = {}, left = {};
-    for (const k of GMIX_KINDS) { here[k] = mix[k].pics.length - mix.used[k]; left[k] = here[k] + mix[k].total - mix[k].rows.length; }
-    const b = mixBlock(mix.cols, left, here, seededRandom(page.seed + (mix.blocks.length + 1) * 7919));
-    if (!b) return added;
-    for (const t of b.tiles) { t.kind = t.w > 1 ? "artists" : "albums"; t.n = mix[t.kind].pics[mix.used[t.kind]++]; }
-    mix.blocks.push(b);
-    added.push(b);
-  }
+  const { rows, tiles } = mixLayout(cols, mix.clusters, mix.loose, seededRandom(page.seed));
+  const blocks = Array.from({ length: Math.ceil(rows / GMIX.rows) }, (_, i) => ({ rows: Math.min(GMIX.rows, rows - i * GMIX.rows), tiles: [] }));
+  for (const t of tiles) blocks[Math.floor(t.r / GMIX.rows)].tiles.push(t);
+  Object.assign(mix, { cols, blocks, tiles });
 }
 function mixTileHTML(mix, t, side) {
-  const x = mix[t.kind].rows[t.n], artist = t.kind === "artists", name = clean(x.title || x.name);
+  const x = mix[t.kind].rows[t.n], artist = t.kind === "artists", name = clean(x.title || x.name), long = Math.max(t.w, t.h);
   const by = artist ? "" : clean(x.artist || x.subtitle || ""), src = (w) => (x.image_key ? img(x.image_key, w) : thumb(x.image_src, w));
-  return `<button class="wt${artist ? " gm-artist" : ""}" data-action="genre-mosaic-open" data-kind="${t.kind}" data-n="${t.n}" style="${wallArea(t)};--s:${t.w}" aria-label="${esc(by ? `${name} by ${by}` : name)}">`
-    + `<img loading="lazy" decoding="async" data-optional alt="" src="${esc(src(400))}" srcset="${esc([256, 400, 640, 1280].map((w) => `${src(w)} ${w}w`).join(", "))}" sizes="${Math.ceil(side * t.w * (artist ? 1.35 : 1))}px">`
+  return `<button class="wt${artist ? " gm-artist" : ""}" data-action="genre-mosaic-open" data-kind="${t.kind}" data-n="${t.n}" style="${wallArea({ ...t, r: t.r % GMIX.rows })};--s:${Math.min(3, t.w)}" aria-label="${esc(by ? `${name} by ${by}` : name)}">`
+    + `<img loading="lazy" decoding="async" data-optional alt="" src="${esc(src(400))}" srcset="${esc([256, 400, 640, 1280].map((w) => `${src(w)} ${w}w`).join(", "))}" sizes="${Math.ceil(side * long * (artist ? 1.35 : 1))}px">`
     + `<span class="wt-name"><b>${esc(name)}</b>${by ? `<span>${esc(by)}</span>` : ""}</span></button>`;
 }
-// All of it, or (all: false) what was loaded since, at the end.
+// All that's been drawn before (at least the first blocks), or (all: false) the next few, at the end.
 function drawMix(page, all) {
   const el = $(".gmosaic"), { mix } = page;
   if (!el || !mix) return;
-  // (A genre that turns out to be small, now that all of it is here, keeps its squares: only at first are they chosen)
-  const cols = mix.cols && !all ? mix.cols : mixColumns(mix, el);
-  if (cols !== mix.cols) { Object.assign(mix, { cols, blocks: [], used: { artists: 0, albums: 0 } }); all = true; }
-  const added = layMix(page), side = (wallWidth(el) || 1200) / mix.cols;
-  const html = (all ? mix.blocks : added).map((b) => `<div class="wblock" style="height:calc(${b.rows} * (var(--sq) + var(--g)) - var(--g))">${b.tiles.map((t) => mixTileHTML(mix, t, side)).join("")}</div>`).join("");
+  $(".gm-progress").hidden = true;
+  if (all) {
+    const cols = mixColumns(mix, el);
+    if (cols !== mix.cols) layMix(page, cols);
+  }
+  const from = all ? 0 : mix.shown, side = (wallWidth(el) || 1200) / mix.cols;
+  mix.shown = Math.min(mix.blocks.length, all ? Math.max(mix.shown, GMIX.draw) : mix.shown + GMIX.draw);
+  const html = mix.blocks.slice(from, mix.shown).map((b) => `<div class="wblock" style="height:calc(${b.rows} * (var(--sq) + var(--g)) - var(--g))">${b.tiles.map((t) => mixTileHTML(mix, t, side)).join("")}</div>`).join("");
   if (all) {
     windowing.reset();
     el.style.setProperty("--n", mix.cols);
     el.innerHTML = html;
   } else el.insertAdjacentHTML("beforeend", html);
   windowing.watch(el, GMIX.swap);
-  const more = mixMore(mix), end = $("#genreMosaic .wall-end");
+  const more = mix.shown < mix.blocks.length, end = $("#genreMosaic .wall-end");
   if (!more) {
-    const without = GMIX_KINDS.map((k) => [mix[k].rows.length - mix[k].pics.length, k.slice(0, -1)]).filter(([n]) => n).map(([n, what]) => `${fmtNum(n)} ${what}${n === 1 ? "" : "s"}`);
-    end.hidden = mix.blocks.length > 0 && !without.length;
-    end.textContent = without.length ? `Not in the mosaic: ${without.join(" and ")} without a picture.` : "No albums or artists here.";
+    const count = (of) => ["artists", "albums"].map((k) => [of(k), k.slice(0, -1)]).filter(([n]) => n > 0).map(([n, what]) => `${fmtNum(n)} ${what}${n === 1 ? "" : "s"}`).join(" and ");
+    const without = count((k) => mix.without[k]), rest = count((k) => mix[k].total - mix[k].rows.length);
+    end.textContent = [without && `Not in the mosaic: ${without} without a picture.`, rest && `${rest} more in this genre.`].filter(Boolean).join(" ") || "No albums or artists here.";
+    end.hidden = mix.blocks.length > 0 && !without && !rest;
   }
-  pager.added(page, "#gmSentinel", () => loadMix(page), more);
+  pager.added(page, "#gmSentinel", () => drawMix(page, false), more);
 }
 // Another width: more or fewer squares across, with what was at the top of the screen staying there.
 function fitMix(page) {
   const el = $(".gmosaic"), { mix } = page;
   if (cur() !== page || !el || !mix || !wallWidth(el) || mixColumns(mix, el) === mix.cols) return;
   const top = () => el.getBoundingClientRect().top - view.getBoundingClientRect().top, step = () => (wallWidth(el) + 8) / mix.cols;
-  const find = (is) => { let row = 0; for (const b of mix.blocks) { const t = b.tiles.find((x) => is(x, row + x.r)); if (t) return { t, row: row + t.r }; row += b.rows; } return null; };
-  const down = -top(), at = down > 0 && find((t, row) => row * step() >= down);
+  const down = -top(), first = down > 0 && mix.tiles.filter((t) => t.r * step() >= down).sort((a, b) => a.r - b.r || a.c - b.c)[0];
+  layMix(page, mixColumns(mix, el));
+  const now = first && mix.tiles.find((t) => t.kind === first.kind && t.n === first.n);
+  if (now) mix.shown = Math.max(mix.shown, Math.ceil(now.r / GMIX.rows) + 3);
   drawMix(page, true);
-  const now = at && find((t) => t.kind === at.t.kind && t.n === at.t.n);
-  if (now) view.scrollTop += top() + now.row * step();
+  if (now) view.scrollTop += top() + now.r * step();
 }
 
 Object.assign(ACTIONS, {
-  "genre-view": (a) => {
-    if ((a.dataset.view === "mosaic") === GenreView.mosaic) return;
-    setGenreView(a.dataset.view);
+  "genre-view": () => {
+    setGenreView(GenreView.mosaic ? "shelves" : "mosaic");
     renderGenreBody(cur());
-    view.querySelector(`.gview [data-view="${a.dataset.view}"]`).focus({ preventScroll: true });
+    $("#genreBar .wall-toggle").focus({ preventScroll: true });
   },
   "genre-pills": () => {
     const page = cur(), first = view.querySelector(".gpill[hidden]");

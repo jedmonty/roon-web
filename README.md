@@ -129,7 +129,7 @@ None of these needs a restart. The **Settings** page (the cog beside the logo) l
 | **Banner size** on album and artist pages | Small button in the banner's bottom-right corner | Full, 35% smaller, half that; albums and artists each keep their own |
 | **Review / Biography** on album and artist pages | *Review* or *Biography* button at the start of the genre row | Shown or folded away (folded at first); albums and artists each keep their own |
 | **Allow wide screen layouts** | Settings page | On (at first): album and artist pages show a large cover or photo beside the list when the window has room (at least 1200 pixels wide, and 4:3 or wider). Off: always the normal layout |
-| **A genre's page** | *Shelves / Mosaic* switch under its banner | Shelves of albums and artists (at first), or a mosaic of both |
+| **A genre's page** | Mosaic button under its banner | Shelves of albums and artists (at first), or a mosaic of both |
 | **Genre photos** | Settings page | Black and white (at first), violet, warm, faded colour or full colour: on the Genres page, in *Genres for you* and at the top of a genre's page |
 | **Large cover or photo** in the wide screen layout | Small button in the bottom-right corner of the cover or photo on album and artist pages | A large picture on the right half of the page (at first), on the left half, or the normal page; albums and artists each keep their own |
 | **Large photo changes** in the wide screen layout | Settings page | On (at first): an artist's large photo changes every 10 seconds between Roon's own and a mosaic of others. Off: always Roon's own |

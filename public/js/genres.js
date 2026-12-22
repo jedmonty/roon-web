@@ -25,7 +25,7 @@ function renderGenrePage(page) {
     <section class="genre-hero">
       <div class="gh-inner">
         <div class="gh-kicker">${parent ? `Subgenre of ${esc(parent)}` : "Genre"}</div>
-        <h1 class="gh-title">${esc(title).replaceAll("/", "/<wbr>")}</h1>
+        <div class="gh-titlerow"><h1 class="gh-title">${esc(title).replaceAll("/", "/<wbr>")}</h1><span id="genreView"></span></div>
         <div class="gh-foot">${playItem ? playButtonsHTML() : ""}${page.list.subtitle ? `<div class="gh-sub">${esc(clean(page.list.subtitle))}</div>` : ""}</div>
       </div>
       <div class="gh-pics"><div class="gh-back"></div><div class="gh-photo" aria-hidden="true"></div><div class="gh-tiles"></div></div>
@@ -55,9 +55,10 @@ function renderGenreBody(page) {
   const subs = page.items.filter((i) => i.hint === "list" && !/^(artists|albums)$/i.test(i.title));
   pager.stop();
   windowing.reset();
+  $("#genreView").innerHTML = genreViewHTML();
   if (GenreView.mosaic) return renderGenreMosaic(page, subs);
   if (GenreView.sizes) GenreView.sizes.disconnect();
-  $("#genreBar").innerHTML = genreViewHTML();
+  $("#genreBar").innerHTML = "";
   $("#genreBody").innerHTML = `<div id="genreShelves"><div class="spinner"></div></div>
     ${subs.length ? `<section class="shelf">
         <div class="shelf-head"><h2>Subgenres</h2></div>

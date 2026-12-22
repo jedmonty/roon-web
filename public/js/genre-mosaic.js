@@ -2,8 +2,8 @@
 // Roon Web: a genre's page as a mosaic: its artists, large, among its albums, with the subgenres above it.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
-/* The page shows either shelves of albums and artists (genres.js) or this, as chosen with the button under
-   its banner (the image wall's) or in Settings; remembered per browser. Each artist's photo, 2 × 2 or 3 × 3 squares,
+/* The page shows either shelves of albums and artists (genres.js) or this, as chosen with the button beside
+   its name (the image wall's) or in Settings; remembered per browser. Each artist's photo, 2 × 2 or 3 × 3 squares,
    has that artist's albums of the genre around it, a square each, the most played nearest. Those clusters fill the
    page from the top, the artists you play most first, fitted together so that no places stay empty. What's next to
    what depends on all of them, so everything is read first; it's drawn a few blocks of rows at a time as you scroll. */
@@ -199,9 +199,8 @@ function setGenreView(v) {
   lsSet("roonweb.genreview", v);
 }
 function renderGenreMosaic(page, subs) {
-  $("#genreBar").innerHTML = `<div class="gpills" role="group" aria-label="Subgenres">${subs.map((s) =>
-    `<button class="gpill" data-i="${page.items.indexOf(s)}"${s.subtitle ? ` title="${esc(clean(s.subtitle))}"` : ""}>${esc(clean(s.title))}</button>`).join("")}${
-    subs.length ? `<button class="gpill gpill-more" data-action="genre-pills" hidden></button>` : ""}</div>${genreViewHTML()}`;
+  $("#genreBar").innerHTML = !subs.length ? "" : `<div class="gpills" role="group" aria-label="Subgenres">${subs.map((s) =>
+    `<button class="gpill" data-i="${page.items.indexOf(s)}"${s.subtitle ? ` title="${esc(clean(s.subtitle))}"` : ""}>${esc(clean(s.title))}</button>`).join("")}<button class="gpill gpill-more" data-action="genre-pills" hidden></button></div>`;
   $("#genreBody").innerHTML = `<div id="genreMosaic"><div class="gmosaic"></div><p class="wall-end" hidden></p><p class="wall-end gm-progress"></p>${sentinelHTML("gmSentinel")}</div>`;
   fitPills(page);
   if (GenreView.sizes) GenreView.sizes.disconnect();
@@ -292,7 +291,7 @@ Object.assign(ACTIONS, {
   "genre-view": () => {
     setGenreView(GenreView.mosaic ? "shelves" : "mosaic");
     renderGenreBody(cur());
-    $("#genreBar .wall-toggle").focus({ preventScroll: true });
+    $("#genreView .wall-toggle").focus({ preventScroll: true });
   },
   "genre-pills": () => {
     const page = cur(), first = view.querySelector(".gpill[hidden]");

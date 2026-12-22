@@ -24,7 +24,7 @@ async function boot(t, { albums = 250, artists = 40, genre = "Pop/Rock", storage
   c.click('[data-action="nav"][data-id="genres"]');
   await c.until(() => c.$$(".genre-grid .tile").length === 7);
   c.click(`.genre-grid .tile[data-genre="${genre}"]`);
-  await c.until(() => c.text(".gh-title") === genre && c.$("#genreBar .wall-toggle"));
+  await c.until(() => c.text(".gh-title") === genre && c.$("#genreView .wall-toggle"));
   return Object.assign(c, { asked });
 }
 const label = (e) => e.querySelector("b").textContent;
@@ -88,13 +88,14 @@ test("the mosaic button turns the shelves into the mosaic and back, and it's rem
   const c = await boot(t, { storage: {} });
   await c.until(() => c.$("#genreShelves .shelf"));
   assert.equal(c.$(".gmosaic"), null, "shelves at first");
-  assert.equal(c.$("#genreBar .wall-toggle").getAttribute("aria-pressed"), "false");
-  c.click("#genreBar .wall-toggle");
+  assert.equal(c.$("#genreView .wall-toggle").getAttribute("aria-pressed"), "false");
+  assert.ok(c.$(".genre-hero .gh-title + #genreView"), "beside the name, in the banner");
+  c.click("#genreView .wall-toggle");
   await c.until(() => c.$(".gmosaic .wt"));
   assert.equal(c.$("#genreShelves"), null);
   assert.equal(c.window.localStorage.getItem("roonweb.genreview"), "mosaic");
-  assert.equal(c.$("#genreBar .wall-toggle").getAttribute("aria-pressed"), "true");
-  c.click("#genreBar .wall-toggle");
+  assert.equal(c.$("#genreView .wall-toggle").getAttribute("aria-pressed"), "true");
+  c.click("#genreView .wall-toggle");
   assert.ok(c.$("#genreShelves .shelf") && c.$(".subgenres .subg"), "straight away");
 });
 

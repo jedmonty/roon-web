@@ -776,6 +776,11 @@ button.sr-name { text-align: left; }
 .gh-inner button { pointer-events: auto; }
 .gh-kicker { font-size: 12px; letter-spacing: .6px; text-transform: uppercase; text-shadow: 0 1px 6px rgba(0,0,0,.5); }
 .gh-title { font: 600 clamp(34px, 3.4vw, 46px)/1.04 var(--serif); margin: 3px 0 14px; overflow-wrap: anywhere; text-shadow: 0 2px 16px rgba(0,0,0,.35); }
+.gh-titlerow { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.gh-titlerow .gh-title { min-width: 0; margin-bottom: 0; }
+.gh-titlerow .fav-toggle { margin-top: 6px; color: rgba(255,255,255,.85); filter: drop-shadow(0 1px 4px rgba(0,0,0,.5)); }
+.gh-titlerow .fav-toggle:hover { background: rgba(255,255,255,.16); color: #fff; }
+.gh-titlerow .fav-toggle.on { color: #b8b2ff; }
 .gh-foot { display: flex; flex-wrap: wrap-reverse; align-items: center; gap: 8px 14px; } /* the counts beside Play now, or above it on a narrow photo */
 .gh-sub { flex: 1 1 86px; min-width: 0; text-wrap: balance; font-size: 13px; line-height: 1.35; opacity: .92; text-shadow: 0 1px 6px rgba(0,0,0,.5); }
 .shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 40px 0 18px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
@@ -792,11 +797,11 @@ button.sr-name { text-align: left; }
 .strip-card.round { text-align: center; }
 .strip-card.round .art { border-radius: 50%; display: grid; place-items: center; }
 .strip-card.round .art.placeholder::after { content: none; }
-/* Under the banner: the switch between shelves and mosaic, and in the mosaic the subgenres before it */
-.genre-bar { display: flex; align-items: flex-start; justify-content: flex-end; gap: 10px 24px; margin: 16px 0 12px; }
-#genreBar .wall-toggle { margin: -3px -8px -3px 0; }
+/* Under the banner: in the mosaic, the subgenres before it */
+.genre-bar { margin: 16px 0 12px; }
+.genre-bar:empty { margin: 16px 0 0; }
 #genreShelves > .shelf:first-child .shelf-head { margin-top: 8px; }
-.gpills { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.gpills { display: flex; flex-wrap: wrap; gap: 8px; }
 .gpill { max-width: 100%; height: 34px; padding: 0 14px; border-radius: 17px; background: var(--card); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gpill:hover { background: var(--line); }
 .gpill-more { background: none; color: var(--accent); font-weight: 700; }
@@ -813,7 +818,6 @@ button.sr-name { text-align: left; }
   .gh-inner { padding: 40px 16px 16px; }
   .gh-inner .split button { padding: 0 14px; white-space: nowrap; } /* on one line beside a narrow photo too */
   .gh-inner .split button + button { padding: 0 10px; }
-  .genre-bar { column-gap: 8px; }
   .strip { grid-auto-columns: 42%; gap: 14px; }
   .shelf-head .snav { display: none; }
 }

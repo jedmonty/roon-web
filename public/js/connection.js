@@ -91,7 +91,7 @@ Object.assign(ON_MESSAGE, {
     S.core = msg.core;
     renderStatus();
     if (msg.paired) setTimeout(checkDeep, 8000); // give deep-roon time to start and pair
-    if (changed) { Home.stats = null; refreshCurrent(); }
+    if (changed) { queueAsked = null; Home.stats = null; refreshCurrent(); }
     else if (!S.paired) render();
   },
   // Every zone, whenever any of them changes
@@ -100,6 +100,7 @@ Object.assign(ON_MESSAGE, {
     pickZone();
     syncSeek();
     renderPlayer();
+    keepQueueComing();
     renderQueue(); // shuffle/repeat state shown in the queue panel
     if (cur() && cur().kind === "home") renderHomeZones();
     showChoices(); // the zones listed on Settings
@@ -133,10 +134,22 @@ function setZone(id, silent) {
   NowPlaying.queue = { zoneId: null, items: null };
   syncSeek();
   if (!silent) renderPlayer();
-  if (!$("#queueDrawer").hidden || !$("#nowPlaying").hidden) requestQueue();
+  if (queueShowing()) requestQueue();
   if (cur() && cur().kind === "home") renderHomeZones();
 }
-function requestQueue() { if (S.zoneId) wsSend({ type: "queue", zone_id: S.zoneId }); }
+const queueShowing = () => !$("#queueDrawer").hidden || !$("#nowPlaying").hidden;
+// The connector goes on sending the queue of the zone asked for last, until it or the Core restarts.
+let queueAsked = null; // { sock, zoneId }
+function requestQueue() {
+  if (!S.zoneId) return;
+  wsSend({ type: "queue", zone_id: S.zoneId });
+  queueAsked = { sock: ws, zoneId: S.zoneId };
+}
+// Ask again if it was before a restart (the docked queue can be open for days).
+function keepQueueComing() {
+  if (!zone()) queueAsked = null;
+  else if (queueShowing() && !(queueAsked && queueAsked.sock === ws && queueAsked.zoneId === S.zoneId)) requestQueue();
+}
 
 function syncSeek() {
   if (Player.keySeek) return; // a keyboard seek is on its way (player.js): keep showing where it goes

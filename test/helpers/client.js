@@ -42,6 +42,7 @@ function fakeContext() {
  * @param {object} [o.storage]  localStorage entries to start with
  * @param {object} [o.status]   first "status" message (default: paired)
  * @param {Array}  [o.zones]    first "zones" message
+ * @param {Function} [o.media] which media queries match, e.g. (q) => /1800px/.test(q) (default: none); once its answers change, call mediaChanged()
  * @param {string} [o.url]      page address (default: served by the connector)
  * @param {string} [o.server]   a running test connector; calls without a route go there
  */
@@ -57,7 +58,8 @@ async function bootClient(o = {}) {
 
   w.localStorage.clear(); // jsdom shares storage between pages of the same origin: start each test clean
   for (const [k, v] of Object.entries(o.storage || {})) w.localStorage.setItem(k, v);
-  w.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  const mediaListeners = [];
+  w.matchMedia = (q) => ({ get matches() { return this.set ?? !!(o.media && o.media(q)); }, set matches(v) { this.set = v; }, media: q, addEventListener(_, f) { mediaListeners.push(f); }, removeEventListener() {}, addListener() {}, removeListener() {} });
   w.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
   w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   w.HTMLCanvasElement.prototype.getContext = function () { return this.__ctx || (this.__ctx = fakeContext()); };
@@ -159,6 +161,7 @@ async function bootClient(o = {}) {
       return el;
     },
     text: (sel) => (w.document.querySelector(sel) || {}).textContent || "",
+    mediaChanged: () => mediaListeners.forEach((f) => f({})),
     /** Close the page: answers still on their way are dropped, then work already running settles. */
     close: async () => { if (closed) return; closed = true; await tick(20); w.close(); },
   };

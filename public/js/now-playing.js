@@ -21,7 +21,7 @@ const NowPlaying = {
 // drawer: the queue panel's list, which starts with the playing track (marked), and has
 // a handle and a ✕ on each row after it (queue-edit.js). Now Playing's has only what's next.
 function queueItemsHTML(items, limit, drawer = false) {
-  if (items == null) return `<div class="spinner"></div>`;
+  if (items == null) return S.zoneId ? `<div class="spinner"></div>` : `<div class="empty"><p>No zone selected.</p></div>`;
   if (!items.length) return `<div class="empty"><p>The queue is empty.</p></div>`;
   return items.slice(0, limit).map((q, idx) => {
     const row = `<button class="qitem${drawer && idx === 0 ? " current" : ""}" data-qid="${esc(q.queue_item_id)}">
@@ -78,8 +78,32 @@ async function clearQueue() {
     toast("Queue cleared", r.undo);
   } catch (e) { toast(e.message); }
 }
+/* In a wide window (a computer's, maximised, or larger) the queue is docked: a column of its own beside the page,
+   until it's closed, which is remembered. Elsewhere, and over Now Playing (which has its own list of what's
+   next), it's a drawer over the page that opens when asked for. */
+const QueueDock = { on: lsGet("roonweb.queuedock") !== "off", wide: matchMedia("(min-width: 1800px)") }; // (app.css's rules for .queue-docked count on that width)
+const canDockQueue = () => QueueDock.wide.matches && !document.body.classList.contains("np-showing");
+const queueDocked = () => document.body.classList.contains("queue-docked");
 function setQueueOpen(open) {
+  if (canDockQueue() && QueueDock.on !== open) { QueueDock.on = open; lsSet("roonweb.queuedock", open ? "on" : "off"); }
+  showQueue(open);
+}
+// The window got wide enough or too narrow, or Now Playing opened or closed over the page.
+function syncQueueDock() {
+  if (canDockQueue()) showQueue(QueueDock.on);
+  else if (queueDocked()) showQueue(false);
+  showChoices(); // Settings has it too, greyed out in a narrow window
+}
+QueueDock.wide.addEventListener("change", syncQueueDock);
+function showQueue(open) {
+  const dock = open && canDockQueue(), was = queueDocked();
+  if (QueueEdit.drag) endQueueDrag(false);
   $("#queueDrawer").hidden = !open;
+  document.body.classList.toggle("queue-docked", dock);
+  if (dock !== was) {
+    renderPlayer(); // its queue button is lit while it's docked
+    window.dispatchEvent(new Event("resize")); // the page has another width now
+  }
   if (open) { QueueEarlier.askedFor = null; requestQueue(); renderQueue(); }
   renderTabs(); // phones: the Queue tab (tabs.js)
 }
@@ -127,6 +151,7 @@ function openNowPlaying(o = {}) {
   $("#nowPlaying").hidden = false;
   if (NowPlaying.heart && !NowPlaying.heart.busy) NowPlaying.heart = null; // it may have changed in a Roon app
   document.body.classList.add("np-showing"); // the bar's track info repeats what's on screen: hide it
+  syncQueueDock();
   readColors(); // the bar is dark now, and its seek bar is drawn with the bar's colours
   requestQueue();
   renderNowPlaying();
@@ -144,6 +169,7 @@ function closeNowPlaying(o = {}) {
   if ($("#nowPlaying").hidden) return;
   $("#nowPlaying").hidden = true;
   document.body.classList.remove("np-showing", "np-cover-in-bar");
+  syncQueueDock();
   readColors();
   tick();
   stopSlideshow(); stopAmbient();

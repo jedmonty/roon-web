@@ -45,6 +45,7 @@ readColors();
 renderNav();
 renderStatus();
 renderPlayer();
+syncQueueDock(); // now-playing.js
 document.fonts && document.fonts.ready.then(tick);
 refusedHere().then((no) => { if (!no) start(); });
 // Lets the page be installed as an app (see sw.js). Needs https or localhost.

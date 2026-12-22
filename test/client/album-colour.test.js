@@ -89,7 +89,7 @@ test("it can be turned off, and that's remembered", async (t) => {
 });
 
 test("the pinned headings have the page's own background, so the colour goes on through them (CSS)", () => {
-  const rule = /\n  :root :is\(\.main, ([^{]*)\) \{\s*background: ([^;]*);/.exec(css); // (:root: it wins over each heading's own rule, wherever that is)
+  const rule = /\n  :root :is\(main, ([^{]*)\) \{\s*background: ([^;]*);/.exec(css); // (:root: it wins over each heading's own rule, wherever that is)
   assert.match(rule[2], /var\(--wash\), transparent\) fixed, .*var\(--wash\), transparent\) fixed, var\(--bg\)$/);
   const pinned = [...css.matchAll(/\n([^\n{]+) \{ position: sticky; top: [^;]+;[^}]*background: var\(--bg\)/g)].map((m) => m[1]);
   assert.ok(pinned.length >= 4, "found them");

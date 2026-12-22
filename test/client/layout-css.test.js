@@ -57,7 +57,7 @@ test("Playlists and Folders use widths up to 2200px, as does History's table; Ho
 
 test("a wide window: the page's title, buttons and filter box sit in the top bar, beside the search box and past the back and forward buttons", () => {
   const wide = /\n@media \(min-width: 1200px\) \{\n  \.topbar([\s\S]*?)\n\}/.exec(css)[1];
-  assert.match(wide, /\.page > :is\(\.home-head, \.title-row, \.page-title\) \{\s*position: fixed; top: 0; left: calc\(var\(--side-w\) \+ 24px\); right: 304px; height: 56px;/);
+  assert.match(wide, /\.page > :is\(\.home-head, \.title-row, \.page-title\) \{\s*position: fixed; top: 0; left: calc\(var\(--side-w\) \+ 24px\); right: calc\(304px \+ var\(--dock-w\)\); height: 56px;/);
   assert.match(wide, /\.main:has\(\.back-btn:not\(\[hidden\]\)\) \.page > :is\([^{]*\{ left: calc\(var\(--side-w\) \+ 112px\); \}/);
   assert.match(wide, /\.lib-filter \{[^}]*flex: 0 1000 260px;/, "the filter box gives way before the title is cut short");
   assert.match(wide, /\.topbar-title \{ visibility: hidden; \}/, "the title isn't there twice");

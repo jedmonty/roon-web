@@ -385,7 +385,7 @@ function renderPlayer() {
     b("previous", "prev", "Previous", { disabled: !z || !z.is_previous_allowed }),
     b("playpause", playing ? "pause" : "play", playing ? "Pause" : "Play", { cls: "main", disabled: !canPlayPause }),
     b("next", "next", "Next", { disabled: !z || !z.is_next_allowed }),
-    b("queue", "queue", "Queue", { cls: "small", action: "queue", disabled: !z }),
+    b("queue", "queue", "Queue", { cls: "small", action: "queue", toggle: QueueDock.wide.matches, on: queueDocked(), disabled: !z }),
   ].join(""));
 
   const outputs = z ? z.outputs || [] : [];

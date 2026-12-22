@@ -25,6 +25,7 @@
   --sans: "Lato", system-ui, -apple-system, "Segoe UI", sans-serif;
   --side-w: 210px;
   --player-h: 88px;
+  --dock-w: 0px; /* the queue, docked beside the page: wide windows only */
   --tabs-h: 0px; /* the tabs under the player bar: phones only */
   color-scheme: light;
 }
@@ -161,7 +162,7 @@ svg { display: block; flex: none; }
   .topbar { padding-right: 24px; }
   .page:has(> :is(.home-head, .title-row, .page-title)) { margin: 0; padding: 0 24px 48px; }
   .page > :is(.home-head, .title-row, .page-title) {
-    position: fixed; top: 0; left: calc(var(--side-w) + 24px); right: 304px; height: 56px; z-index: 5; margin: 0;
+    position: fixed; top: 0; left: calc(var(--side-w) + 24px); right: calc(304px + var(--dock-w)); height: 56px; z-index: 5; margin: 0;
   }
   .page > :is(.home-head, .title-row) { display: flex; flex-wrap: nowrap; align-items: center; }
   .page > .page-title, .page > :is(.home-head, .title-row) > .page-title {
@@ -180,7 +181,7 @@ svg { display: block; flex: none; }
 /* The album's colour. The pinned headings have the page's own background, fixed to the window like its own, so the
    colour goes on through them. (Touch screens can't do that, and have it in the player bar only.) */
 @media (min-width: 821px) and (hover: hover) {
-  :root :is(.main, .fsortbar, .fsec, .ftable .fhead, .htable .hhead) {
+  :root :is(main, .fsortbar, .fsec, .ftable .fhead, .htable .hhead) {
     background: radial-gradient(60vw 460px at 32% -40px, var(--wash), transparent) fixed, radial-gradient(45vw 340px at 92% -60px, var(--wash), transparent) fixed, var(--bg);
   }
 }
@@ -1372,6 +1373,27 @@ body.np-showing .player button:not([disabled]) { cursor: pointer; }
   position: fixed; right: 0; top: 0; bottom: calc(var(--player-h) + var(--tabs-h)); width: min(400px, 100vw); z-index: 40;
   background: var(--raise); box-shadow: var(--shadow); display: flex; flex-direction: column; border-left: 1px solid var(--line);
 }
+/* Docked beside the page (now-playing.js), in a window of 1800px or more: as the sidebar on the other side */
+body.queue-docked { --dock-w: 340px; }
+main { margin-right: var(--dock-w); } /* (not .main: the play button has that class too) */
+.queue-docked .drawer { width: var(--dock-w); z-index: 4; background: var(--side); box-shadow: none; }
+.queue-docked .q-earlier-head { background: var(--side); }
+.queue-docked .drawer-head { height: 56px; padding: 0 12px 0 20px; border-bottom: 0; }
+.queue-docked .queue-tools { padding-top: 0; }
+.queue-docked .queue-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.queue-docked .qtool { background: none; padding: 0 9px; }
+.queue-docked .qtool:not([disabled], .on, .armed):hover { background: var(--line); }
+.queue-docked .qtool.on { background: var(--accent-fill); }
+.queue-docked .qtool.armed { background: var(--danger); }
+.queue-docked .qtool:not(.clear) span { display: none; } /* what it is shows on pointing at it (Clear says so: a second ✕ under the one that closes the queue would be a trap) */
+/* The page is 340px narrower than the window: as many covers in a strip as a window that much smaller has */
+@media (min-width: 1800px) { .queue-docked :is(.home, .genre-page) .strip { --n: 6; } }
+@media (min-width: 1915px) { .queue-docked :is(.home, .genre-page) .strip { --n: 7; } }
+@media (min-width: 2085px) { .queue-docked :is(.home, .genre-page) .strip { --n: 8; } }
+@media (min-width: 2255px) { .queue-docked :is(.home, .genre-page) .strip { --n: 9; } }
+@media (min-width: 2430px) { .queue-docked :is(.home, .genre-page) .strip { --n: 10; } }
+@media (min-width: 2600px) { .queue-docked :is(.home, .genre-page) .strip { --n: 11; } }
+.queue-docked .page.full .ftable { max-width: 2000px; } /* the queue has taken the space it left empty */
 .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 10px 20px; border-bottom: 1px solid var(--line); }
 .drawer-head h2 { margin: 0; font: 600 24px/1.2 var(--serif); }
 .drawer-body { overflow-y: auto; flex: 1; }

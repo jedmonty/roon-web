@@ -175,7 +175,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (S.pop) return closePopover();
     if (Suggest.keep) { closeSuggest(); setSearching(false); return; } // suggest.js
-    if (queueOpen()) return setQueueOpen(false);
+    if (queueOpen() && !queueDocked()) return setQueueOpen(false);
     if (!$("#nowPlaying").hidden) return closeNowPlaying();
     closeSidebar();
     return;

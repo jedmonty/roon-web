@@ -1,5 +1,5 @@
 "use strict";
-// Genres: the tile mosaic, a genre's own page (hero, Albums / Artists shelves,
+// Genres: the tile mosaic, a genre's own page (title, Albums / Artists shelves,
 // subgenres) and opening an album from a shelf (matched by title AND artist).
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -20,7 +20,7 @@ async function openGenres(c) {
 }
 async function openGenreTile(c, name) {
   c.click(`.genre-grid .tile[data-genre="${name}"]`);
-  await c.until(() => c.$(".genre-page .hero") && c.text(".hero-title") === name);
+  await c.until(() => c.$(".genre-page") && c.text(".page-title") === name);
   await c.until(() => c.$("#genreShelves .shelf"));
 }
 
@@ -91,36 +91,30 @@ test("genre tiles get their artist photo as it arrives", async (t) => {
   assert.equal(c.$('.tile[data-genre="Blues"] img'), null);
 });
 
-test("a genre page has a hero, Play now, shelves of albums and artists, and subgenres", async (t) => {
+test("a genre page has a title, Play now, shelves of albums and artists, and subgenres", async (t) => {
   const c = await boot();
   t.after(c.close);
   await openGenres(c);
   await openGenreTile(c, "Pop/Rock");
-  assert.equal(c.text(".hero-kicker"), "Genre");
-  assert.ok(c.$('.genre-page .hero [data-action="page-play"]'));
+  assert.doesNotMatch(c.text(".page-sub"), /Subgenre/);
+  assert.ok(c.$('.genre-page .title-row [data-action="page-play"]'));
   assert.deepEqual(c.$$("#genreShelves .shelf-head h2").map((h) => h.textContent), ["Albums in your library", "Artists in your library"]);
   assert.equal(c.text('#shelf-albums .card-title'), "Rumours");
   assert.equal(c.text(".subgenres .subg span"), "Art Rock");
   // a subgenre says what it belongs to
   c.click(".subgenres .subg");
-  await c.until(() => c.text(".hero-title") === "Art Rock");
-  assert.equal(c.text(".hero-kicker"), "Subgenre of Pop/Rock");
+  await c.until(() => c.text(".page-title") === "Art Rock");
+  assert.match(c.text(".page-sub"), /^Subgenre of Pop\/Rock/);
 });
 
-test("a genre's banner is an album's or artist's without a picture: words on a blurred photo of the genre, or else the first cover", async (t) => {
-  for (const [photo, want] of [[true, "/api/dimage/j"], [false, "/api/image/al1"]]) {
-    const c = await bootClient({ server: env.base, zones: [makeZone()], routes: {
-      "/api/genre-images": (req) => ({ available: true, images: Object.fromEntries(req.body.names.map((n) => [n, photo ? { image_src: "/api/dimage/j", artist: "Miles Davis" } : null])) }),
-      "/api/genre-shelves": () => ({ albums: [{ title: "One", subtitle: "Someone", image_key: "al1" }], artists: [], albums_total: 1, artists_total: 0 }),
-    } });
-    t.after(c.close);
-    await openGenres(c);
-    await openGenreTile(c, "R&B");
-    await c.until(() => c.$(".hero-bg").style.backgroundImage);
-    assert.ok(c.$(".hero-bg").style.backgroundImage.includes(want));
-    assert.equal(c.$$(".hero img").length, 0);
-    assert.ok(c.$('.hero-text .split [data-action="page-play"]') && c.$(".hero-titlerow .wall-toggle"));
-  }
+test("a genre's page has no banner or picture behind its name: the same title row as Albums, Artists and Tracks", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  await openGenres(c);
+  await openGenreTile(c, "Pop/Rock");
+  assert.equal(c.$(".genre-page .hero, .genre-page .hero-bg"), null);
+  assert.ok(c.$(".genre-page > .title-row > .page-title"), "directly in the page, so it goes in the top bar on a wide window");
+  assert.ok(c.$('.genre-page > .title-row > .split [data-action="page-play-menu"]'));
 });
 
 test("picking one of two same-named albums opens the right one (title and artist)", async (t) => {
@@ -135,8 +129,8 @@ test("picking one of two same-named albums opens the right one (title and artist
   assert.deepEqual(c.$$(".row .row-title").map((r) => r.textContent), ["Holding Back the Years", "Stars"]);
   // Back returns to the genre, not the genre's Albums list it passed through
   c.window.history.back();
-  await c.until(() => c.$(".genre-page .hero"));
-  assert.equal(c.text(".hero-title"), "R&B");
+  await c.until(() => c.$(".genre-page"));
+  assert.equal(c.text(".page-title"), "R&B");
 });
 
 test("More on a shelf opens the Albums or Artists page with only that genre: its sorting, heart and image wall, and a title that says so", async (t) => {
@@ -211,8 +205,8 @@ test("a genre pill opens that genre's page directly (no search), on top of the a
   await artistWithPills(c, ["Pop/Rock", "Art Rock"]);
   assert.equal(c.$('.gchip[data-name="Art Rock"]').title, "Go to Art Rock");
   c.click('.gchip[data-name="Art Rock"]');
-  await c.until(() => c.text(".hero-title") === "Art Rock");
-  assert.equal(c.text(".hero-kicker"), "Subgenre of Pop/Rock");
+  await c.until(() => c.text(".page-title") === "Art Rock");
+  assert.match(c.text(".page-sub"), /^Subgenre of Pop\/Rock/);
   assert.equal(c.window.location.hash, "#/genre/Pop%2FRock/Art%20Rock");
   assert.equal(c.callsTo("/api/search-overview").length, 0, "no search");
   await c.until(() => c.text("#shelf-albums .card-title") === "So");
@@ -227,19 +221,19 @@ test("a top-level genre pill works too, and its own pages (subgenres) open from 
   t.after(c.close);
   await artistWithPills(c, ["Pop/Rock"]);
   c.click('.gchip[data-name="Pop/Rock"]');
-  await c.until(() => c.text(".hero-title") === "Pop/Rock");
-  assert.equal(c.text(".hero-kicker"), "Genre");
+  await c.until(() => c.text(".page-title") === "Pop/Rock");
+  assert.doesNotMatch(c.text(".page-sub"), /Subgenre/);
   c.click(".subgenres .subg"); // Art Rock
-  await c.until(() => c.text(".hero-title") === "Art Rock");
-  assert.equal(c.text(".hero-kicker"), "Subgenre of Pop/Rock");
+  await c.until(() => c.text(".page-title") === "Art Rock");
+  assert.match(c.text(".page-sub"), /^Subgenre of Pop\/Rock/);
   assert.equal(c.window.location.hash, "#/genre/Pop%2FRock/Art%20Rock");
 });
 
 test("a genre page opened from a pill can be reloaded from its address", async (t) => {
   const c = await bootClient({ server: env.base, zones: [makeZone()], routes: { "/api/genre-images": () => ({ available: false, images: {} }) }, url: "http://192.168.5.133:3000/#/genre/Pop%2FRock/Art%20Rock" });
   t.after(c.close);
-  await c.until(() => c.text(".hero-title") === "Art Rock");
-  assert.equal(c.text(".hero-kicker"), "Subgenre of Pop/Rock");
+  await c.until(() => c.text(".page-title") === "Art Rock");
+  assert.match(c.text(".page-sub"), /^Subgenre of Pop\/Rock/);
 });
 
 test("a Genres for you tile walks Roon's Genres browser to that genre", async (t) => {
@@ -254,22 +248,22 @@ test("a Genres for you tile walks Roon's Genres browser to that genre", async (t
   t.after(c.close);
   await c.until(() => c.$$("#gfy .tile").length === 2);
   c.click('#gfy .tile[data-idx="0"]');
-  await c.until(() => c.text(".hero-title") === "Art Rock");
-  assert.equal(c.text(".hero-kicker"), "Subgenre of Pop/Rock");
+  await c.until(() => c.text(".page-title") === "Art Rock");
+  assert.match(c.text(".page-sub"), /^Subgenre of Pop\/Rock/);
   assert.equal(c.window.location.hash, "#/nav/genres/Pop%2FRock/Art%20Rock");
   // A step that isn't there any more stops the walk and says so.
   c.click('[data-action="nav"][data-id="home"]');
   await c.until(() => c.$$("#gfy .tile").length === 2);
   c.click('#gfy .tile[data-idx="1"]');
   await c.until(() => /Couldn’t find Zydeco in Genres/.test(c.text("#toast")));
-  assert.equal(c.text(".hero-title"), "Pop/Rock");
+  assert.equal(c.text(".page-title"), "Pop/Rock");
 });
 
 test("an address whose page has gone opens as far as it can and says so", async (t) => {
   const c = await bootClient({ server: env.base, zones: [makeZone()], routes: { "/api/genre-images": () => ({ available: false, images: {} }) }, url: "http://192.168.5.133:3000/#/nav/genres/Pop%2FRock/Nope" });
   t.after(c.close);
   await c.until(() => /Couldn’t find “Nope” any more/.test(c.text("#toast")));
-  assert.equal(c.text(".hero-title"), "Pop/Rock");
+  assert.equal(c.text(".page-title"), "Pop/Rock");
 });
 
 test("a genre Roon doesn't have falls back to search, and says so", async (t) => {

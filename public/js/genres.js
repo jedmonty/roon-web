@@ -1,5 +1,5 @@
 "use strict";
-// Roon Web: A genre's own page: banner, shelves and subgenres.
+// Roon Web: A genre's own page: title, shelves and subgenres.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 /* ---------- a single genre's page ---------- */
@@ -21,43 +21,17 @@ function renderGenrePage(page) {
   const parent = gpath.length >= 2 ? gpath[gpath.length - 2] : null;
   const playItem = page.items.find((i) => i.hint === "action_list" && /^play genre/i.test(i.title));
   page.playItem = playItem;
+  const sub = [parent && `Subgenre of ${esc(parent)}`, page.list.subtitle && esc(clean(page.list.subtitle))].filter(Boolean).join(" · ");
   view.innerHTML = `<div class="page genre-page">
-    <section class="hero">
-      <div class="hero-bg"></div>
-      <div class="hero-inner">
-        <div class="hero-text">
-          <div class="hero-kicker">${parent ? `Subgenre of ${esc(parent)}` : "Genre"}</div>
-          <div class="hero-titlerow"><h1 class="hero-title">${esc(title).replaceAll("/", "/<wbr>")}</h1><span class="title-btns" id="genreView"></span></div>
-          ${page.list.subtitle ? `<div class="hero-sub">${esc(clean(page.list.subtitle))}</div>` : ""}
-          ${playItem ? playButtonsHTML() : ""}
-        </div>
-      </div>
-    </section>
+    <div class="title-row"><h1 class="page-title">${esc(title)}</h1><span class="title-btns" id="genreView"></span>${playItem ? playButtonsHTML() : ""}</div>
+    ${sub ? `<p class="page-sub">${sub}</p>` : ""}
     <div class="genre-bar" id="genreBar"></div>
     <div id="genreBody"></div>
   </div>`;
   setTitle(title);
-  showGenreBackdrop(page);
-  if (genrePhoto(page) === undefined) {
-    api("/api/genre-images", { names: [title] })
-      .then((r) => { genreImgs.set(title.toLowerCase(), (r.images && r.images[title]) || null); })
-      .catch(() => {})
-      .then(() => { page.photoAsked = true; showGenreBackdrop(page); });
-  }
   renderGenreBody(page);
 }
-/* The banner is an album's or artist's (.hero) without a picture in it: only its blurred backdrop, which is the
-   genre's photo, or without one (no Deep Roon) the first cover or photo among what's below. */
-const genrePhoto = (page) => genreImgs.get(clean(page.list.title).toLowerCase());
-function showGenreBackdrop(page) {
-  const bg = cur() === page && view.querySelector(".genre-page .hero-bg"), photo = genrePhoto(page);
-  if (!bg || bg.style.backgroundImage || (!photo && photo !== null && !page.photoAsked)) return;
-  const of = (x) => (x && x.albums ? [x.albums, x.artists].flatMap((l) => l.rows || l) : []);
-  const x = photo ? null : [...of(page.shelves), ...of(page.mix)].find(wallPicture);
-  if (photo) bg.style.backgroundImage = `url('${thumb(photo.image_src, 400)}')`;
-  else if (x) bg.style.backgroundImage = `url('${x.image_key ? img(x.image_key, 400) : thumb(x.image_src, 400)}')`;
-}
-// Below the banner: shelves with the subgenres after them, or the mosaic with those above it (genre-mosaic.js).
+// Below the title: shelves with the subgenres after them, or the mosaic with those above it (genre-mosaic.js).
 function renderGenreBody(page) {
   const subs = page.items.filter((i) => i.hint === "list" && !/^(artists|albums)$/i.test(i.title));
   pager.stop();
@@ -84,7 +58,6 @@ async function loadGenreShelves(page) {
     catch { page.shelves = { albums: [], artists: [] }; }
   }
   if (cur() !== page) return;
-  showGenreBackdrop(page);
   drawGenreShelves(page);
 }
 function drawGenreShelves(page) {

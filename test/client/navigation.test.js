@@ -30,7 +30,7 @@ async function genresThenRB(c) {
   c.click('[data-action="nav"][data-id="genres"]');
   await c.until(() => c.$$(".genre-grid .tile").length > 1);
   c.click('.genre-grid .tile[data-genre="R&B"]');
-  await c.until(() => c.text(".hero-title") === "R&B");
+  await c.until(() => c.text(".page-title") === "R&B");
 }
 
 test("every page opened gets an address and a history entry", async (t) => {
@@ -70,7 +70,7 @@ test("going back pops Roon's browse position too (no stale item keys afterwards)
   await c.until(() => c.callsTo("/api/action").some((x) => x.body.hierarchy === "genres" && x.body.restore_level === 0 && x.body.reload > 0));
   // and the Genres page still works
   c.click('.genre-grid .tile[data-genre="Jazz"]');
-  await c.until(() => c.text(".hero-title") === "Jazz");
+  await c.until(() => c.text(".page-title") === "Jazz");
 });
 
 test("Forward after Back opens the page again from its address", async (t) => {
@@ -80,7 +80,7 @@ test("Forward after Back opens the page again from its address", async (t) => {
   c.window.history.back();
   await c.until(() => title(c) === "Genres");
   c.window.history.forward();
-  await c.until(() => c.text(".hero-title") === "R&B" && hash(c) === "#/nav/genres/R%26B");
+  await c.until(() => c.text(".page-title") === "R&B" && hash(c) === "#/nav/genres/R%26B");
   // and Back from there returns to Genres again
   c.window.history.back();
   await c.until(() => title(c) === "Genres");
@@ -97,7 +97,7 @@ test("a page only passed through gets no entry: Back from an album goes straight
   assert.equal(c.window.history.length, before + 1, "one entry for the album; none for R&B's Albums list");
   assert.equal(hash(c), "#/nav/genres/R%26B/Albums/Greatest%20Hits~~Simply%20Red", "the twin title carries its artist");
   c.window.history.back();
-  await c.until(() => c.text(".hero-title") === "R&B");
+  await c.until(() => c.text(".page-title") === "R&B");
 });
 
 test("loading the page at an address opens that page (reload, bookmark)", async (t) => {
@@ -112,7 +112,7 @@ test("loading the page at an address opens that page (reload, bookmark)", async 
 test("a short address for a sidebar page opens it, and the address bar gets the full one", async (t) => {
   const c = await bootClient({ server: base, zones: [makeZone()], routes: gimg, url: "http://192.168.5.133:3000/#/genres/R%26B" });
   t.after(c.close);
-  await c.until(() => c.text(".hero-title") === "R&B");
+  await c.until(() => c.text(".page-title") === "R&B");
   assert.equal(c.text("#nav .nav-item.active"), "Genres");
   assert.equal(hash(c), "#/nav/genres/R%26B");
   assert.equal(c.$("#toast").hidden, true, "no complaint");
@@ -226,7 +226,7 @@ test("pressing Back while a page is still loading leaves Roon at the right place
   await c.tick(400); // the slow Albums list arrives (and is ignored); the restore runs after it
   // Roon must be back at the Genres list: picking another genre works
   c.click('.genre-grid .tile[data-genre="Jazz"]');
-  await c.until(() => c.text(".hero-title") === "Jazz", 3000);
+  await c.until(() => c.text(".page-title") === "Jazz", 3000);
 });
 
 test("a list that changed in Roon is refreshed, with a message to try again (not 'InvalidItemKey')", async (t) => {

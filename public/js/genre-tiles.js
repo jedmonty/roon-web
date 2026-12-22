@@ -169,7 +169,6 @@ async function loadGenreImages(page) {
         im.decoding = "async";
         im.className = "fade-in";
         im.onerror = () => im.remove();
-        im.onload = () => { v.ratio = im.naturalWidth / im.naturalHeight || 1; }; // for its page's banner (genres.js)
         im.sizes = photoSize(tile);
         im.srcset = thumbSet(v.image_src);
         im.src = thumb(v.image_src, 640);

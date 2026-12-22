@@ -255,7 +255,6 @@ function drawMix(page, all) {
   const el = $(".gmosaic"), { mix } = page;
   if (!el || !mix) return;
   $(".gm-progress").hidden = true;
-  showGenreBackdrop(page);
   if (all) {
     const cols = mixColumns(mix, el);
     if (cols !== mix.cols) layMix(page, cols);

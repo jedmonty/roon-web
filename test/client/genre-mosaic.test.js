@@ -24,7 +24,7 @@ async function boot(t, { albums = 250, artists = 40, genre = "Pop/Rock", storage
   c.click('[data-action="nav"][data-id="genres"]');
   await c.until(() => c.$$(".genre-grid .tile").length === 7);
   c.click(`.genre-grid .tile[data-genre="${genre}"]`);
-  await c.until(() => c.text(".hero-title") === genre && c.$("#genreView .wall-toggle"));
+  await c.until(() => c.text(".page-title") === genre && c.$("#genreView .wall-toggle"));
   return Object.assign(c, { asked });
 }
 const label = (e) => e.querySelector("b").textContent;
@@ -89,7 +89,7 @@ test("the mosaic button turns the shelves into the mosaic and back, and it's rem
   await c.until(() => c.$("#genreShelves .shelf"));
   assert.equal(c.$(".gmosaic"), null, "shelves at first");
   assert.equal(c.$("#genreView .wall-toggle").getAttribute("aria-pressed"), "false");
-  assert.ok(c.$(".hero .hero-title + #genreView"), "beside the name, in the banner");
+  assert.ok(c.$(".title-row .page-title + #genreView"), "beside the name");
   c.click("#genreView .wall-toggle");
   await c.until(() => c.$(".gmosaic .wt"));
   assert.equal(c.$("#genreShelves"), null);
@@ -107,7 +107,7 @@ test("the subgenres are pills just above the mosaic; one opens that genre, as a 
   assert.equal(c.$("#genreBar").nextElementSibling, c.$("#genreBody"));
   assert.equal(c.$(".subgenres"), null, "not at the end as well");
   c.click(pill);
-  await c.until(() => c.text(".hero-title") === "Art Rock" && c.$(".gmosaic .wt"));
+  await c.until(() => c.text(".page-title") === "Art Rock" && c.$(".gmosaic .wt"));
   assert.equal(c.asked.at(-1).genre, "Art Rock");
 });
 

@@ -14,15 +14,56 @@ const srKind = (t) => t.kind
       : t.hint === "action_list" ? "Track" : "Album");
 const srRound = (kind) => kind === "Artist" || kind === "Composer";
 
+/* The results use the whole width: the page is so many columns of at least SR_COL.min, the top result has two of
+   them, and a section as many as its results need. What fits beside the one before shares its line. */
+const SR_COL = { min: 260, gap: 32 }; // the gap is app.css's
+const srColumns = (width) => Math.max(1, Math.floor((width + SR_COL.gap) / (SR_COL.min + SR_COL.gap)));
+/** Where each section goes and how many results it shows: [{ at, span, show }]. sections: [{ have, total, rows }] */
+function srLayout(cols, top, sections) {
+  // A narrow page: one section below another, six of each (or two full rows)
+  if (cols < 4) return sections.map((s) => ({ at: 1, span: cols, show: Math.min(s.have, Math.max(6, cols * 2)) }));
+  let at = top ? 3 : 1;
+  return sections.map((s, i) => {
+    const room = cols - at + 1;
+    // It starts a new line if there are too many for what's left of this one, and that's narrow
+    // (beside the top result, which leaves two columns at least, that's better than nothing)
+    if (room < Math.min(s.have, top && i === 0 ? 2 : 3)) at = 1;
+    const start = at, span = Math.min(s.have, cols - at + 1);
+    at += span;
+    const rows = span === cols ? s.rows : 2; // beside something else: about as high as that
+    let show = Math.min(s.have, span * rows);
+    if (show < s.total) show -= show % span; // there are more: whole rows only
+    return { at: start, span, show };
+  });
+}
+// Lay out what's on the page for its width: when it's drawn, and when the width changes.
+let srSizes = null;
+function fitSearch(page) {
+  const el = $("#srBody");
+  if (cur() !== page || !el || !page.overview) return;
+  const cols = srColumns(el.clientWidth), sections = [...el.querySelectorAll(".sr-section")];
+  el.style.setProperty("--cols", cols);
+  el.classList.toggle("wide", cols >= 4);
+  const places = srLayout(cols, !!page.overview.top, sections.map((s) => ({ have: s.querySelector(".sr-grid").children.length, total: Number(s.dataset.total), rows: Number(s.dataset.rows) })));
+  sections.forEach((s, i) => {
+    const { at, span, show } = places[i];
+    s.style.gridColumn = `${at} / span ${span}`;
+    s.style.setProperty("--span", span);
+    [...s.querySelector(".sr-grid").children].forEach((x, n) => { x.hidden = n >= show; });
+    s.querySelector(".more-btn").hidden = show >= Number(s.dataset.total);
+  });
+}
+
 function renderSearchPage(page) {
   const q = page.query;
   view.innerHTML = `<div class="page search-page">
-    <div class="sr-head">
-      <h1 class="sr-title">Search results for “${esc(q)}”</h1>
-    </div>
+    <h1 class="page-title sr-title">Search results for “${esc(q)}”</h1>
     <div id="srBody">${page.overview ? "" : `<div class="spinner"></div>`}</div>
   </div>`;
   setTitle(`“${q}”`);
+  if (srSizes) srSizes.disconnect();
+  srSizes = new ResizeObserver(() => fitSearch(page));
+  srSizes.observe($("#srBody"));
   if (page.overview) return renderSearchBody(page);
   // Roon's results first (quick), then each track's album and length from
   // Deep Roon, which can be slower, filled in when they arrive.
@@ -68,10 +109,12 @@ function renderSearchBody(page) {
   }
 
   for (const s of ov.sections) {
-    const entries = s.items.map((it, index) => ({ it, index })).slice(0, 6);
+    const entries = s.items.map((it, index) => ({ it, index }));
     if (!entries.length) continue;
-    const more = s.total > entries.length ? `<button class="more-btn" data-action="sr-more" data-section="${esc(s.title)}">More${s.total > 6 ? ` (${fmtNum(s.total)})` : ""}</button>` : "";
-    html += `<section class="shelf sr-section"><div class="shelf-head"><h2>${esc(s.title)}</h2>${more}</div><div class="sr-grid">`;
+    // (how many of them show, and so whether there's more, depends on the width: fitSearch)
+    const total = Math.max(s.total || 0, entries.length);
+    const more = `<button class="more-btn" data-action="sr-more" data-section="${esc(s.title)}">More${total > 6 ? ` (${fmtNum(total)})` : ""}</button>`;
+    html += `<section class="shelf sr-section" data-total="${total}" data-rows="${/^tracks$/i.test(s.title) ? 3 : 2}"><div class="shelf-head"><h2>${esc(s.title)}</h2>${more}</div><div class="sr-grid">`;
     if (/^tracks$/i.test(s.title)) {
       html += entries.map(({ it, index }) => {
         const t = clean(it.title);
@@ -113,6 +156,7 @@ function renderSearchBody(page) {
     html += `</div></section>`;
   }
   el.innerHTML = html || `<div class="empty"><p>No results.</p></div>`;
+  fitSearch(page);
 }
 
 Object.assign(ACTIONS, {

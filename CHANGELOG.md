@@ -6,6 +6,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **The queue stays beside the page in a wide window**: from 1800 pixels wide it's a column of its own on the right instead of a panel over the page, and the page makes room for it. The queue button in the player bar, its ✕, or *Queue beside the page* on the Settings page hides it, and that's remembered. The Tracks table is up to 2000 pixels wide beside it. The queue also comes back by itself after Roon Web or the Core has restarted.
 
 ### Changed
+- **Search results use the whole width of the window**, with more in them: as many artists, albums and tracks as fill the rows (up to 24 of each, not 6), beside and below the top result, and short sections share a line. From 1200 pixels wide the page's title is in the top bar, as on other pages.
 - **A cleaner look that shows more, mostly for larger windows**:
   - *One row at the top*: from 1200 pixels wide, a page's title sits in the top bar with its buttons and filter box, beside the search box, and stays there as you scroll. It had a row of its own under an empty one.
   - *Home without boxes*: the library counts are one line instead of four large tiles, and Recent activity, Daily Mixes and the rest sit on the page itself instead of in grey boxes, with headings in the titles' typeface.

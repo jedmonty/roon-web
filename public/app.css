@@ -258,7 +258,7 @@ body.busy .view { opacity: .75; transition: opacity .15s .1s; }
 }
 .art img { width: 100%; height: 100%; object-fit: cover; }
 /* Rounded corners for covers and photos wherever they show (round ones and the edge-to-edge walls keep their shape) */
-:is(.art, .f-art, .h-art, .app-art, .sg-art, .sr-top-art):not(.round), :is(.np-mini, .row) .thumb, :is(.qitem, .qrow) img { border-radius: var(--r); }
+:is(.art, .f-art, .h-art, .app-art, .sg-art, .sr-top-art):not(.round), .sr-item:not(.round) .sr-art, .sr-track-meta img, :is(.np-mini, .row) .thumb, :is(.qitem, .qrow) img { border-radius: var(--r); }
 .np-cover, .hero-art { border-radius: 10px; }
 .tile, .dt { border-radius: var(--r-big); }
 .art.placeholder::after {
@@ -669,10 +669,16 @@ button.dt-title:hover { text-decoration: underline; text-underline-offset: 2px; 
 .chip:hover { opacity: 1; background: rgba(113,102,240,.1); }
 
 /* ---------- search results ---------- */
-.search-page { max-width: 1240px; }
-.sr-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 14px 0 34px; }
-.sr-title { font-size: clamp(24px, 3vw, 34px); font-weight: 400; margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.sr-head .filter { flex: none; color: var(--muted); }
+.page.search-page { max-width: none; padding-left: 24px; padding-right: 24px; }
+.sr-title { font-size: clamp(24px, 3vw, 34px); margin: 14px 0 34px; overflow-wrap: anywhere; }
+@media (min-width: 1200px) { #srBody { padding-top: 12px; } } /* the title is in the top bar */
+/* From edge to edge, in --cols columns: search.js counts them, and gives each section its place and --span */
+#srBody { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap: 0 32px; align-items: start; }
+#srBody > :not(.sr-section) { grid-column: 1 / -1; }
+#srBody.wide > .sr-top { grid-column: span 2; margin: 0 0 34px; }
+#srBody.wide .sr-top-art { width: min(260px, 48%); }
+#srBody.wide .sr-section .shelf-head { margin-top: 0; height: 50px; } /* as high with a More button as without: they stand side by side */
+#srBody.wide .sr-section { margin-bottom: 34px; }
 .sr-top { display: flex; align-items: center; gap: 28px; margin: 0 0 44px; }
 .sr-top-art { width: min(300px, 40vw); aspect-ratio: 1; overflow: hidden; background: var(--card); flex: none; display: grid; place-items: center; }
 .sr-top-art.round { border-radius: 50%; }
@@ -685,7 +691,7 @@ button.dt-title:hover { text-decoration: underline; text-underline-offset: 2px; 
 .sr-top-name:hover { text-decoration: underline; }
 .sr-top-sub { color: var(--muted); font-size: 14px; margin-top: 2px; }
 .sr-section .shelf-head { margin-top: 30px; }
-.sr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 32px; }
+.sr-grid { display: grid; grid-template-columns: repeat(var(--span, 1), minmax(0, 1fr)); gap: 22px 32px; }
 .sr-item { display: flex; align-items: center; gap: 20px; text-align: left; min-width: 0; }
 .sr-art { width: 96px; height: 96px; flex: none; background: var(--card); overflow: hidden; display: grid; place-items: center; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 .sr-art img { width: 100%; height: 100%; object-fit: cover; }
@@ -720,19 +726,17 @@ button.sr-name { text-align: left; }
 .sr-track-lines { font-size: 13px; min-width: 0; }
 .sr-track-lines div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sr-track-lines span { color: var(--muted); }
+.sr-track-lines .artist-link { display: inline-block; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; } /* a long name is cut at its end, not left out whole */
 .row-more { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .row-more:hover { background: var(--card); color: var(--text); }
 .row-more svg { width: 18px; height: 18px; }
-@media (max-width: 1100px) {
-  .sr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 820px) {
-  .sr-head { margin: 6px 0 22px; }
-  .sr-head .filter input { width: 80px; }
+  .page.search-page { padding-left: 16px; padding-right: 16px; }
+  .sr-title { margin: 6px 0 22px; }
   .sr-top { gap: 18px; margin-bottom: 26px; }
   .sr-top-art { width: 140px; }
   .sr-top-label { font-size: 18px; margin-bottom: 10px; }
-  .sr-grid { grid-template-columns: 1fr; gap: 14px; }
+  .sr-grid { row-gap: 14px; }
   .sr-art { width: 64px; height: 64px; }
   .sr-name { font-size: 15px; }
 }

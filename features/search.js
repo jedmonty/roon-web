@@ -46,12 +46,14 @@ async function searchFor(base, query, { wanted = (cats) => cats, read, give = In
   return { query, top: withKind(top && brief(top), sections), sections };
 }
 
+// Enough of each section for its rows on a very wide page (public/js/search.js shows what fits)
+const OVERVIEW_ROWS = 24;
 router.post("/api/search-overview", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
   const query = String(b.query || "").trim();
   if (!query) return res.status(400).json({ error: "query required" });
   const base = searchBase(b);
-  const data = await inSession(base.multi_session_key, () => searchFor(base, query, { read: (c) => (/^tracks$/i.test(c.title) ? 9 : 6) }));
+  const data = await inSession(base.multi_session_key, () => searchFor(base, query, { read: () => OVERVIEW_ROWS }));
   // Roon's track results carry no album or length; Deep Roon's do. The page
   // asks for those separately (details: false, then /api/search-track-details),
   // so Roon's results show at once even while Deep Roon is busy. Older copies
@@ -135,7 +137,7 @@ async function trackDetails(query, tracks) {
 router.post("/api/search-track-details", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
   const query = String(b.query || "").trim();
-  const tracks = (Array.isArray(b.tracks) ? b.tracks : []).slice(0, 20)
+  const tracks = (Array.isArray(b.tracks) ? b.tracks : []).slice(0, OVERVIEW_ROWS)
     .map((t) => ({ title: String((t && t.title) || ""), subtitle: String((t && t.subtitle) || "") }));
   if (!query || !tracks.length) return res.status(400).json({ error: "query and tracks required" });
   if (!deep.ready) return res.json({ tracks: tracks.map(() => null), deep: false });

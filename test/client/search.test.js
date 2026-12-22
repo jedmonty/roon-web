@@ -44,9 +44,35 @@ test("each section shows up to 6, with More (and the total) when there are more"
   t.after(c.close);
   await search(c, "dreams");
   const albums = c.$$(".sr-section")[1];
-  assert.equal(albums.querySelectorAll(".sr-item").length, 6);
+  assert.equal(albums.querySelectorAll(".sr-item:not([hidden])").length, 6);
   assert.equal(albums.querySelector(".more-btn").textContent, "More (9)");
-  assert.equal(c.$$(".sr-section")[0].querySelector(".more-btn"), null);
+  assert.equal(c.$$(".sr-section")[0].querySelector(".more-btn").hidden, true);
+});
+
+test("the results fill the page: more of each in whole rows, and short sections share a line", async (t) => {
+  const c = await boot();
+  t.after(c.close);
+  const lay = (cols, top, ...sections) => JSON.parse(c.run(`JSON.stringify(srLayout(${cols}, ${top}, ${JSON.stringify(sections)}).map((p) => [p.at, p.span, p.show]))`));
+  const s = (have, total = have, rows = 2) => ({ have, total, rows });
+  assert.deepEqual([350, 900, 1322, 1962, 2302].map((w) => c.run(`srColumns(${w})`)), [1, 3, 4, 6, 7]);
+  // Beside the top result, then two rows of albums and three of tracks across the page
+  assert.deepEqual(lay(6, true, s(24, 90), s(24, 90), s(24, 90, 3)), [[3, 4, 8], [1, 6, 12], [1, 6, 18]]);
+  assert.deepEqual(lay(7, true, s(1), s(24, 90)), [[3, 1, 1], [4, 4, 8]], "one artist leaves its line to the albums");
+  assert.deepEqual(lay(6, true, s(3), s(10)), [[3, 3, 3], [1, 6, 10]], "no room for ten in one column; all of them, the last row not full");
+  assert.deepEqual(lay(6, false, s(2), s(1), s(2)), [[1, 2, 2], [3, 1, 1], [4, 2, 2]]);
+  assert.deepEqual(lay(4, true, s(8, 9)), [[3, 2, 4]], "whole rows only when there's more");
+  assert.deepEqual(lay(5, false, s(3), s(24, 90)), [[1, 3, 3], [1, 5, 10]], "but not squeezed into two columns further down");
+  // Narrow: as it was, six of each
+  assert.deepEqual(lay(1, true, s(24, 90), s(2)), [[1, 1, 6], [1, 1, 2]]);
+  assert.deepEqual(lay(3, true, s(24, 90)), [[1, 3, 6]]);
+  // Nothing overlaps or sticks out, whatever there is
+  for (let cols = 4; cols <= 12; cols++) for (let a = 1; a <= 24; a += 3) for (let b = 1; b <= 24; b += 4) {
+    let free = 3;
+    for (const [at, span, show] of lay(cols, true, s(a), s(b, 99), s(b))) {
+      assert.ok(span >= 1 && show >= 1 && at + span - 1 <= cols && (at === free || at === 1), `${cols}: ${a}, ${b}`);
+      free = at + span;
+    }
+  }
 });
 
 test("tracks show their album, artist and length, and have a menu", async (t) => {
@@ -112,7 +138,7 @@ test("play buttons: on each album and artist result, and Play now (with its menu
   await search(c, "dreams");
   const sections = c.$$(".sr-section");
   assert.equal(sections[0].querySelectorAll(".sr-play").length, 2, "each artist");
-  assert.equal(sections[1].querySelectorAll(".sr-play").length, 6, "each album shown");
+  assert.equal(sections[1].querySelectorAll(".sr-item:not([hidden]) .sr-play").length, 6, "each album shown");
   assert.equal(c.$$(".sr-item")[0].tagName, "DIV", "a card of buttons, not a button holding buttons");
 
   c.click(sections[1].querySelectorAll(".sr-play")[2]);

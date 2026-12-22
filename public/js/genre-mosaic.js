@@ -192,7 +192,7 @@ async function loadMix(page) {
 
 const genreViewHTML = () => {
   const on = GenreView.mosaic, label = on ? "Mosaic; show the shelves again" : "Show as a mosaic of artists and their albums";
-  return `<button class="fav-toggle wall-toggle${on ? " on" : ""}" data-action="genre-view" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon("wall")}</button>`;
+  return `<button class="fav-toggle wall-toggle${on ? " on" : ""}" data-action="genre-view" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon("wall")}</button>${on ? sidewaysToggleHTML("genre") : ""}`;
 };
 function setGenreView(v) {
   GenreView.mosaic = v === "mosaic";
@@ -201,11 +201,13 @@ function setGenreView(v) {
 function renderGenreMosaic(page, subs) {
   $("#genreBar").innerHTML = !subs.length ? "" : `<div class="gpills" role="group" aria-label="Subgenres">${subs.map((s) =>
     `<button class="gpill" data-i="${page.items.indexOf(s)}"${s.subtitle ? ` title="${esc(clean(s.subtitle))}"` : ""}>${esc(clean(s.title))}</button>`).join("")}<button class="gpill gpill-more" data-action="genre-pills" hidden></button></div>`;
-  $("#genreBody").innerHTML = `<div id="genreMosaic"><div class="gmosaic"></div><p class="wall-end" hidden></p><p class="wall-end gm-progress"></p>${sentinelHTML("gmSentinel")}</div>`;
+  $("#genreBody").innerHTML = `<div id="genreMosaic"${Sideways.on.genre ? ' class="hstrip"' : ""}><div class="gmosaic"></div><p class="wall-end" hidden></p><p class="wall-end gm-progress"></p>${sentinelHTML("gmSentinel")}</div>`;
   fitPills(page);
   if (GenreView.sizes) GenreView.sizes.disconnect();
   GenreView.sizes = new ResizeObserver(() => { fitPills(page); fitMix(page); });
   GenreView.sizes.observe($("#genreBar"));
+  if (stripOf()) GenreView.sizes.observe(stripOf());
+  fitStrip();
   if (page.mix) drawMix(page, true); else loadMix(page);
 }
 // Two rows of subgenres; the rest behind a button, so the mosaic isn't pushed off the screen (Pop/Rock has dozens).
@@ -227,9 +229,10 @@ function fitPills(page) {
   if (focused && focused.hidden) more.focus({ preventScroll: true });
 }
 
+// How many squares across; scrolling horizontally (sideways.js), how many down: it's the same mosaic turned a quarter
 function mixColumns(mix, el) {
-  const width = wallWidth(el) || 1200, squares = mix.clusters.reduce((n, g) => n + (g.artist === null ? 0 : 4) + g.albums.length, mix.loose.length); // a small genre has larger squares
-  return Math.max(4, wallColumns(width, Math.max(360, roomBelow(el).height), parseFloat(getComputedStyle(el).rowGap) || 8, squares / WALL.mix));
+  const strip = stripOf(), width = wallAcross(el) || 1200, squares = mix.clusters.reduce((n, g) => n + (g.artist === null ? 0 : 4) + g.albums.length, mix.loose.length); // a small genre has larger squares
+  return Math.max(strip && width < 380 ? 3 : 4, wallColumns(width, strip ? strip.clientWidth : Math.max(360, roomBelow(el).height), parseFloat(getComputedStyle(el).rowGap) || 8, squares / WALL.mix));
 }
 // Rows in blocks, a tile in the one its top is in: it may hang over into the next
 function layMix(page, cols) {
@@ -243,7 +246,7 @@ function layMix(page, cols) {
 function mixTileHTML(mix, t, side) {
   const x = mix[t.kind].rows[t.n], artist = t.kind === "artists", name = clean(x.title || x.name), long = Math.max(t.w, t.h);
   const by = artist ? "" : clean(x.artist || x.subtitle || ""), src = (w) => (x.image_key ? img(x.image_key, w) : thumb(x.image_src, w));
-  return `<button class="wt${artist ? " gm-artist" : ""}" data-action="genre-mosaic-open" data-kind="${t.kind}" data-n="${t.n}" style="${wallArea({ ...t, r: t.r % GMIX.rows })};--s:${Math.min(3, t.w)}" aria-label="${esc(by ? `${name} by ${by}` : name)}">`
+  return `<button class="wt${artist ? " gm-artist" : ""}" data-action="genre-mosaic-open" data-kind="${t.kind}" data-n="${t.n}" style="${wallArea({ ...t, r: t.r % GMIX.rows }, !!stripOf())};--s:${Math.min(3, t.w)}" aria-label="${esc(by ? `${name} by ${by}` : name)}">`
     + `<img loading="lazy" decoding="async" data-optional alt="" src="${esc(src(400))}" srcset="${esc([256, 400, 640, 1280].map((w) => `${src(w)} ${w}w`).join(", "))}" sizes="${Math.ceil(side * long * (artist ? 1.35 : 1))}px">`
     + `<span class="wt-name"><b>${esc(name)}</b>${by ? `<span>${esc(by)}</span>` : ""}</span></button>`;
 }
@@ -252,13 +255,14 @@ function drawMix(page, all) {
   const el = $(".gmosaic"), { mix } = page;
   if (!el || !mix) return;
   $(".gm-progress").hidden = true;
+  showGenreBackdrop(page);
   if (all) {
     const cols = mixColumns(mix, el);
     if (cols !== mix.cols) layMix(page, cols);
   }
-  const from = all ? 0 : mix.shown, side = (wallWidth(el) || 1200) / mix.cols;
+  const from = all ? 0 : mix.shown, side = (wallAcross(el) || 1200) / mix.cols;
   mix.shown = Math.min(mix.blocks.length, all ? Math.max(mix.shown, GMIX.draw) : mix.shown + GMIX.draw);
-  const html = mix.blocks.slice(from, mix.shown).map((b) => `<div class="wblock" style="height:calc(${b.rows} * (var(--sq) + var(--g)) - var(--g))">${b.tiles.map((t) => mixTileHTML(mix, t, side)).join("")}</div>`).join("");
+  const html = mix.blocks.slice(from, mix.shown).map((b) => `<div class="wblock" style="${stripOf() ? "width" : "height"}:calc(${b.rows} * (var(--sq) + var(--g)) - var(--g))">${b.tiles.map((t) => mixTileHTML(mix, t, side)).join("")}</div>`).join("");
   if (all) {
     windowing.reset();
     el.style.setProperty("--n", mix.cols);
@@ -274,17 +278,39 @@ function drawMix(page, all) {
   }
   pager.added(page, "#gmSentinel", () => drawMix(page, false), more);
 }
-// Another width: more or fewer squares across, with what was at the top of the screen staying there.
+// Which tile is first in sight, and how far along the mosaic a row is
+function mixAxis(el, mix) {
+  const strip = stripOf(), gap = parseFloat(getComputedStyle(el).rowGap) || 8, step = (wallAcross(el) + gap) / mix.cols;
+  const box = strip || view, [pos, at] = strip ? ["scrollLeft", "left"] : ["scrollTop", "top"];
+  return { box, pos, step, start: el.getBoundingClientRect()[at] - box.getBoundingClientRect()[at] };
+}
+function firstMixTile(el, mix) {
+  const { step, start } = mixAxis(el, mix);
+  return start < 0 ? mix.tiles.filter((t) => t.r * step >= -start - 1).sort((a, b) => a.r - b.r || a.c - b.c)[0] : null;
+}
+function showMixTile(page, first) {
+  const el = $(".gmosaic"), { mix } = page, now = first && mix.tiles.find((t) => t.kind === first.kind && t.n === first.n);
+  if (!now) return;
+  while (mix.shown <= Math.floor(now.r / GMIX.rows) + 2 && mix.shown < mix.blocks.length) drawMix(page, false);
+  const { box, pos, step, start } = mixAxis(el, mix);
+  box[pos] += start + now.r * step;
+}
+// Another width (or height, scrolling across): more or fewer squares, with what was first in sight staying so.
 function fitMix(page) {
   const el = $(".gmosaic"), { mix } = page;
-  if (cur() !== page || !el || !mix || !wallWidth(el) || mixColumns(mix, el) === mix.cols) return;
-  const top = () => el.getBoundingClientRect().top - view.getBoundingClientRect().top, step = () => (wallWidth(el) + 8) / mix.cols;
-  const down = -top(), first = down > 0 && mix.tiles.filter((t) => t.r * step() >= down).sort((a, b) => a.r - b.r || a.c - b.c)[0];
-  layMix(page, mixColumns(mix, el));
-  const now = first && mix.tiles.find((t) => t.kind === first.kind && t.n === first.n);
-  if (now) mix.shown = Math.max(mix.shown, Math.ceil(now.r / GMIX.rows) + 3);
+  if (cur() !== page || !el || !mix || !wallAcross(el) || mixColumns(mix, el) === mix.cols) return;
+  const first = firstMixTile(el, mix);
   drawMix(page, true);
-  if (now) view.scrollTop += top() + now.r * step();
+  showMixTile(page, first);
+}
+// Scrolling the other way: the same, from the button beside the genre's name (sideways.js)
+function turnMix() {
+  const page = cur(), first = page.mix ? firstMixTile($(".gmosaic"), page.mix) : null;
+  setSideways("genre", !Sideways.on.genre);
+  renderGenreBody(page);
+  if (stripOf()) view.scrollTop = 0;
+  if (first) showMixTile(page, first);
+  $("#genreView .sideways-toggle").focus({ preventScroll: true });
 }
 
 Object.assign(ACTIONS, {

@@ -6,6 +6,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **The queue stays beside the page in a wide window**: from 1800 pixels wide it's a column of its own on the right instead of a panel over the page, and the page makes room for it. The queue button in the player bar, its ✕, or *Queue beside the page* on the Settings page hides it, and that's remembered. The Tracks table is up to 2000 pixels wide beside it. The queue also comes back by itself after Roon Web or the Core has restarted.
 
 ### Changed
+- **A simpler banner on a genre's page**: the same as an album's or artist's, with the name, counts and *Play now* on a blurred photo of the genre, instead of a row of covers and artist photos.
 - **Search results use the whole width of the window**, with more in them: as many artists, albums and tracks as fill the rows (up to 24 of each, not 6), beside and below the top result, and short sections share a line. From 1200 pixels wide the page's title is in the top bar, as on other pages.
 - **A cleaner look that shows more, mostly for larger windows**:
   - *One row at the top*: from 1200 pixels wide, a page's title sits in the top bar with its buttons and filter box, beside the search box, and stays there as you scroll. It had a row of its own under an empty one.
@@ -20,7 +21,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **After A–Z, the list scrolls back as well as on**: what comes before the letter loads by itself as you scroll up (or left, scrolling across), with what you're looking at kept still, instead of waiting behind a *Show earlier* button. The letter's covers still start a row of their own.
 
 ### Added
-- **A mosaic on a genre's page**: the mosaic button beside its name, the same as on Albums and Artists, shows the genre's artists and albums together in one mosaic. Artists are large, with their names, and each one's albums are around them; the artists you play most come first. The subgenres are pills just above it. The choice is remembered, and on the Settings page.
+- **A mosaic on a genre's page**: the mosaic button beside its name, the same as on Albums and Artists, shows the genre's artists and albums together in one mosaic. Artists are large, with their names, and each one's albums are around them; the artists you play most come first. The subgenres are pills just above it. It scrolls down, or horizontally with the button beside it. The choice is remembered, and on the Settings page.
 - **A little of the playing album's colour** behind the top of the page and the player bar, taken from its cover: the colour the cover has most of (none, if it's black and white), fading to the next as the album changes. It's as pale in light mode, and as dark in dark mode, whatever the cover, so text on it stays easy to read. On a touch screen it's in the player bar only. *Colour from the playing album* on the Settings page turns it off.
 - **Genre photos pop out**: pointing at a tile on the Genres page brings its photo out of the mosaic, whole, with the genre's name, sized as on the image wall.
 - **The Tracks mosaic pops out album covers**: pointing at a track brings its album's cover out of the mosaic, sized as the other mosaics' pictures are, with the card beside it.

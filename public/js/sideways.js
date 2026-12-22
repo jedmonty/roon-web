@@ -1,5 +1,5 @@
 "use strict";
-// Roon Web: scrolling Albums, Artists and Composers sideways instead of down.
+// Roon Web: scrolling Albums, Artists, Composers and a genre's mosaic sideways instead of down.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 /* Each of these pages scrolls down (as it always has) or across, as chosen with the button beside its title
@@ -15,7 +15,7 @@ const SIDEWAYS = {
   line: 40,          // px a wheel's line is
 };
 const Sideways = {
-  on: Object.fromEntries([...FULL_WIDTH].map((id) => [id, lsGet(`roonweb.sideways.${id}`) === "on"])),
+  on: Object.fromEntries([...FULL_WIDTH, "genre"].map((id) => [id, lsGet(`roonweb.sideways.${id}`) === "on"])),
   sizes: null, // watches the strip's height
 };
 // Whether this page scrolls across (wallId: the albums or artists of one genre are like the whole list)
@@ -29,6 +29,7 @@ function sidewaysToggleHTML(id) {
 // The other way of scrolling the same list, with the cover or picture first in view still first.
 ACTIONS["sideways-toggle"] = () => {
   const page = cur(), id = wallId(page);
+  if (view.querySelector(".genre-page")) return turnMix(); // a genre's mosaic (genre-mosaic.js)
   if (!id) return;
   keepPlace(page, barHeight());
   setSideways(id, !Sideways.on[id]);

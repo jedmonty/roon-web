@@ -99,7 +99,7 @@ const pick = (c, id, v) => {
 test("Settings shows each choice as it was saved, or its default", async (t) => {
   const c = await openChoices(t, { storage: { "roonweb.hero.artist": "2", "roonweb.sidecover.album": "left", "roonweb.quiet": "on", "roonweb.fav.tracks": "on",
     "roonweb.sort.albums": '{"by":"released","asc":false}', "roonweb.recentSearches": '["abba","bach"]' } });
-  const want = { theme: "auto", albumcolour: "on", wide: "on", genreview: "shelves", genrephotos: "bw", zone: "z1", "hero-album": "0", "hero-artist": "2", "side-album": "left", "side-artist": "right", "art-album": "off", "blind-artist": "closed",
+  const want = { theme: "auto", albumcolour: "on", wide: "on", genreview: "shelves", "sideways-genre": "off", genrephotos: "bw", zone: "z1", "hero-album": "0", "hero-artist": "2", "side-album": "left", "side-artist": "right", "art-album": "off", "blind-artist": "closed",
     npcover: "0", slideshow: "on", quiet: "on", "fav-albums": "off", "fav-tracks": "on", "sort-albums": "released", "order-albums": "desc", "sort-artists": "name", "order-tracks": "asc" };
   for (const [id, v] of Object.entries(want)) assert.equal(shown(c, id), v, id);
   assert.equal(c.text("#setRecent"), "2 remembered");
@@ -118,7 +118,7 @@ test("the choices are grouped by what they're about, each once", async (t) => {
     ["Composers", "fav-composers wall-composers sideways-composers"],
     ["Tracks", "fav-tracks wall-tracks sort-tracks order-tracks"],
     ["Now Playing", "npcover slideshow lyrics quiet"],
-    ["Home and Genres", "arrange-home genreview genrephotos"],
+    ["Home and Genres", "arrange-home genreview sideways-genre genrephotos"],
   ]);
   assert.deepEqual(c.$$(".choice-group h4").map((e) => e.textContent), ["The list of albums", "An album’s page", "The list of artists", "An artist’s page"]);
   // Names are short because the group says the rest; a screen reader hears both

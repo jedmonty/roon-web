@@ -24,7 +24,7 @@ async function boot(t, { albums = 250, artists = 40, genre = "Pop/Rock", storage
   c.click('[data-action="nav"][data-id="genres"]');
   await c.until(() => c.$$(".genre-grid .tile").length === 7);
   c.click(`.genre-grid .tile[data-genre="${genre}"]`);
-  await c.until(() => c.text(".gh-title") === genre && c.$("#genreView .wall-toggle"));
+  await c.until(() => c.text(".hero-title") === genre && c.$("#genreView .wall-toggle"));
   return Object.assign(c, { asked });
 }
 const label = (e) => e.querySelector("b").textContent;
@@ -89,7 +89,7 @@ test("the mosaic button turns the shelves into the mosaic and back, and it's rem
   await c.until(() => c.$("#genreShelves .shelf"));
   assert.equal(c.$(".gmosaic"), null, "shelves at first");
   assert.equal(c.$("#genreView .wall-toggle").getAttribute("aria-pressed"), "false");
-  assert.ok(c.$(".genre-hero .gh-title + #genreView"), "beside the name, in the banner");
+  assert.ok(c.$(".hero .hero-title + #genreView"), "beside the name, in the banner");
   c.click("#genreView .wall-toggle");
   await c.until(() => c.$(".gmosaic .wt"));
   assert.equal(c.$("#genreShelves"), null);
@@ -107,7 +107,7 @@ test("the subgenres are pills just above the mosaic; one opens that genre, as a 
   assert.equal(c.$("#genreBar").nextElementSibling, c.$("#genreBody"));
   assert.equal(c.$(".subgenres"), null, "not at the end as well");
   c.click(pill);
-  await c.until(() => c.text(".gh-title") === "Art Rock" && c.$(".gmosaic .wt"));
+  await c.until(() => c.text(".hero-title") === "Art Rock" && c.$(".gmosaic .wt"));
   assert.equal(c.asked.at(-1).genre, "Art Rock");
 });
 
@@ -147,4 +147,23 @@ test("without Deep Roon, or if it doesn't know the genre, it's made from Roon's 
     assert.equal(c.run("cur().mix.deep"), false);
     assert.equal(c.run("cur().mix.artists.rows.length + cur().mix.albums.rows.length"), 4);
   }
+});
+
+test("the button beside it scrolls the mosaic across: the same one turned a quarter, remembered; not on the shelves", async (t) => {
+  const c = await boot(t, { albums: 30, artists: 8 });
+  await c.until(() => !c.$("#gmSentinel"));
+  assert.equal(c.$(".hstrip"), null, "down at first");
+  c.click("#genreView .sideways-toggle");
+  await c.until(() => c.$("#genreMosaic.hstrip .wt"));
+  assert.equal(c.window.localStorage.getItem("roonweb.sideways.genre"), "on");
+  assert.equal(c.$("#genreView .sideways-toggle").getAttribute("aria-pressed"), "true");
+  assert.match(c.$(".wblock").getAttribute("style"), /^width:/);
+  const x = JSON.parse(c.run("JSON.stringify(cur().mix.tiles.find((t) => t.kind === 'artists'))"));
+  const style = c.$(`.gm-artist[data-n="${x.n}"]`).getAttribute("style").replace(/ /g, "");
+  assert.ok(style.includes(`grid-area:${x.c + 1}/${(x.r % 6) + 1}/span${x.w}/span${x.h}`), "rows and columns swapped");
+  assert.equal(c.$$(".gmosaic .wt").length, 27 + 8);
+  c.click("#genreView .wall-toggle");
+  await c.until(() => c.$("#genreShelves .shelf"));
+  assert.equal(c.$("#genreView .sideways-toggle"), null);
+  assert.equal(c.$(".hstrip"), null);
 });

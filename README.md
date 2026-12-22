@@ -130,7 +130,7 @@ None of these needs a restart. The **Settings** page (the cog beside the logo) l
 | **Review / Biography** on album and artist pages | *Review* or *Biography* button at the start of the genre row | Shown or folded away (folded at first); albums and artists each keep their own |
 | **Allow wide screen layouts** | Settings page | On (at first): album and artist pages show a large cover or photo beside the list when the window has room (at least 1200 pixels wide, and 4:3 or wider). Off: always the normal layout |
 | **A genre's page** | Mosaic button beside its name | Shelves of albums and artists (at first), or a mosaic of both |
-| **Genre photos** | Settings page | Black and white (at first), violet, warm, faded colour or full colour: on the Genres page, in *Genres for you* and at the top of a genre's page |
+| **Genre photos** | Settings page | Black and white (at first), violet, warm, faded colour or full colour: on the Genres page and in *Genres for you* |
 | **Large cover or photo** in the wide screen layout | Small button in the bottom-right corner of the cover or photo on album and artist pages | A large picture on the right half of the page (at first), on the left half, or the normal page; albums and artists each keep their own |
 | **Large photo changes** in the wide screen layout | Settings page | On (at first): an artist's large photo changes every 10 seconds between Roon's own and a mosaic of others. Off: always Roon's own |
 | **Large cover changes** in the wide screen layout | Settings page | On (at first): an album's large cover changes every 10 seconds between Roon's own and a mosaic of the album's other pictures. Off: always Roon's own, and nothing is looked up |
@@ -142,7 +142,7 @@ None of these needs a restart. The **Settings** page (the cog beside the logo) l
 | **Home's sections** | Button beside *Random album* on Home | Which sections show, and in what order |
 | **Favourites only** | Heart beside the title on Albums, Artists, Composers and Tracks | Everything, or only what you've hearted in Roon; each page keeps its own |
 | **Image wall** | Mosaic button beside the title on Albums, Artists and Composers | Covers or photos with their names (at first), or a mosaic of pictures whose names appear when you point at them; each page keeps its own |
-| **Scrolling** | Button beside the image wall's on Albums, Artists and Composers | Vertical (at first), or horizontal: the list in one strip below the title, moved across with the mouse wheel, a swipe, Page Up / Page Down, Home and End; each page keeps its own |
+| **Scrolling** | Button beside the image wall's on Albums, Artists, Composers and a genre's mosaic | Vertical (at first), or horizontal: the list in one strip below the title, moved across with the mouse wheel, a swipe, Page Up / Page Down, Home and End; each page keeps its own |
 | **Sort order** | *Sort by* bar on Albums and Artists; column headings on Tracks | Albums by album, artist, year, recently added or most played; artists by name or album count; tracks by any sortable column; each page keeps its own |
 | **Recent searches** | Click into the empty search box | The last 8; *Clear* empties the list |
 | **Enable external sources** (for every browser) | Settings page | On (at first), or off: nothing is looked up outside your network. See [Without the internet](#configuration) |

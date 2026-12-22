@@ -22,33 +22,40 @@ function renderGenrePage(page) {
   const playItem = page.items.find((i) => i.hint === "action_list" && /^play genre/i.test(i.title));
   page.playItem = playItem;
   view.innerHTML = `<div class="page genre-page">
-    <section class="genre-hero">
-      <div class="gh-inner">
-        <div class="gh-kicker">${parent ? `Subgenre of ${esc(parent)}` : "Genre"}</div>
-        <div class="gh-titlerow"><h1 class="gh-title">${esc(title).replaceAll("/", "/<wbr>")}</h1><span id="genreView"></span></div>
-        <div class="gh-foot">${playItem ? playButtonsHTML() : ""}${page.list.subtitle ? `<div class="gh-sub">${esc(clean(page.list.subtitle))}</div>` : ""}</div>
+    <section class="hero">
+      <div class="hero-bg"></div>
+      <div class="hero-inner">
+        <div class="hero-text">
+          <div class="hero-kicker">${parent ? `Subgenre of ${esc(parent)}` : "Genre"}</div>
+          <div class="hero-titlerow"><h1 class="hero-title">${esc(title).replaceAll("/", "/<wbr>")}</h1><span class="title-btns" id="genreView"></span></div>
+          ${page.list.subtitle ? `<div class="hero-sub">${esc(clean(page.list.subtitle))}</div>` : ""}
+          ${playItem ? playButtonsHTML() : ""}
+        </div>
       </div>
-      <div class="gh-pics"><div class="gh-back"></div><div class="gh-photo" aria-hidden="true"></div><div class="gh-tiles"></div></div>
     </section>
     <div class="genre-bar" id="genreBar"></div>
     <div id="genreBody"></div>
   </div>`;
   setTitle(title);
-  if (GenreBanner.sizes) GenreBanner.sizes.disconnect();
-  GenreBanner.sizes = new ResizeObserver(() => fitBanner(page));
-  GenreBanner.sizes.observe($(".genre-hero"));
-  showBannerPhoto(page);
-  if (!bannerPhoto(page)) {
+  showGenreBackdrop(page);
+  if (genrePhoto(page) === undefined) {
     api("/api/genre-images", { names: [title] })
       .then((r) => { genreImgs.set(title.toLowerCase(), (r.images && r.images[title]) || null); })
       .catch(() => {})
-      .then(() => {
-        page.photoAsked = true;
-        if (cur() === page) showBannerPhoto(page);
-      });
+      .then(() => { page.photoAsked = true; showGenreBackdrop(page); });
   }
   renderGenreBody(page);
-  loadGenreShelves(page); // in the mosaic too: the banner's pictures are of what's on them
+}
+/* The banner is an album's or artist's (.hero) without a picture in it: only its blurred backdrop, which is the
+   genre's photo, or without one (no Deep Roon) the first cover or photo among what's below. */
+const genrePhoto = (page) => genreImgs.get(clean(page.list.title).toLowerCase());
+function showGenreBackdrop(page) {
+  const bg = cur() === page && view.querySelector(".genre-page .hero-bg"), photo = genrePhoto(page);
+  if (!bg || bg.style.backgroundImage || (!photo && photo !== null && !page.photoAsked)) return;
+  const of = (x) => (x && x.albums ? [x.albums, x.artists].flatMap((l) => l.rows || l) : []);
+  const x = photo ? null : [...of(page.shelves), ...of(page.mix)].find(wallPicture);
+  if (photo) bg.style.backgroundImage = `url('${thumb(photo.image_src, 400)}')`;
+  else if (x) bg.style.backgroundImage = `url('${x.image_key ? img(x.image_key, 400) : thumb(x.image_src, 400)}')`;
 }
 // Below the banner: shelves with the subgenres after them, or the mosaic with those above it (genre-mosaic.js).
 function renderGenreBody(page) {
@@ -65,117 +72,10 @@ function renderGenreBody(page) {
         <div class="subgenres">${subs.map((s) => `<button class="subg" data-i="${page.items.indexOf(s)}">
           <span>${esc(clean(s.title))}</span>${s.subtitle ? `<small>${esc(clean(s.subtitle))}</small>` : ""}</button>`).join("")}</div>
       </section>` : ""}`;
-  if (page.shelves) drawGenreShelves(page);
+  loadGenreShelves(page);
 }
 
-/* ---------- the banner ----------
-   The genre's photo, whole, at the left, with the genre's name on it. The rest is filled with
-   covers and photos of the genre's albums and artists (the ones on the shelves below, in random
-   order), each as high as the banner; one opens its album or artist, as on the shelves. Behind
-   them, for whatever they leave open: the genre's photo, blurred. */
-const GenreBanner = {
-  sizes: null,   // watches the banner's size
-  words: 190,    // the name and Play now have at least this much width, on a narrower photo too
-  letters: 22,   // the smallest a long name gets, to stay on the photo and keep the banner's height
-};
-const bannerPhoto = (page) => genreImgs.get(clean(page.list.title).toLowerCase());
-
-function showBannerPhoto(page) {
-  const photo = bannerPhoto(page), box = $(".gh-photo");
-  if (!box) return;
-  if (photo && !box.firstChild) {
-    $(".gh-back").style.backgroundImage = `url('${thumb(photo.image_src, 400)}')`;
-    const im = new Image();
-    im.alt = "";
-    im.decoding = "async";
-    im.className = "fade-in";
-    // Its shape is known once it has loaded. One address and no srcset: with one, setting the width
-    // loads it again, with a slightly different (rounded) shape each time, and the width never settles.
-    im.onload = () => {
-      const ratio = im.naturalWidth / im.naturalHeight || 1;
-      if (!photo.ratio || Math.abs(ratio / photo.ratio - 1) > .02) photo.ratio = ratio; // known from the Genres page: keep it
-      fitBanner(page);
-    };
-    im.onerror = () => { photo.ratio = 0; fitBanner(page); };
-    im.src = thumb(photo.image_src, devicePixelRatio > 1.25 ? 1280 : 640);
-    box.append(im);
-    box.title = `Photo: ${photo.artist}`;
-  }
-  fitBanner(page);
-}
-
-// The columns that fill this much room with the least cropping (covers are square): `full` ones
-// of a single picture, then one of `stack` smaller ones above each other (0: none).
-function bannerColumns(room, high) {
-  const wide = room / high; // in pictures
-  let best = { full: 0, stack: 0, off: Infinity };
-  const consider = (full, stack) => {
-    const off = Math.abs(Math.log(wide / (full + (stack ? 1 / stack : 0)))) + (full && stack ? .03 : 0);
-    if (off < best.off) best = { full, stack, off };
-  };
-  if (wide < .12) return { full: 0, stack: 0 };
-  for (let full = 1; full <= Math.ceil(wide); full++) { consider(full, 0); consider(full, 2); }
-  for (let stack = 2; stack <= 8; stack++) consider(0, stack); // beside a photo that takes nearly all of it (phones)
-  return { full: best.full, stack: best.stack };
-}
-// What there is to fill it with: albums and artists by turns, in an order that stays the same for this page.
-function bannerPictures(page) {
-  const { albums = [], artists = [] } = page.shelves || {}, photo = bannerPhoto(page);
-  page.seed = page.seed || 1 + Math.floor(Math.random() * 1e9);
-  const random = seededRandom(page.seed), seen = new Set();
-  const shuffled = (list, person) => list.map((x) => ({ key: x.image_key, title: x.title, sub: x.subtitle || "", person, at: random() })).sort((a, b) => a.at - b.at)
-    .filter((x) => x.key && !(person && photo && sameTitle(x.title, photo.artist)) && !seen.has(x.key) && seen.add(x.key));
-  const a = shuffled(albums, false), b = shuffled(artists, true);
-  return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter(Boolean);
-}
-
-function fitBanner(page) {
-  const hero = $(".genre-hero"), photo = bannerPhoto(page);
-  if (!hero || cur() !== page || !hero.clientHeight) return;
-  const wide = hero.clientWidth, name = $(".gh-title"), ratio = photo ? photo.ratio ?? 1 : 0;
-  // The photo ends on a whole dot of the screen, also on one scaled to 125%: else its edge is a blend of what's beside and behind it
-  const left = hero.getBoundingClientRect().left, dots = devicePixelRatio || 1;
-  const widthAt = (high) => (high * ratio >= wide ? wide : ratio && +(Math.round((left + high * ratio) * dots) / dots - left).toFixed(3));
-  const place = (high) => {
-    const taken = widthAt(high);
-    hero.style.setProperty("--photo", `${taken}px`);
-    hero.style.setProperty("--words", taken ? `${Math.min(wide, Math.max(GenreBanner.words, taken))}px` : "100%");
-    hero.classList.toggle("no-photo", !taken); // the words are then on the pictures
-    $(".gh-photo").classList.toggle("whole", high * ratio > wide); // wider than the banner: as wide as it, less high
-    return taken;
-  };
-  const usual = parseFloat(getComputedStyle(hero).minHeight) || hero.clientHeight;
-  place(usual);
-  // A name too long for the photo, or that makes the banner higher than usual, gets smaller letters
-  name.style.fontSize = "";
-  name.style.overflowWrap = "normal";
-  const fits = () => hero.clientHeight <= usual + 1 && name.scrollWidth <= name.clientWidth;
-  for (let size = parseFloat(getComputedStyle(name).fontSize); !fits() && size > GenreBanner.letters;) {
-    size = Math.max(GenreBanner.letters, size * .94);
-    name.style.fontSize = `${size}px`;
-  }
-  name.style.overflowWrap = "";
-  const high = hero.clientHeight, taken = place(high);
-  // The pictures beside it wait until the photo's shape is known, so they don't jump
-  if (photo ? photo.ratio === undefined : !page.photoAsked) return;
-  const pictures = bannerPictures(page), columns = bannerColumns(wide - taken, high);
-  let count = columns.full + columns.stack, { full, stack } = columns;
-  // Too few to go round: the same ones again, unless that would be one or two over and over
-  if (pictures.length < 3 && pictures.length < count) { full = Math.min(full, pictures.length); stack = 0; count = full; }
-  const tiles = $(".gh-tiles"), shape = `${full}/${stack}/${count ? pictures.map((p) => p.key).join() : ""}`;
-  tiles.style.setProperty("--w", full < columns.full ? `${high}px` : "100%");
-  if (tiles.dataset.shape === shape) return;
-  tiles.dataset.shape = shape;
-  const pic = (i, size) => {
-    const p = pictures[i % pictures.length], across = Math.ceil(size * (p.person ? 1.4 : 1)); // a photo that isn't square covers more
-    const title = clean(p.title), by = p.person ? "" : clean(p.sub);
-    return `<button class="gh-pic" data-action="genre-open" data-kind="${p.person ? "artists" : "albums"}" data-title="${esc(p.title)}" data-sub="${esc(p.sub)}" aria-label="${esc(by ? `${title} by ${by}` : title)}">
-      <img class="fade-in${p.person ? " person" : ""}" alt="" decoding="async" data-optional src="${esc(img(p.key, 340))}" srcset="${esc([340, 680].map((w) => `${img(p.key, w)} ${w}w`).join(", "))}" sizes="${across}px">
-      <span class="gh-name"><b>${esc(title)}</b>${by ? `<span>${esc(by)}</span>` : ""}</span></button>`;
-  };
-  tiles.innerHTML = !pictures.length ? "" : Array.from({ length: full }, (_, i) => `<div>${pic(i, high)}</div>`).join("")
-    + (stack ? `<div style="flex-grow:${12 / stack}">${Array.from({ length: stack }, (_, i) => pic(full + i, high / stack)).join("")}</div>` : "");
-}
+/* ---------- the shelves ---------- */
 
 async function loadGenreShelves(page) {
   if (!page.shelves) {
@@ -184,7 +84,7 @@ async function loadGenreShelves(page) {
     catch { page.shelves = { albums: [], artists: [] }; }
   }
   if (cur() !== page) return;
-  fitBanner(page);
+  showGenreBackdrop(page);
   drawGenreShelves(page);
 }
 function drawGenreShelves(page) {

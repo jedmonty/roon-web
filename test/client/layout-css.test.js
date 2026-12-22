@@ -47,7 +47,6 @@ test("Playlists and Folders use widths up to 2200px, as does History's table; Ho
   assert.match(css, /\.page\.genre-page, \.page\.full \{ padding-left: 16px; padding-right: 16px; \}/, "phones");
   assert.match(css, /\.page\.full \.grid \{ grid-template-columns: repeat\(auto-fill, minmax\(max\(150px, 5\.2vw\), 1fr\)\); \}/, "more covers, and slowly bigger ones from about 2900px");
   assert.ok(css.indexOf(".page.full .grid {") > css.indexOf(".page.wide .grid {"), "a full page is also a wide one: the later rule counts");
-  assert.match(css, /\.genre-hero \{[^}]*margin: -24px -24px 10px;/, "its banner goes to both edges");
   assert.match(css, /\.page\.wide\.discover \{ --g: 24px; max-width: none; padding: 4px var\(--g\) 48px; \}/);
   assert.match(css, /\.page\.wide\.genres \{ --g: 24px; max-width: none; padding: 4px var\(--g\) var\(--g\); \}/);
   assert.match(css, /\.page\.history \{ max-width: none; \}/, "its left edge is where the other pages' is");
@@ -80,11 +79,11 @@ test("the Genres mosaic has the columns and rows genre-tiles.js picks, and names
 });
 
 test("scrolling across: the page as high as the window, a strip sized from outside, rows of covers and a wall sized from its height", () => {
-  assert.match(css, /\.page\.full:has\(\.hstrip\) \{ height: 100%; min-height: 460px; display: flex; flex-direction: column;/);
+  assert.match(css, /\.page:is\(\.full, \.genre-page\):has\(\.hstrip\) \{ height: 100%; min-height: 460px; display: flex; flex-direction: column;/);
   assert.match(css, /\.hstrip \{ --ct: 70px; --h: 100cqb; flex: 1; min-height: 260px; display: flex; [^}]*overflow: auto hidden; container-type: size;/, "its size never comes from what's in it");
   assert.match(css, /\.page\.full \.hstrip > \.grid \{[^}]*grid-auto-flow: column; grid-template-rows: repeat\(var\(--rows, 2\), minmax\(0, 1fr\)\);\s*grid-auto-columns: calc\(\(var\(--h\) - \(var\(--rows, 2\) - 1\) \* 22px\) \/ var\(--rows, 2\) - var\(--ct\)\); gap: 22px; \}/, "down the rows, then across; a column as wide as its covers");
   assert.match(css, /\.hstrip \.card-text \{ height: var\(--ct\); overflow: hidden; \}/, "names take the same room on every card");
-  assert.match(css, /\.hstrip > \.wall > \* \{ --sq: calc\(\(var\(--h\) - \(var\(--n\) - 1\) \* var\(--g\)\) \/ var\(--n\)\); height: 100%; \}/);
+  assert.match(css, /\.hstrip > :is\(\.wall, \.gmosaic\) > \* \{ --sq: calc\(\(var\(--h\) - \(var\(--n\) - 1\) \* var\(--g\)\) \/ var\(--n\)\); height: 100%; \}/);
   assert.match(css, /\.hstrip \.wblock \{ grid-template-columns: none; grid-template-rows: repeat\(var\(--n\), var\(--sq\)\); grid-auto-columns: var\(--sq\); \}/);
 });
 
@@ -97,7 +96,7 @@ test("the image wall: squares as wide as --n of them fit, and blocks whose heigh
   assert.match(css, /\.view:has\(\.wall\) \.fsortbar \{ box-shadow: 1px 0 var\(--bg\), -1px 0 var\(--bg\); \}/, "no pictures past the ends of the bar");
   assert.match(css, /\.view:has\(\.wall\) \{ scrollbar-gutter: stable; \}/, "the same width, and so the same wall, while it's redrawn");
   assert.match(css, /@media \(max-width: 820px\) \{ \.wall \{ --g: 4px; \} \}/);
-  assert.match(css, /:is\(\.gh-pic, \.wt\):focus-visible::after \{[^}]*inset: 0; border: 3px solid #fff;/, "the keyboard's place shows inside the picture: around it, it would be cut off");
+  assert.match(css, /\n\.wt:focus-visible::after \{[^}]*inset: 0; border: 3px solid #fff;/, "the keyboard's place shows inside the picture: around it, it would be cut off");
 });
 
 test("Settings: the groups in as many columns as fit, none split over two; the versions side by side", () => {
@@ -112,11 +111,11 @@ test("the heart and image wall buttons stay together when a long title takes the
 
 test("genre photos: every look offered in Settings has its styles, and only Violet and Warm colour them", () => {
   const offered = [...fs.readFileSync(path.join(__dirname, "..", "..", "public", "js", "choices.js"), "utf8").match(/id: "genrephotos"[\s\S]*?list: \(\) => (\[\[.*?\]\])/)[1].matchAll(/\["(\w+)",/g)].map((m) => m[1]);
-  const looks = Object.fromEntries([...css.matchAll(/:root\[data-genre-photos="(\w+)"\] :is\(\.gfy-grid, \.genre-hero, \.k-genre\) \{([^}]*)\}/g)].map((m) => [m[1], m[2]]));
+  const looks = Object.fromEntries([...css.matchAll(/:root\[data-genre-photos="(\w+)"\] :is\(\.gfy-grid, \.k-genre\) \{([^}]*)\}/g)].map((m) => [m[1], m[2]]));
   assert.deepEqual(Object.keys(looks).sort(), offered.filter((x) => x !== "bw").sort());
-  const normal = /\n\.gfy-grid, \.genre-hero, \.k-genre \{([^}]*)\}/.exec(css)[1]; // black and white
+  const normal = /\n\.gfy-grid, \.k-genre \{([^}]*)\}/.exec(css)[1]; // black and white
   const of = (block, name) => (new RegExp(`--gp-${name}: ([^;]*);`).exec(block) || new RegExp(`--gp-${name}: ([^;]*);`).exec(normal))[1];
-  for (const n of ["photo", "tint", "blend", "shade", "ink", "empty", "dark"]) {
+  for (const n of ["photo", "tint", "blend", "shade", "ink", "empty"]) {
     assert.ok(of(normal, n), `black and white sets ${n}`);
     assert.match(css, new RegExp(`var\\(--gp-${n}\\)`), `${n} is used`);
   }
@@ -130,33 +129,27 @@ test("genre photos: every look offered in Settings has its styles, and only Viol
 });
 
 test("genre photos: every place that shows them has the chosen look: the same photo and the same tint", () => {
-  // the tiles (the Genres page, Genres for you), the banner of a genre's page, and Discover's genres
-  assert.match(css, /\n\.tile img, \.gh-pics, \.k-genre \.dt-art \{ filter: var\(--gp-photo\); \}/);
-  const tint = /\n\.tile::before, \.genre-hero::after, \.k-genre \.dt-pic::after \{([^}]*)\}/.exec(css)[1];
+  // the tiles (the Genres page, Genres for you) and Discover's genres
+  assert.match(css, /\n\.tile img, \.k-genre \.dt-art \{ filter: var\(--gp-photo\); \}/);
+  const tint = /\n\.tile::before, \.k-genre \.dt-pic::after \{([^}]*)\}/.exec(css)[1];
   assert.match(tint, /inset: 0;.*background: var\(--gp-tint\); mix-blend-mode: var\(--gp-blend\);/);
   assert.match(tint, /pointer-events: none;/, "the pictures under it can still be clicked");
-  // no second recipe for one of them (the banner had one, where Violet looked like Faded colour)
+  // no second recipe for one of them
   assert.equal(css.match(/filter: var\(--gp-/g).length, 1);
   assert.equal(css.match(/var\(--gp-tint\)/g).length, 1);
-  for (const rule of [".tile img", ".gh-pics", ".genre-hero", ".dt-art"]) {
+  for (const rule of [".tile img", ".dt-art"]) {
     for (const [, body] of css.matchAll(new RegExp(`\\n *${rule.replace(".", "\\.")} \\{([^}]*)\\}`, "g"))) assert.doesNotMatch(body, /filter:/, rule);
   }
 });
 
-test("a genre's banner keeps its height, and shows the photo whole", () => {
-  assert.match(css, /\.genre-hero \{[^}]*min-height: 330px;/);
-  assert.match(css, /\.genre-hero \{ margin: -10px -16px 0; min-height: 260px; \}/, "phones");
-  assert.match(css, /\.gh-photo \{[^}]*width: var\(--photo, 0\);/, "the box has the photo's shape");
-  assert.match(css, /\.gh-photo\.whole img \{ object-fit: contain; \}/, "or the banner's width, for a photo wider than that");
-  assert.match(css, /\.gh-inner \{[^}]*width: var\(--words, 100%\);/, "the words are on the photo");
-  assert.match(css, /\.gh-tiles \{[^}]*margin-left: -1px;/, "no gap at the photo's edge");
-  assert.match(css, /\.gh-pics \{[^}]*z-index: 0;/, "the photo and its tint stay under the words in every look");
-  assert.match(css, /\.gh-inner \{ pointer-events: none; \}\r?\n\.gh-inner button \{ pointer-events: auto; \}/, "where the words go past the photo, the pictures under them can be clicked");
+test("a genre's shelves: the heading and its buttons on one line, artists round", () => {
+  assert.match(css, /\n\.shelf-head \{ display: flex;/);
+  assert.match(css, /\n\.strip-card\.round \.art \{ border-radius: 50%;/);
 });
 
-test("names on the banner's pictures and the image wall's: hidden until you point at one, reach it with the keyboard, or its picture is missing", () => {
-  assert.match(css, /\n:is\(\.gh-name, \.wt-name\) \{ position: absolute; inset: auto 0 0;[^}]* opacity: 0;[^}]*linear-gradient\(transparent, rgba\(var\(--gp-dark, 8, 8, 8\), \.84\)\)/, "over a dark fade, also where there's no genre look");
-  assert.match(css, /\n:is\(\.gh-pic, \.wt\):is\(:hover, :focus-visible, :not\(:has\(img\)\)\) > span \{ opacity: 1; \}/);
+test("names on the image wall's pictures: hidden until you point at one, reach it with the keyboard, or its picture is missing", () => {
+  assert.match(css, /\n\.wt-name \{ position: absolute; inset: auto 0 0;[^}]* opacity: 0;[^}]*linear-gradient\(transparent, rgba\(8, 8, 8, \.84\)\)/, "over a dark fade");
+  assert.match(css, /\n\.wt:is\(:hover, :focus-visible, :not\(:has\(img\)\)\) > \.wt-name \{ opacity: 1; \}/);
   assert.match(css, /\n\.wt-name \{[^}]*color: #fff;/, "white in light mode too: it's on the picture");
   assert.match(css, /\n\.wt-name b \{[^}]*-webkit-line-clamp: 3; \}/, "a long title takes more lines");
 });

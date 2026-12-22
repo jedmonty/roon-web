@@ -44,6 +44,8 @@ async function boot(t, { id = "albums", storage = {}, counted = true, counting =
 }
 const ready = (c) => c.until(() => c.run("!!(cur().lm && cur().lm.rects)"));
 const lm = (c) => JSON.parse(c.run("JSON.stringify({ kind: cur().lm.kind, keys: cur().lm.rows.map((t) => t.key), rects: cur().lm.rects })"));
+// Tiles of a given shape: each time it's opened the mosaic has another layout
+const shapeTiles = (c, tiles) => c.run(`for (const [i, r] of Object.entries(${JSON.stringify(tiles)})) cur().lm.rects[i] = r; 0`);
 const clickTile = (c, i) => {
   const r = lm(c).rects[i];
   c.run(`document.querySelector(".lmosaic canvas").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: ${r.x + r.w / 2}, clientY: ${r.y + r.h / 2} }))`);
@@ -455,6 +457,7 @@ test("Composers has the listening mosaic too: each classical composer as large a
 test("pointing at a cover or photo brings it out of the mosaic whole, larger than its tile, with the card beside it", async (t) => {
   const c = await boot(t, { storage: { "roonweb.wall.albums": "plays" } });
   await ready(c);
+  shapeTiles(c, { 0: { x: 0, y: 0, w: 290, h: 400 }, [ALBUMS.length - 1]: { x: 770, y: 470, w: 20, h: 18 } });
   const m = lm(c), pop = () => c.$(".lm-pop"), box = (el) => ["left", "top", "width", "height"].map((k) => parseFloat(el.style[k]));
   // A small one: the smallest size, over its middle, inside the mosaic
   const i = m.rects.length - 1, r = m.rects[i];
@@ -490,6 +493,23 @@ test("pointing at a cover or photo brings it out of the mosaic whole, larger tha
   a.run("showMosaicTrack(cur(), 0, [5, 5])");
   assert.equal(a.$(".lm-pop").hidden, true, "no photo: outlined, as before");
   assert.equal(a.$(".lm-hi").hidden, false);
+});
+
+test("a cover all of which its tile shows, large, isn't popped out; a tall sliver's is as large as its height says", async (t) => {
+  const c = await boot(t, { storage: { "roonweb.wall.albums": "plays" } });
+  await ready(c);
+  shapeTiles(c, { 0: { x: 0, y: 0, w: 378, h: 375 }, 1: { x: 400, y: 100, w: 5, h: 170 } });
+  const pop = c.$(".lm-pop"), size = () => [pop.style.width, pop.style.height].map((v) => Math.round(parseFloat(v)));
+  c.run("showMosaicTrack(cur(), 0, [5, 5])");
+  assert.equal(pop.hidden, true, "square, in a nearly square tile");
+  assert.equal(c.$(".lm-hi").hidden, false, "outlined instead");
+  assert.equal(c.$(".lm-card").hidden, false);
+  c.run("cur().lm.shapes.set(0, 2); showMosaicTrack(cur(), 0, [5, 5])");
+  assert.equal(pop.hidden, false, "a wide one was cut to fit that tile");
+  assert.deepEqual(size(), [400, 200]);
+  c.run("showMosaicTrack(cur(), 1, [401, 150])");
+  assert.equal(pop.hidden, false);
+  assert.deepEqual(size(), [190, 190], "12% taller than the sliver, more than the least there is");
 });
 
 test("a popped-out picture: a little taller than its tile, at most 2/5 of the frame's height, in its own shape, inside the frame", async (t) => {

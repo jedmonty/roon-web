@@ -241,9 +241,26 @@ async function openComposerByName(name) { return openByName("composers", name); 
 // Is it a person's page (photo, biography)?
 const isPersonKind = (kind) => kind === "artists" || kind === "composers";
 
+// Whether two credits are the same artists, however they're joined ("A / B", "A, B") and with or
+// without "The", or one names some of the other's ("A" and "A / B").
+function sameArtists(a, b) {
+  const names = (s) => clean(s).split(/\s*[/,;]\s*/).map((n) => n.replace(/^the\s+/i, "")).filter(Boolean);
+  const x = names(a), y = names(b), within = (p, q) => p.length > 0 && p.every((n) => q.some((m) => sameText(n, m)));
+  return within(x, y) || within(y, x);
+}
+// How well an album in Roon's search fits: 3 by that artist, 2 by the same artists credited another
+// way, 1 a compilation, the only album of that name (the artist may be on one track of it), 0 not at
+// all: many artists have a "Greatest Hits".
+function albumFit(item, artist, titled) {
+  if (!artist || sameTitle(item.subtitle, artist)) return 3;
+  if (sameArtists(item.subtitle, artist)) return 2;
+  return titled.length === 1 && sameTitle(item.subtitle, "Various Artists") ? 1 : 0;
+}
+
 // Find an album, artist or composer by name through Roon's search and read its
-// page: Roon's answer, or an error when it isn't there. With `exact`, an album
-// of that name by someone else won't do. Runs in `session` (see lookupSession).
+// page: Roon's answer, or an error when it isn't there. An album of that name by
+// someone else is never taken for it; with `exact`, nor is a compilation (see
+// albumFit). Runs in `session` (see lookupSession).
 async function findByName(session, kind, title, artist, { exact = false } = {}) {
   const call = (body) => api("/api/browse", { ...bbase("search"), session, ...body });
   const find = async (input) => {
@@ -251,15 +268,23 @@ async function findByName(session, kind, title, artist, { exact = false } = {}) 
     const cat = (root.items || []).find((i) => i.hint === "list" && i.title.toLowerCase() === kind);
     if (!cat) return null;
     const list = await call({ item_key: cat.item_key, count: 200 });
-    const items = (list.items || []).filter((i) => i.hint === "list");
-    return items.find((i) => sameTitle(i.title, title) && (!artist || sameTitle(i.subtitle, artist)))
-      || (exact ? null : items.find((i) => sameTitle(i.title, title)));
+    const titled = (list.items || []).filter((i) => i.hint === "list" && sameTitle(i.title, title));
+    return titled.map((item) => ({ item, input, fit: albumFit(item, artist, titled) }))
+      .reduce((best, x) => (x.fit > (best ? best.fit : exact ? 1 : 0) ? x : best), null);
   };
   // A name with an apostrophe that isn't found is tried with the other kind (' or ’).
   const name = clean(title), other = /['’]/.test(name) ? name.replace(/['’]/g, (c) => (c === "'" ? "’" : "'")) : null;
-  const hit = (await find(name)) || (other && (await find(other)));
+  // An album is then looked for with its artist's name too: of a common title, Roon's search may leave it out.
+  const by = artist ? clean(artist).split(" / ")[0] : "", names = other ? [name, other] : [name];
+  let hit = null, last = null;
+  for (const input of by ? [...names, ...names.map((n) => `${n} ${by}`)] : names) {
+    const got = await find(last = input);
+    if (got && (!hit || got.fit > hit.fit)) hit = got;
+    if (hit && hit.fit === 3) break;
+  }
+  if (hit && hit.input !== last) hit = await find(hit.input); // (another search since: its keys are gone)
   if (!hit) throw new Error("not found");
-  let r = await call({ item_key: hit.item_key });
+  let r = await call({ item_key: hit.item.item_key });
   // Albums with several versions sit behind a page listing them; take the first.
   if (!isPersonKind(kind) && r.action === "list" && isVersionsPage(r.items || [], title)) r = await call({ item_key: r.items[0].item_key });
   if (r.action !== "list") throw new Error("not found");
@@ -300,7 +325,7 @@ async function openByName(kind, title, artist, featuring) {
     view.scrollTop = 0;
     navigated(page, kind === "albums" ? `/album/${enc(clean(title))}/${enc(clean(artist || ""))}${featuring ? `~~${enc(featuring)}` : ""}` : `/${kind === "composers" ? "composer" : "artist"}/${enc(clean(title))}`);
   } catch {
-    if (t === S.token) { toast(`Couldn’t open “${clean(title)}” directly; showing search results`); openSearch(clean(title)); }
+    if (t === S.token) { toast(`Couldn’t open “${clean(title)}” directly; showing search results`); openSearch(clean(kind === "albums" && artist ? `${title} ${clean(artist).split(" / ")[0]}` : title)); }
   } finally { setBusy(false); }
 }
 

@@ -98,3 +98,13 @@ test("refused: a playlist Roon won't change, odd keys, and no Deep Roon", async 
   assert.equal((await api(env.base, "/api/playlists")).status, 503);
   assert.deepEqual(items, ["900"]);
 });
+
+test("your own Qobuz and TIDAL playlists, which Deep Roon could change, aren't offered or changed", async () => {
+  const t = tools();
+  t.roon_playlist_snapshot = (a) => ({ key: a.key, name: "Mine", revision: "r", writable: true, service: "Qobuz", items: [] });
+  stubDeep(srv.deep, t);
+  const r = await send({ key: "301" });
+  assert.equal(r.status, 400);
+  assert.match(r.body.error, /Qobuz playlist/);
+  assert.deepEqual(items, ["900"]);
+});

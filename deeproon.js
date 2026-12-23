@@ -334,3 +334,4 @@ class DeepRoon {
 
 module.exports = new DeepRoon();
 module.exports.timeoutFor = timeoutFor;
+module.exports.ALLOWED = ALLOWED;

@@ -3,7 +3,8 @@
 // whether Roon Web's patch still fits the installed Deep Roon.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { execFileSync } = require("child_process");
+const { execFileSync, spawn } = require("child_process");
+const readline = require("readline");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -70,4 +71,47 @@ test("Roon Web's patch fits the installed Deep Roon (favourite artists, and hear
   assert.match(code, /r\.file_size = Number\(field2\(o, "FileSize"\)\); \/\/ roon-web patch/);
   assert.match(code, /enum\(\["album", "track", "artist", "composer"\]\)/);
   execFileSync(process.execPath, ["--check", copy]); // still a valid program
+});
+
+test("the patched Deep Roon starts, and offers what Roon Web uses, with Roon Web's additions", async () => {
+  const { patchDeepRoon } = require("../../lib/deep-roon-patch");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "roonweb-patch-")), copy = path.join(dir, "dist", "deep-roon-mcp.js");
+  const from = path.dirname(require.resolve("deep-roon-mcp/package.json"));
+  fs.mkdirSync(path.dirname(copy));
+  fs.copyFileSync(path.join(from, "package.json"), path.join(dir, "package.json"));
+  fs.copyFileSync(path.join(from, "dist", "deep-roon-mcp.js"), copy);
+  patchDeepRoon(copy);
+  // (as deeproon.js starts it; the address is nowhere, so it finds no Core)
+  const child = spawn(process.execPath, [copy], { cwd: dir, stdio: ["pipe", "pipe", "ignore"], env: { PATH: process.env.PATH, HOME: dir, USERPROFILE: dir, ROON_CORE: "127.0.0.1", DEEP_ROON_READ_ONLY: "off", DEEP_ROON_PLAYLIST_EDIT: "1", DEEP_ROON_NO_UPDATE_CHECK: "1" } });
+  try {
+    const answers = readline.createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    const ask = async (id, method, params) => {
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+      for (;;) {
+        const { value, done } = await answers.next();
+        assert.ok(!done, "it ended without an answer");
+        const r = JSON.parse(value);
+        if (r.id === id) return r.result;
+      }
+    };
+    await ask(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" } });
+    child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+    const { tools } = await ask(2, "tools/list", {});
+    const has = new Map(tools.map((t) => [t.name, Object.keys(t.inputSchema.properties || {})]));
+    const { ALLOWED } = require("../../deeproon");
+    assert.deepEqual([...ALLOWED].filter((n) => !has.has(n)), [], "every tool Roon Web may call is there");
+    assert.ok(has.get("roon_artists").includes("favorites"));
+    assert.ok(has.get("roon_queue").includes("earlier"));
+    assert.ok(has.get("roon_tracks").includes("credits"));
+  } finally { child.kill(); }
+});
+
+test("a patch that would leave Deep Roon broken isn't written", () => {
+  const { patchDeepRoon } = require("../../lib/deep-roon-patch");
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "roonweb-patch-")), "broken.js");
+  const from = path.join(path.dirname(require.resolve("deep-roon-mcp/package.json")), "dist", "deep-roon-mcp.js");
+  const text = `${fs.readFileSync(from, "utf8")}\n}\n`;
+  fs.writeFileSync(file, text);
+  assert.match(patchDeepRoon(file), /^failed: /);
+  assert.equal(fs.readFileSync(file, "utf8"), text);
 });

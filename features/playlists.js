@@ -1,8 +1,8 @@
 "use strict";
 // "Add to playlist" in a track's menu: your own Roon playlists, and adding a
 // track to one. The official API can't do either, so both go through Deep Roon.
-// It only edits Roon's own playlists (not Qobuz, TIDAL, imported or smart ones),
-// and only when asked to by a click. Adding is the one edit Roon Web makes to a
+// It only edits Roon's own playlists (not imported or smart ones, nor your Qobuz and
+// TIDAL ones, which Deep Roon could change at the service too), and only when asked to by a click. Adding is the one edit Roon Web makes to a
 // playlist: the other editing tools stay out of deeproon.js's ALLOWED.
 
 const express = require("express");
@@ -50,6 +50,7 @@ router.post("/api/playlists/add", requireCore, wrap(async (req, res) => {
   }
   const out = await inTurn(async () => {
     const s = await deep.call("roon_playlist_snapshot", { key: playlist });
+    if (s.service && s.service !== "Roon") throw new HttpError(400, `“${s.name}” is a ${s.service} playlist. Roon Web only adds to Roon’s own`);
     if (!s.writable) throw new HttpError(400, `Roon doesn’t allow changes to “${s.name}”`);
     if (b.again !== true && (s.items || []).some((i) => String(i.key) === key)) return { ok: false, duplicate: true, key, name: s.name };
     const unsure = () => new HttpError(502, `Roon didn’t confirm the change. Look at “${s.name}” before trying again`);

@@ -855,15 +855,13 @@ button.sr-name { text-align: left; }
    scrolls. The button in its corner steps through right, left and off; the same button on the banner's picture brings it back. */
 .hero-art-wrap { position: relative; flex: none; align-self: center; }
 .side-cover, .side-cover-btn { display: none; }
-.split-btn { display: none; color: var(--muted); }
-.split-btn.on { color: var(--accent); }
 @media (min-aspect-ratio: 4/3) and (min-width: 1200px) {
   .page.side-cover-on { max-width: none; padding-left: 24px; padding-right: 24px; display: grid; grid-template-columns: minmax(0, 1fr) var(--pic-w); gap: 32px;
     --pic-h: calc(100dvh - 56px - var(--player-h) - var(--tabs-h) - 24px); /* less 12px above and below */
     --pic-w: min(var(--pic-h) * max(1, var(--shape, 1)), max(100% - 32px - 560px, 50% - 16px)); } /* (of the page's width, less the gap) */
   .page.side-cover-left { grid-template-columns: var(--pic-w) minmax(0, 1fr); }
-  /* The split view (split-view.js): the button at the top, and the bar in the gap, dragged to give the picture a share of its own (--split) */
-  main:has(.page.can-split) .split-btn { display: grid; }
+  /* The split view (split-view.js): the button beside the title, and the bar in the gap, dragged to give the picture a share of its own (--split) */
+  .hero-titlerow .split-btn { display: grid; }
   .page.split-set { --pic-w: clamp(240px, 100% * var(--split), 100% - 432px); } /* 432: the gap and 400 for the list */
   .splitter { position: absolute; top: 0; bottom: 0; left: -32px; width: 32px; z-index: 3; cursor: col-resize; touch-action: none; outline: none; }
   .side-cover-left .splitter { left: auto; right: -32px; }
@@ -903,7 +901,7 @@ button.sr-name { text-align: left; }
   /* The banner is just its text there, on the page's own background: no small copy of the picture, no
      blurred one behind, and only as high as the text, which starts level with the list below it. */
   .side-cover-on .hero-art-wrap { display: none; }
-  .side-cover-on .hero-title { font-size: clamp(max(20px, 32px * var(--ht)), 10cqw * var(--ht), 60px * var(--ht)); } /* by the list's width */
+  .side-cover-on .hero-title { font-size: clamp(max(20px, 32px * var(--ht)), 9.2cqw * var(--ht), 60px * var(--ht)); } /* by the list's width */
   .side-cover-on .hero { container-type: inline-size; min-height: 0; overflow: visible; color: var(--text); background: none; }
   .side-cover-on .hero-bg, .side-cover-on .hero::after { display: none; }
   .side-cover-on .hero-inner { padding: 0 44px 0 0; } /* room for the size button */
@@ -987,6 +985,7 @@ button.sr-name { text-align: left; }
 .hero-titlerow { display: flex; align-items: center; gap: 8px; }
 .hero-titlerow .hero-title { margin-bottom: 0; }
 .hero-titlerow .fav-toggle, .page-heart { margin-top: 0; }
+.split-btn { display: none; } /* (shown in a window with room for the split view) */
 .title-row .refresh-btn { margin-top: 0; }
 .refresh-btn:disabled { cursor: default; }
 .refresh-btn.spinning svg { animation: spin 1s linear infinite; }.hero-titlerow .fav-toggle { color: rgba(255,255,255,.75); }

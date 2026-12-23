@@ -54,7 +54,7 @@ const CHOICES = [
       get: () => document.documentElement.dataset.theme || "auto", set: (v) => setTheme(v) },
     { id: "albumcolour", name: "Colour from the playing album", note: "A little of its cover’s colour behind the top of the page and the player bar", options: ON_OFF,
       get: () => onOff(AlbumColour.on), set: (v) => setAlbumColour(v === "on") },
-    { id: "wide", name: "Split view", note: "A large cover or photo beside the list on album and artist pages, in a window at least 1200 pixels wide. The button at the top of those pages turns it on and off too.", options: ON_OFF,
+    { id: "wide", name: "Split view", note: "A large cover or photo beside the list on album and artist pages, in a window at least 1200 pixels wide. The button beside the name on those pages turns it on and off too.", options: ON_OFF,
       get: () => onOff(wideLayouts()), set: (v) => lsSet("roonweb.wide", v) },
     { id: "menu", name: "Menu at the left", note: "The button at its top folds it too. Phones have tabs instead.", options: [["full", "Full"], ["folded", "Icons only"]],
       get: () => (menuFolded() ? "folded" : "full"), set: (v) => setMenuFolded(v === "folded") },

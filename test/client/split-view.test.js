@@ -1,5 +1,5 @@
 "use strict";
-// The split view of an album or artist (split-view.js): the button at the top, and the bar that sets the picture's width.
+// The split view of an album or artist (split-view.js): the button beside the title, and the bar that sets the picture's width.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { bootClient, makeZone } = require("../helpers/client");
@@ -21,8 +21,8 @@ async function boot(t, o = {}) {
   });
 }
 
-test("the button at the top turns the split view off and on, whichever way it was turned off", async (t) => {
-  const c = await boot(t), btn = c.$("#splitBtn");
+test("the button beside the title turns the split view off and on, whichever way it was turned off", async (t) => {
+  const c = await boot(t), btn = { get el() { return c.$(".hero-titlerow > #splitBtn"); }, getAttribute(a) { return this.el.getAttribute(a); }, get title() { return this.el.title; }, click() { this.el.click(); } };
   assert.ok(c.on());
   assert.deepEqual([btn.getAttribute("aria-pressed"), btn.title], ["true", "Turn off the split view"]);
   btn.click();

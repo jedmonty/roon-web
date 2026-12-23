@@ -1,6 +1,6 @@
 "use strict";
 // Roon Web: the split view of an album or artist (the wide screen layout: the list, and a large cover or
-// photo beside it): the button at the top of the window that turns it on and off, and the bar between the
+// photo beside it): the button beside the page's title, as the other views' buttons are, that turns it on and off, and the bar between the
 // two, dragged to choose how wide the picture may be. The layout itself is in app.css; the picture, and the
 // button in its corner, are in artist-album.js.
 // Plain script sharing one global scope with the others; index.html loads them in order.
@@ -25,7 +25,8 @@ function redrawSplit() {
   rotatePhotos(page);
   window.dispatchEvent(new Event("resize")); // the banner and the list have another width now
 }
-// The button at the top (app.css shows it on the pages that can be split), the chosen width and the bar's value
+const splitBtnHTML = `<button class="fav-toggle split-btn" data-action="toggle-split" id="splitBtn"></button>`; // syncSplit fills it in
+// The button beside the title (app.css shows it in a window with room for the split view), the chosen width and the bar's value
 function syncSplit() {
   const kind = sideKind(cur()), el = view.querySelector(".page.can-split");
   if (!kind || !el) return;

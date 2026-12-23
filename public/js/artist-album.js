@@ -235,7 +235,7 @@ function listArtBtnHTML(kind) {
 // the page looks as it does in other windows, and the same button on the
 // banner's picture starts again at the right. Albums and artists each
 // remember their own; on the right at first.
-// The button at the top of the window (split-view.js), and Settings, turn the whole layout off and on: off, there's
+// The button beside the page's title (split-view.js), and Settings, turn the whole layout off and on: off, there's
 // no picture and no button on it.
 const wideLayouts = () => lsGet("roonweb.wide") !== "off";
 const SIDE_COVER_STATES = ["right", "left", "off"];

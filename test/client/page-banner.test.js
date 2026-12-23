@@ -336,7 +336,7 @@ test("an artist's large photo takes turns: Roon's own, then a mosaic of the othe
 // What showed when: [milliseconds since the one before, "roon" or the number in the mosaic]
 const watchTurns = `window.turns = []; { let last = null, at = performance.now();
   setInterval(() => { const b = document.querySelector(".side-cover-box:not(.off)"); if (!b || b === last) return;
-    const now = performance.now(); turns.push([Math.round(now - at), b.querySelectorAll(".photo-mosaic a").length || "roon"]); last = b; at = now; }, 5); }`;
+    const now = b.shownAt || performance.now(); turns.push([Math.round(now - at), b.querySelectorAll(".photo-mosaic a").length || "roon"]); last = b; at = now; }, 5); }`;
 
 test("each picture gets its full time from when it appears, also after one that came late", async (t) => {
   // The others take 500 ms to find; a turn is 300
@@ -514,11 +514,8 @@ test("in the wide layout the banner is only its text: no picture behind it, in t
   const at = css.search(/@media \(min-aspect-ratio: 4\/3\) and \(min-width: 1200px\) \{/);
   const wide = css.slice(at, at + css.slice(at).search(/\n\}/));
   assert.match(wide, /\.side-cover-on \.hero-bg, \.side-cover-on \.hero::after \{ display: none; \}/, "neither the blurred picture nor the shade over it");
-  assert.match(wide, /\.side-cover-on \.hero \{ container-type: inline-size; min-height: 0; overflow: visible; color: var\(--text\); background: none; \}/, "as high as its text, which reads on the page in both themes");
-  assert.match(wide, /\.side-cover-on \.hero-title \{ text-shadow: none; \}/);
-  for (const part of [".hero-titlerow .fav-toggle", ".hero-size"]) {
-    assert.match(wide, new RegExp(`\\.side-cover-on ${part.replaceAll(".", "\\.")} \\{[^}]*color: var\\(--muted\\);`), `${part} isn't white on white`);
-  }
+  assert.match(wide, /\.side-cover-on \.hero \{ min-height: 0; margin-bottom: 12px; overflow: visible; color: var\(--text\); background: none; \}/, "as high as its text, which reads on the page in both themes");
+  assert.match(wide, /\.side-cover-on \.hero-size \{ display: none; \}/, "nothing left to make smaller");
   // Only there: everywhere else the banner keeps its picture.
   const elsewhere = css.slice(0, at) + css.slice(at + wide.length);
   assert.doesNotMatch(elsewhere, /\.hero-bg[^{]*\{[^}]*display: none/);

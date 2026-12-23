@@ -873,7 +873,7 @@ button.sr-name { text-align: left; }
   .side-cover-on .side-cover { display: block; }
   .side-cover-left .side-cover { order: -1; }
   .side-cover-stack { position: sticky; top: 0; display: grid; grid-template-columns: minmax(0, 1fr); /* an artist's photos, one over the other while they change */
-    height: calc(var(--pic-h) + 24px); margin-top: -8px; } /* the page's visible height (from its top, over its padding) */
+    height: calc(var(--pic-h) + 24px); } /* the page's visible height */
   .side-cover-box { grid-area: 1 / 1; place-self: center; position: relative; display: block; transition: opacity 1.4s ease, visibility 1.4s; aspect-ratio: var(--ar, 1); /* --ar: the picture's own shape, set once it loads */
     width: min(100%, var(--pic-h) * var(--ar, 1)); }
   .side-cover-box { border-radius: var(--r-big); overflow: hidden; }
@@ -901,15 +901,13 @@ button.sr-name { text-align: left; }
   /* The banner is just its text there, on the page's own background: no small copy of the picture, no
      blurred one behind, and only as high as the text, which starts level with the list below it. */
   .side-cover-on .hero-art-wrap { display: none; }
-  .side-cover-on .hero-title { font-size: clamp(max(20px, 32px * var(--ht)), 9.2cqw * var(--ht), 60px * var(--ht)); } /* by the list's width */
-  .side-cover-on .hero { container-type: inline-size; min-height: 0; overflow: visible; color: var(--text); background: none; }
+  .side-cover-on .hero { min-height: 0; margin-bottom: 12px; overflow: visible; color: var(--text); background: none; }
   .side-cover-on .hero-bg, .side-cover-on .hero::after { display: none; }
-  .side-cover-on .hero-inner { padding: 0 44px 0 0; } /* room for the size button */
-  .side-cover-on .hero-title { text-shadow: none; }
+  .side-cover-on .hero-inner { padding: 4px 0 0; }
+  .side-cover-on .hero-size { display: none; } /* there's nothing left to make smaller */
+  .page.side-cover-on .hero .hero-text { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; } /* Play now, then the artist */
+  .page.side-cover-on .hero .hero-text > .hero-sub { order: 1; margin: 0; }
   .side-cover-on .hero-kicker, .side-cover-on .hero-sub { color: var(--muted); opacity: 1; }
-  .side-cover-on .hero-titlerow .fav-toggle { color: var(--muted); }
-  .side-cover-on .hero-size { right: 0; bottom: 0; color: var(--muted); }
-  .side-cover-on .hero-size:hover, .side-cover-on .hero-size:focus-visible { color: var(--text); background: var(--card); }
 }
 .deep-more { margin-top: 40px; }
 .deep-loading, .deep-none { color: var(--muted); font-size: 14px; margin: 0 0 22px; }
@@ -997,6 +995,18 @@ button.sr-name { text-align: left; }
 .hero.size-2 .hero-titlerow { grid-row: 1; grid-column: 1 / -1; margin: 0; }
 .hero.size-2 .hero-text > .split { grid-row: 2; grid-column: 1; }
 .hero.size-2 .hero-text .hero-sub { grid-row: 2; grid-column: 2; margin: 0; }
+/* In a wide window the name of an album, artist or playlist, with its heart and view button, is in the top bar like
+   the other pages' titles (see .page-title), beside the back and forward buttons; the banner keeps the rest. */
+@media (min-width: 1200px) {
+  .page:has(.hero) { margin: 0; padding: 0 24px 48px; }
+  .hero .hero-titlerow { position: fixed; top: 0; left: calc(var(--side-w) + 24px); right: calc(304px + var(--dock-w)); height: 56px; z-index: 5; margin: 0; color: var(--text); }
+  .main:has(.back-btn:not([hidden])) .hero .hero-titlerow { left: calc(var(--side-w) + 112px); }
+  .main:has(.hero) .topbar-title { visibility: hidden; }
+  .hero .hero-titlerow .hero-title { min-width: 0; font-size: 38px; line-height: 56px; letter-spacing: -.5px; text-shadow: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hero .hero-titlerow .fav-toggle:not(.on) { color: var(--muted); }
+  .hero .hero-titlerow .fav-toggle:not(.on):hover { color: var(--text); }
+  .hero .hero-kicker { display: none; }
+}
 .ftable { margin-top: 10px; container: ftable / inline-size; }
 /* Track name, Artist, Album and Length always; Year, Plays, Last played and
    Format join (in that order) as the table gets wide enough. --fx holds the

@@ -53,7 +53,7 @@ function renderList(page) {
         ${sizeKind ? `<span class="hero-art-wrap"><img class="hero-art" src="${esc(heroSrc(460))}" alt="">${sideCoverBtnHTML(sizeKind)}</span>` : `<img class="hero-art" src="${esc(heroSrc(460))}" alt="">`}
         <div class="hero-text">
           ${kicker ? `<div class="hero-kicker">${kicker}</div>` : ""}
-          <div class="hero-titlerow"><h1 class="hero-title">${esc(title)}</h1><span id="pageHeart"></span>${sizeKind ? splitBtnHTML : ""}</div>
+          <div class="hero-titlerow"><h1 class="hero-title" title="${esc(title)}">${esc(title)}</h1><span id="pageHeart"></span>${sizeKind ? splitBtnHTML : ""}</div>
           ${list.subtitle ? `<div class="hero-sub">${isAlbum ? artistLinks(list.subtitle) : esc(clean(list.subtitle))}</div>` : ""}
           ${playItem ? playButtonsHTML() : ""}
         </div>

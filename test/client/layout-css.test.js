@@ -62,6 +62,16 @@ test("a wide window: the page's title, buttons and filter box sit in the top bar
   assert.match(wide, /\.topbar-title \{ visibility: hidden; \}/, "the title isn't there twice");
 });
 
+test("in a wide window the name of an album or artist, with its buttons, is in the top bar too, in the page's own colours", () => {
+  const wide = /\n@media \(min-width: 1200px\) \{\n  \.page:has\(\.hero\)([\s\S]*?)\n\}/.exec(css)[1];
+  assert.match(wide, /^ \{ margin: 0; padding: 0 24px 48px; \}/, "the other pages' left edge");
+  assert.match(wide, /\.hero \.hero-titlerow \{ position: fixed; top: 0; left: calc\(var\(--side-w\) \+ 24px\); right: calc\(304px \+ var\(--dock-w\)\); height: 56px;[^}]*color: var\(--text\);/);
+  assert.match(wide, /\.main:has\(\.back-btn:not\(\[hidden\]\)\) \.hero \.hero-titlerow \{ left: calc\(var\(--side-w\) \+ 112px\); \}/);
+  assert.match(wide, /\.hero-title \{[^}]*font-size: 38px; line-height: 56px;[^}]*text-shadow: none; white-space: nowrap;[^}]*text-overflow: ellipsis;/);
+  assert.match(wide, /\.fav-toggle:not\(\.on\) \{ color: var\(--muted\); \}/, "not white on white");
+  assert.match(wide, /\.topbar-title \{ visibility: hidden; \}/);
+});
+
 test("Home beyond a phone: the counts are a line of text, and its sections have no grey boxes", () => {
   const m = /@media \(min-width: 821px\) \{\n  \.stats \{ display: flex;([\s\S]*?)\n\}/.exec(css);
   assert.ok(m);

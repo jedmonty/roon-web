@@ -1,64 +1,153 @@
 "use strict";
-// The music map's data check: which artists worked together, reading the whole library, and the page about it.
+// The music map: which artists worked together, its genres and places, reading the whole library, and the page to judge it by.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { startServer, stopServer, stubDeep, srv } = require("../helpers/server");
-const { collaborations } = require("../../lib/collaborations");
-const map = require("../../features/music-map");
+const fs = require("fs");
+const path = require("path");
+const { startServer, stopServer, stubDeep, api, srv } = require("../helpers/server");
+const { trackReader, collaborations } = require("../../lib/collaborations");
+const { makeGraph } = require("../../lib/map-graph");
+const { layout } = require("../../lib/map-layout");
+const music = require("../../features/music-map");
 
-const [ann, bob, cy, various] = [["1", "Ann"], ["2", "Bob"], ["3", "Cy, Jr"], ["9", "Various Artists"]].map(([key, name]) => ({ key, name }));
-const main = (p) => ({ ...p, type: 3, role: "Main Artist" });
-const track = (key, album_key, album_artists, credits) => ({ key, title: `T${key}`, album: `Al${album_key}`, album_key, album_artists, credits });
-const found = (tracks) => [...collaborations(tracks).values()].map((p) => [p.a.name, p.b.name, p.album, p.track, p.guest]);
+const person = (key, name) => ({ key, name });
+const [ann, bob, cy, dee, various, bach] = [["1", "Ann"], ["2", "Bob"], ["3", "Cy, Jr"], ["4", "Dee"], ["9", "Various Artists"], ["20", "Johann Bach"]].map((x) => person(...x));
+const as = (type, role) => (p) => ({ ...p, type, role });
+const main = as(3, "Primary Artist"), wrote = as(1, "Composer"), made = as(6, "Producer"), piano = as(4, "Piano"), guest = as(4, "Featured Artist");
+let n = 0;
+const track = (album_key, album_artists, credits, title = "T") => ({ key: String(++n), title, album: `Al${album_key}`, album_key, album_artists, credits });
+const work = (tracks, classical = []) => {
+  const reader = trackReader(), rows = tracks.map(reader.keep);
+  return collaborations(rows, { people: reader.people, classical: new Set(classical) });
+};
+const found = (...a) => work(...a).pairs.map((p) => [p.a.name, p.b.name, p.album, p.track, p.guest, p.feature]);
+const by = (album, ...a) => work(...a).albums.get(album).by.map((p) => p.name);
 
-test("working together: an album by both, a track by both, a track on the other's album", () => {
-  assert.deepEqual(found([track("1", "a", [ann, bob], [main(ann), main(bob)]), track("2", "a", [ann, bob], [main(ann)])]), [["Ann", "Bob", 1, 0, 0]], "once for the album");
-  assert.deepEqual(found([track("1", "a", [ann], [main(ann), main(bob)])]), [["Ann", "Bob", 0, 1, 0]]);
-  assert.deepEqual(found([track("1", "a", [ann], [main(cy)])]), [["Ann", "Cy, Jr", 0, 0, 1]]);
+test("working together: an album by both, a track by both, a track on the other's album, a guest", () => {
+  assert.deepEqual(found([track("a", [ann, bob], [main(ann), main(bob)]), track("a", [ann, bob], [main(ann)])]), [["Ann", "Bob", 1, 0, 0, 0]], "once for the album");
+  assert.deepEqual(found([track("a", [ann], [main(ann), main(bob)])]), [["Ann", "Bob", 0, 1, 0, 0]]);
+  assert.deepEqual(found([track("a", [ann], [main(cy)]), track("a", [ann], [main(ann)])]), [["Ann", "Cy, Jr", 0, 0, 1, 0]]);
+  assert.deepEqual(found([track("a", [ann], [main(ann), guest(bob)])]), [["Ann", "Bob", 0, 0, 0, 1]]);
+  assert.deepEqual(found([track("a", [ann], [main(ann), piano(bob), wrote(cy), made(dee)])]), [], "playing, writing or producing alone isn't it");
 });
 
-test("not working together: the same compilation, writing or producing, and nobody in particular", () => {
-  assert.deepEqual(found([track("1", "a", [various], [main(ann)]), track("2", "a", [various], [main(bob)])]), []);
-  assert.deepEqual(found([track("1", "a", [ann], [main(ann), { ...bob, type: 1, role: "Composer" }, { ...cy, type: 6, role: "Producer" }])]), []);
-  assert.deepEqual(found([track("1", "a", [ann], [main(ann), { type: 3 }]), track("2", "b", undefined, undefined)]), [], "a person Roon sent no name for");
-  assert.deepEqual(found([track("1", "a", [various], [main(ann), main(bob)])]), [["Ann", "Bob", 0, 1, 0]], "but a duet on one is");
+test("nothing on a compilation is a link, not even a duet; also one filed under an artist who's hardly on it", () => {
+  assert.deepEqual(found([track("a", [various], [main(ann), main(bob)])]), []);
+  const filed = [track("a", [ann], [main(ann)]), ...["11", "12", "13", "14"].map((k) => track("a", [ann], [main(person(k, `N${k}`)), main(bob)].slice(0, k === "14" ? 2 : 1)))];
+  assert.deepEqual(found(filed), []);
+  assert.deepEqual([work(filed).albums.get("a").various, by("a", filed)], [true, ["Ann"]], "it stays Ann's album, as in Roon");
+  const project = Array.from({ length: 6 }, () => track("a", [ann], [main(bob)]));
+  assert.deepEqual(found(project), [["Ann", "Bob", 0, 0, 6, 0]], "an album filed under one name and played by another isn't one");
+  const duets = Array.from({ length: 6 }, (_, i) => track("a", [ann], [main(ann), main(person(`3${i}`, `D${i}`))]));
+  assert.equal(found(duets).length, 6, "an artist's own album of duets isn't either");
+});
+
+test("a composer meets the performers at the album, not directly", () => {
+  const goldberg = [track("a", [bach], [wrote(bach), main(ann), piano(ann)]), track("a", [bach], [wrote(bach), main(ann), main(bob)])];
+  assert.deepEqual(found(goldberg), [["Ann", "Bob", 0, 1, 0, 0]]);
+  assert.deepEqual(by("a", goldberg), ["Johann Bach", "Ann", "Bob"]);
+  const named = [track("a", [bach, ann], [wrote(bach), main(bach), main(ann)])];
+  assert.deepEqual(found(named, ["20"]), [], "also when Roon names the composer as a main artist");
+  assert.deepEqual(found([track("a", [bach, ann], [wrote(bach), main(bach), as(2, "Conductor")(bach), main(ann)])], ["20"]), [["Ann", "Johann Bach", 1, 0, 0, 0]], "but one who conducts it worked on it");
+  assert.deepEqual(found([track("a", [ann], [wrote(ann), main(ann), main(bob)])]), [["Ann", "Bob", 0, 1, 0, 0]], "singers write too");
+  assert.deepEqual(found([track("a", [ann], [main(ann), main(bob)])], ["1"]), [["Ann", "Bob", 0, 1, 0, 0]], "a singer Roon also calls a classical composer");
+});
+
+test("several people under one name are taken as those people, where Roon knows them", () => {
+  const both = person("50", "Tess Arden - Marsh - Somebody Else"), arden = person("51", "Tess Arden"), marsh = person("52", "Ida Marsh");
+  const t = [track("a", [both], [main(both), main(arden), piano(marsh)])];
+  assert.deepEqual(by("a", t), ["Tess Arden", "Ida Marsh"], "by the whole name, or a surname on the same album");
+  assert.deepEqual(found(t), [["Tess Arden", "Ida Marsh", 1, 0, 0, 0]]);
+  assert.deepEqual(by("a", [track("a", [person("53", "Nobody - Known")], [])]), ["Nobody - Known"]);
+  assert.deepEqual(by("a", [track("a", [person("54", "AC/DC")], []), track("b", [person("55", "DC")], [])]), ["AC/DC"]);
+});
+
+test("a DJ's medley makes no links", () => {
+  assert.deepEqual(found([track("a", [ann], [main(ann), main(bob), main(cy)], "One/Two/Three")]), []);
+  assert.equal(found([track("a", [ann], [main(ann), main(bob), main(cy)], "One/Two")]).length, 3);
+});
+
+test("genres: the main ones, with the closest under it; without one, from the artist's other albums; links lead there too", async () => {
+  const reader = trackReader(), paths = { Rock: ["Rock"], "Art Rock": ["Rock", "Art Rock"], "College Rock": ["Rock", "Indie", "College Rock"] };
+  const tracks = [track("a", [ann], [main(ann), main(bob)]), track("b", [ann], [main(ann)]), track("c", [dee], [main(dee)])].map(reader.keep);
+  const { graph } = await makeGraph({
+    albums: [{ key: "a", title: "A", genres: ["Odd", "Art Rock", "Rock", "College Rock"], year: 1980 }, { key: "b", title: "B" }, { key: "c", title: "C" }, { key: "d", title: "No tracks" }],
+    artists: [{ key: "1", name: "Ann", image: "x" }], tracks, people: reader.people, classical: new Set(), genrePath: (g) => paths[g] || null,
+  });
+  assert.deepEqual(graph.genres, [{ name: "Rock", albums: 2 }]);
+  assert.deepEqual(graph.albums.map((a) => [a.title, a.genre, a.sub, a.by]), [["A", 0, "Indie", [0]], ["B", 0, null, [0]], ["C", -1, null, [1]], ["No tracks", -1, null, []]]);
+  assert.deepEqual(graph.artists.map((a) => [a.name, a.albums, a.genre, a.image]), [["Ann", 2, 0, "x"], ["Dee", 1, -1, null], ["Bob", 0, 0, null]]);
+  assert.ok([...graph.artists, ...graph.albums].every((x) => Number.isInteger(x.x) && Number.isInteger(x.y)));
+});
+
+test("places: none on top of another, connected ones closer than others, and the same each time", async () => {
+  const edges = [], radii = Array.from({ length: 400 }, (_, i) => (i % 10 ? 8 : 16));
+  for (let i = 0; i < 300; i++) if (i % 10) edges.push([i, i - (i % 10), 2]); else if (i) edges.push([i, i - 10, 1]);
+  const p = await layout(radii, edges), dist = (a, b) => Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]);
+  let over = 0;
+  for (let i = 0; i < 400; i++) for (let j = 0; j < i; j++) if (dist(i, j) < radii[i] + radii[j]) over++;
+  assert.equal(over, 0);
+  const mean = (list) => list.reduce((s, [a, b]) => s + dist(a, b), 0) / list.length;
+  assert.ok(mean(edges) * 3 < mean(edges.map(([a]) => [a, (a + 150) % 300])));
+  assert.deepEqual(await layout(radii, edges), p);
+  assert.deepEqual(await layout([], []), []);
 });
 
 let env;
 test.before(async () => { env = await startServer(); });
 test.after(stopServer);
 const page = async (q = "") => (await fetch(`${env.base}/api/map/check${q}`)).text();
+const saved = () => path.join(process.env.ROONWEB_DATA_DIR, "music-map.json");
+const block = (rows, a) => { assert.equal(a.limit, 100); return { total: rows.length, offset: a.offset, rows: rows.slice(a.offset, a.offset + 100) }; };
+const albums = Array.from({ length: 150 }, (_, i) => ({ key: String(i), title: `Al${i}`, year: 1970 + (i % 50), genres: ["Folk"], image: "x" }));
+const tracks = Array.from({ length: 250 }, (_, i) => track(String(i % 150), [ann], [main(i % 2 ? ann : { ...bob, name: "Bob <b>" })]));
+const tools = {
+  roon_library: (a) => block(albums, a), roon_artists: (a) => block(a.classical ? [bach] : [{ ...ann, image: "p" }], a),
+  roon_tracks: (a) => { assert.equal(a.credits, true); return block(tracks, a); },
+};
+const forget = () => Object.assign(music.map, { report: null, graph: null, error: null, at: 0, failedAt: 0, looked: false });
 
-test("the whole library is read 100 at a time, only looking, and the page says what a map would have", async () => {
-  const block = (rows, a) => { assert.equal(a.limit, 100); return { total: rows.length, offset: a.offset, rows: rows.slice(a.offset, a.offset + 100) }; };
-  const albums = Array.from({ length: 150 }, (_, i) => ({ key: String(i), title: `Al${i}`, year: 1970 + (i % 50), genres: ["Folk"], image: "x" }));
-  const tracks = Array.from({ length: 250 }, (_, i) => track(String(i), String(i % 150), [ann], [main(i % 2 ? ann : { ...bob, name: "Bob <b>" })]));
-  const tools = {
-    roon_library: (a) => block(albums, a), roon_artists: (a) => block([{ ...ann, image: "p" }], a),
-    roon_tracks: (a) => { assert.equal(a.credits, true); return block(tracks, a); },
-  };
+test("the check page starts nothing until asked; then the whole library is read, 100 at a time", async () => {
   stubDeep(srv.deep, tools);
   assert.match(await page(), /Start reading/);
   assert.equal(srv.deep.calls.length, 0, "looking at the page starts nothing");
   await page("?again=1");
-  await map.check.busy;
-  assert.equal(srv.deep.calls.length, 2 + 1 + 3);
+  await music.map.busy;
+  assert.equal(srv.deep.calls.length, 2 + 1 + 1 + 3);
   const html = await page();
   assert.match(html, /Links between artists: 1</);
   assert.match(html, /Bob &lt;b&gt;/);
   assert.match(html, /1970 to 2019/);
-  assert.deepEqual(map.check.report.links, { total: 1, both_with_albums: 0, artists: 2, by_kind: { album: 0, track: 0, guest: 1 } });
-  assert.deepEqual([map.check.report.albums.read, map.check.report.tracks.read], [150, 250]);
-
-  stubDeep(srv.deep, { ...tools, roon_tracks: (a) => block([{ key: "1", title: "T" }], a) });
-  await map.start();
-  assert.match(await page(), /couldn’t be finished.*gave no credits/);
+  assert.deepEqual(music.map.report.links, { total: 1, both_with_albums: 0, by_kind: { album: 0, track: 0, guest: 1, feature: 0 } });
 });
 
-test("without Deep Roon it says so, and starts nothing", async () => {
-  Object.assign(map.check, { report: null, error: null });
+test("/api/map gives the map, also after a restart, and makes it again after a day", async () => {
+  stubDeep(srv.deep, tools);
+  forget(); // (as after a restart: it's read from the file)
+  let r = (await api(env.base, "/api/map")).body;
+  assert.deepEqual([r.status, r.making, r.artists.length, r.albums.length, r.links.length, r.genres], ["ready", null, 2, 150, 1, [{ name: "Folk", albums: 150 }]]);
+  assert.equal(srv.deep.calls.length, 0);
+  music.map.at -= 25 * 3600000;
+  r = (await api(env.base, "/api/map")).body;
+  assert.equal(r.status, "ready", "the old one meanwhile");
+  assert.ok(r.making);
+  await music.map.busy;
+  assert.ok(Date.now() - music.map.at < 60000);
+});
+
+test("without a map yet: how far it is, what went wrong, or that it needs Deep Roon", async () => {
+  fs.rmSync(saved(), { force: true });
+  forget();
+  stubDeep(srv.deep, { ...tools, roon_tracks: (a) => block([{ key: "1", title: "T" }], a) });
+  assert.equal((await api(env.base, "/api/map")).body.status, "building");
+  await music.map.busy;
+  const r = (await api(env.base, "/api/map")).body;
+  assert.equal(r.status, "error");
+  assert.match(r.error, /gave no credits/);
+  assert.match(await page(), /couldn’t be finished.*gave no credits/);
+  forget();
   srv.deep.ready = false;
-  require("fs").rmSync(require("path").join(process.env.ROONWEB_DATA_DIR, "map-check.json"), { force: true });
+  assert.equal((await api(env.base, "/api/map")).status, 503);
   assert.match(await page("?again=1"), /needs Deep Roon/);
-  assert.equal(map.check.busy, null);
+  assert.equal(music.map.busy, null);
 });

@@ -1827,6 +1827,11 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 .mm-legend .g0 { background: light-dark(#257de0, #338ced); }
 .mm-legend .g1 { background: light-dark(#f47230, #e76624); }
 .mm-legend .g2 { background: light-dark(#00b894, #00a888); }
+.mm-crumb { position: absolute; left: 0; top: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 6px 10px 6px 0; border-radius: 0 0 var(--r-big) 0; background: var(--bg); }
+.mm-crumb .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; border-radius: 18px; border-color: var(--line); opacity: 1; }
+.mm-crumb .chip svg { width: 16px; height: 16px; }
+.mm-now b { font: 400 19px/1.25 var(--serif); }
+.mm-now small { color: var(--muted); font-size: 13px; }
 .mm-tip { z-index: 5; }
 .mm-tip span { color: var(--muted); font-size: 13px; }
 .mm-card { position: absolute; top: 0; right: 0; z-index: 4; width: 320px; max-height: calc(100% - 60px); display: flex; flex-direction: column; background: var(--raise, var(--card)); border: 1px solid var(--line); border-radius: var(--r-big); box-shadow: var(--shadow); overflow: hidden; }

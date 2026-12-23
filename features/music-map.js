@@ -14,6 +14,7 @@ const { requireCore, wrap, needDeep } = require("../lib/http");
 const { writeWhole } = require("../lib/json-store");
 const { trackReader, strength, severalNames } = require("../lib/collaborations");
 const { makeGraph } = require("../lib/map-graph");
+const { addGenres } = require("../lib/map-genres");
 const { getGenreTree } = require("./genres");
 
 const router = express.Router();
@@ -22,7 +23,7 @@ const SAVED = path.join(DATA_DIR, "music-map.json");
 const FORM = 1; // of the file: one from another version of Roon Web is read again
 const OLD_MS = 24 * 3600000; // a map older than this is made again when it's next asked for
 const RETRY_MS = 10 * 60000; // after a failure, no sooner than this by itself
-const map = { busy: null, step: "", done: 0, total: 0, startedAt: 0, failedAt: 0, error: null, report: null, graph: null, at: 0, looked: false };
+const map = { busy: null, step: "", done: 0, total: 0, startedAt: 0, failedAt: 0, error: null, report: null, graph: null, at: 0, loading: null };
 
 // Every row of one of Deep Roon's lists, once each, as keep(row) makes it. `took`: what it cost.
 async function readAll(tool, args, step, keep = (x) => x) {
@@ -75,7 +76,7 @@ function summary({ albums, artists, tracks, graph, pairs, credited, seconds }) {
 // Read the library and make the map (again); one at a time. Until it's done the one before stays.
 function start() {
   if (map.busy) return map.busy;
-  Object.assign(map, { startedAt: Date.now(), error: null, looked: true });
+  Object.assign(map, { startedAt: Date.now(), error: null });
   map.busy = (async () => {
     const reader = trackReader();
     let credited = 0, any = false;
@@ -97,10 +98,11 @@ function start() {
       albums: albums.rows, artists: artists.rows, tracks: tracks.rows, people: reader.people, classical: new Set(composers.rows),
       genrePath: (g) => (tree[g.toLowerCase()] || {}).path || null,
     });
+    await addGenres(graph);
     const report = { deep_roon: require("deep-roon-mcp/package.json").version, ...summary({ albums, artists, tracks, graph, pairs, credited, seconds: Math.round((Date.now() - t0) / 1000) }) };
     Object.assign(map, { at: Date.now(), graph, report });
     console.log(`[map] ${graph.artists.length} artists, ${graph.albums.length} albums, ${graph.links.length} links in ${Math.round((Date.now() - map.startedAt) / 1000)} s`);
-    await writeWhole(SAVED, JSON.stringify({ form: FORM, at: map.at, graph, report })).catch((e) => console.warn(`[map] couldn't save it: ${e.message}`));
+    await save();
   })().catch((e) => {
     Object.assign(map, { error: e.message, failedAt: Date.now() });
     console.warn(`[map] ${e.message}`);
@@ -108,14 +110,19 @@ function start() {
   return map.busy;
 }
 
-async function load() {
-  if (map.looked) return;
-  map.looked = true;
+const save = () => writeWhole(SAVED, JSON.stringify({ form: FORM, at: map.at, graph: map.graph, report: map.report })).catch((e) => console.warn(`[map] couldn't save it: ${e.message}`));
+// The one kept from before, read once (everyone asking meanwhile waits for it)
+const load = () => map.loading || (map.loading = (async () => {
   try {
     const { form, at, graph, report } = JSON.parse(await fs.promises.readFile(SAVED, "utf8"));
-    if (form === FORM && !map.graph) Object.assign(map, { at, graph, report });
+    if (form !== FORM) return;
+    const older = !graph.circles;
+    if (older) await addGenres(graph); // from before there were genres
+    if (map.graph) return;
+    Object.assign(map, { at, graph, report });
+    if (older) await save();
   } catch { /* not made yet */ }
-}
+})());
 
 // The map, or how far its making is. An old one is given while a new one is made.
 router.get("/api/map", requireCore, wrap(async (req, res) => {

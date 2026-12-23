@@ -8,6 +8,7 @@ const { startServer, stopServer, stubDeep, api, srv } = require("../helpers/serv
 const { trackReader, collaborations } = require("../../lib/collaborations");
 const { makeGraph } = require("../../lib/map-graph");
 const { layout } = require("../../lib/map-layout");
+const { addGenres, pack } = require("../../lib/map-genres");
 const music = require("../../features/music-map");
 
 const person = (key, name) => ({ key, name });
@@ -94,6 +95,29 @@ test("places: none on top of another, connected ones closer than others, and the
   assert.deepEqual(await layout([], []), []);
 });
 
+test("by genre: everything is once in the circle of its genre, closer genres in circles inside, none overlapping", async () => {
+  let k = 0;
+  const artists = Array.from({ length: 120 }, (_, i) => ({ key: `r${i}`, name: `R${i}`, albums: 2, genre: i % 10 === 9 ? -1 : i % 3, size: 14 }));
+  const albums = artists.flatMap((a, i) => [0, 1].map(() => ({ key: `a${k++}`, by: [i], genre: a.genre, sub: a.genre === 0 ? ["Art Rock", "Glam", null][i % 9 / 3] : null, size: 8 })));
+  albums.push({ key: "loose", by: [], genre: 1, sub: null, size: 8 }, { key: "rare", by: [], genre: 0, sub: "Rare", size: 8 });
+  artists.push({ key: "guest", name: "Guest", albums: 0, genre: 0, size: 10 });
+  const graph = await addGenres({ genres: [{ name: "Rock" }, { name: "Jazz" }, { name: "Folk" }], artists, albums, links: [{ a: 120, b: 3, track: 1 }, { a: 0, b: 1, track: 1 }] });
+  const c = graph.circles, mains = c.filter((x) => !x.sub), subs = c.filter((x) => x.sub);
+  assert.deepEqual(mains.map((x) => x.name).sort(), ["Folk", "Jazz", "No genre", "Rock"]);
+  assert.deepEqual(subs.map((x) => x.name).sort(), ["Art Rock", "Glam", "Other Rock"], "one of a kind goes with the rest");
+  assert.equal(c.reduce((n, x) => n + (x.sub ? 0 : x.artists + x.albums), 0), artists.length + albums.length);
+  for (const d of [...artists, ...albums]) {
+    const x = c[d.in];
+    assert.equal(x.genre, d.genre);
+    assert.ok(Math.hypot(d.gx - x.x, d.gy - x.y) + d.size <= x.r + 1);
+  }
+  assert.equal(c[artists[120].in].name, "Glam", "a guest is with whom they worked with");
+  const apart = (list) => list.forEach((x, i) => list.slice(0, i).forEach((y) => assert.ok(Math.hypot(x.x - y.x, x.y - y.y) >= x.r + y.r)));
+  apart(mains); apart(subs);
+  for (const x of subs) { const m = mains.find((y) => y.genre === x.genre); assert.ok(Math.hypot(x.x - m.x, x.y - m.y) + x.r <= m.r + 1); }
+  assert.deepEqual([await pack([]), await pack([5])], [[], [[0, 0]]]);
+});
+
 let env;
 test.before(async () => { env = await startServer(); });
 test.after(stopServer);
@@ -106,7 +130,7 @@ const tools = {
   roon_library: (a) => block(albums, a), roon_artists: (a) => block(a.classical ? [bach] : [{ ...ann, image: "p" }], a),
   roon_tracks: (a) => { assert.equal(a.credits, true); return block(tracks, a); },
 };
-const forget = () => Object.assign(music.map, { report: null, graph: null, error: null, at: 0, failedAt: 0, looked: false });
+const forget = () => Object.assign(music.map, { report: null, graph: null, error: null, at: 0, failedAt: 0, loading: null });
 
 test("the check page starts nothing until asked; then the whole library is read, 100 at a time", async () => {
   stubDeep(srv.deep, tools);
@@ -127,6 +151,14 @@ test("/api/map gives the map, also after a restart, and makes it again after a d
   forget(); // (as after a restart: it's read from the file)
   let r = (await api(env.base, "/api/map")).body;
   assert.deepEqual([r.status, r.making, r.artists.length, r.albums.length, r.links.length, r.genres], ["ready", null, 2, 150, 1, [{ name: "Folk", albums: 150 }]]);
+  assert.equal(srv.deep.calls.length, 0);
+  // One made before there were genres gets them, without the library being read again; two asking at once wait for the same
+  const old = JSON.parse(fs.readFileSync(saved(), "utf8"));
+  delete old.graph.circles;
+  fs.writeFileSync(saved(), JSON.stringify(old));
+  forget();
+  const both = await Promise.all([api(env.base, "/api/map"), api(env.base, "/api/map")]);
+  assert.deepEqual(both.map((x) => [x.body.status, x.body.making, x.body.circles[0].name]), [["ready", null, "Folk"], ["ready", null, "Folk"]]);
   assert.equal(srv.deep.calls.length, 0);
   music.map.at -= 25 * 3600000;
   r = (await api(env.base, "/api/map")).body;

@@ -118,3 +118,70 @@ test("a newer map takes the old one's place, with what was chosen still chosen",
   await c.until(() => /4 artists/.test(c.text(".page-sub")));
   assert.equal(c.text(".mm-card h2"), "Bob");
 });
+
+/* ---------- by genre ---------- */
+const genred = () => {
+  const r = ready(), put = (d, gx, gy, i) => Object.assign(d, { gx, gy, in: i });
+  put(r.artists[0], 0, 0, 1); put(r.artists[2], -60, 40, 2); put(r.albums[0], 30, 0, 1); put(r.albums[1], -30, 0, 1);
+  put(r.artists[1], 400, 0, 3); put(r.albums[2], 430, 0, 3);
+  return { ...r, circles: [
+    { genre: 0, name: "Folk", sub: false, x: 0, y: 0, r: 200, artists: 2, albums: 2 },
+    { genre: 0, name: "Freak <i>", sub: true, x: 0, y: 0, r: 60, artists: 1, albums: 2 },
+    { genre: 0, name: "Other Folk", sub: true, x: -100, y: 90, r: 50, artists: 1, albums: 0 },
+    { genre: 1, name: "Jazz", sub: false, x: 400, y: 0, r: 100, artists: 1, albums: 1 }] };
+};
+const spot = (c, i) => M(c, `[mapX(MusicMap.data.circles[${i}].x), mapY(MusicMap.data.circles[${i}].y)]`);
+async function openGenres(t) {
+  const c = await open(t, genred, { "/api/genre-images": { available: true, images: { Folk: { image_src: "/api/dimage/f", artist: "Ann" }, Jazz: null } } });
+  await c.until(() => c.$(".mmap canvas"));
+  c.run("window.matchMedia = () => ({ matches: true, addEventListener() {} })"); // (no canvas here draws the frames in between)
+  c.click('input[name="mapBy"][value="genres"]');
+  return c;
+}
+const settle = (c) => c.run("openCircles()");
+
+test("by genre: closed circles hide what's in them; a click opens one, then an artist in it", async (t) => {
+  const c = await openGenres(t);
+  assert.match(c.text(".page-sub"), /in 2 genres/);
+  assert.ok(c.$(".mm-legend").hidden && c.$(".mm-crumb").hidden);
+  settle(c);
+  send(c, "pointermove", spot(c, 0));
+  assert.match(c.text(".mm-tip"), /Folk.*2 artists, 2 albums/s, "the genre, not the artist under the pointer");
+  send(c, "click", spot(c, 0));
+  assert.ok(c.$(".mm-tip").hidden);
+  assert.match(c.text(".mm-crumb"), /All genres\s*Folk 2 artists, 2 albums\s*Open genre/);
+  settle(c);
+  await c.until(() => M(c, "MusicMap.z.k") === M(c, "mapViewOf({ x0: -200, y0: -200, x1: 200, y1: 200 }).k"));
+  assert.equal(c.run("MusicMap.shown[3]"), 0, "the others stay closed");
+  const [x, y] = spot(c, 2);
+  send(c, "pointermove", [x, y + 40]);
+  assert.match(c.text(".mm-tip"), /Other Folk/);
+  send(c, "click", at(c, 0));
+  assert.equal(c.text(".mm-card h2"), "Ann <b>");
+  c.$$(".mm-row")[0].click();
+  assert.equal(c.text(".mm-card h2"), "Bob");
+  assert.match(c.text(".mm-crumb"), /Jazz/, "a partner in another genre opens that");
+  key(c, "Escape");
+  assert.ok(c.$(".mm-card").hidden);
+  key(c, "Escape");
+  assert.ok(c.$(".mm-crumb").hidden, "then back to all genres");
+});
+
+test("each way keeps its place, what's chosen stays chosen, and the way is remembered", async (t) => {
+  const c = await openGenres(t);
+  settle(c);
+  assert.equal(c.run('localStorage.getItem("roonweb.map")'), "genres");
+  c.click('input[name="mapBy"][value="artists"]');
+  assert.deepEqual(M(c, "[MusicMap.data.dots[1].x, MusicMap.data.box.x1 > 240]"), [200, true]);
+  assert.ok(!c.$(".mm-legend").hidden);
+  c.run("pickMapDot(1)");
+  c.click('input[name="mapBy"][value="genres"]');
+  assert.equal(c.text(".mm-card h2"), "Bob");
+  assert.match(c.text(".mm-crumb"), /Jazz/);
+  assert.equal(M(c, "MusicMap.data.dots[1].x"), 400);
+  c.click('[data-action="nav"][data-id="home"]');
+  c.click('[data-action="nav"][data-id="map"]');
+  assert.ok(c.$('input[name="mapBy"][value="genres"]').checked);
+  c.click('[data-action="map-genres"]');
+  assert.ok(c.$(".mm-crumb").hidden && c.$(".mm-card").hidden);
+});

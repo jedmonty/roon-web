@@ -58,6 +58,8 @@ const CHOICES = [
       get: () => onOff(wideLayouts()), set: (v) => lsSet("roonweb.wide", v) },
     { id: "menu", name: "Menu at the left", note: "The button at its top folds it too. Phones have tabs instead.", options: [["full", "Full"], ["folded", "Icons only"]],
       get: () => (menuFolded() ? "folded" : "full"), set: (v) => setMenuFolded(v === "folded") },
+    { id: "browsebtns", name: "Back and forward buttons", note: "Under the logo, or at the top on a phone. Automatic shows them in the installed app, and not in a browser, which has its own.", options: [["auto", "Automatic"], ["show", "Show"], ["hide", "Hide"]],
+      get: browseBtnsChoice, set: (v) => setBrowseBtns(v) },
     { id: "queuedock", name: "Queue beside the page", note: "In a window at least 1800 pixels wide. The queue button in the player bar shows and hides it too.", needs: () => QueueDock.wide.matches, options: ON_OFF,
       get: () => onOff(QueueDock.on), set: (v) => setQueueOpen(v === "on") },
     { id: "zone", name: "Zone", note: "The one this browser controls", list: () => (S.zones.size ? zonesByName().map((z) => [z.zone_id, z.display_name]) : [["", "No zones"]]),

@@ -299,6 +299,25 @@ test("Back and Forward are in the menu under the logo, always in an app's window
   assert.equal(c.$("#backBtn").hidden, false);
 });
 
+test("Settings can show Back and Forward in a browser tab, or hide them in the installed app", async (t) => {
+  const c = await bootClient({ zones: [makeZone()] });
+  t.after(c.close);
+  c.click("#settingsBtn");
+  await c.until(() => c.$('[data-choice="browsebtns"]'));
+  const hidden = () => [c.$("#backBtn").hidden, c.$("#fwdBtn").hidden];
+  const pick = (v) => { const r = c.$(`[data-choice="browsebtns"][value="${v}"]`); r.checked = true; r.dispatchEvent(new c.window.Event("change", { bubbles: true })); };
+  assert.equal(c.$('[data-choice="browsebtns"]:checked').value, "auto");
+  assert.deepEqual(hidden(), [true, true]);
+  pick("show");
+  assert.deepEqual(hidden(), [false, false], "at once, in a browser tab");
+  assert.equal(c.window.localStorage.getItem("roonweb.browsebtns"), "show");
+  c.window.matchMedia = (q) => ({ matches: /standalone/.test(q) });
+  pick("hide");
+  assert.deepEqual(hidden(), [true, true], "in the app");
+  pick("auto");
+  assert.deepEqual(hidden(), [false, false], "as the app has it by itself");
+});
+
 test("an installed app's window gets Back and Forward buttons when there's somewhere to go; a browser tab doesn't", async (t) => {
   const c = await bootClient({ server: base, zones: [makeZone()], routes: gimg });
   t.after(c.close);

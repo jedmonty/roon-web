@@ -112,7 +112,7 @@ test("the choices are grouped by what they're about, each once", async (t) => {
   const c = await openChoices(t);
   const ids = (g) => [...new Set([...g.querySelectorAll("[data-choice], .set-btn")].map((e) => e.dataset.choice || e.dataset.action))].join(" ");
   assert.deepEqual(c.$$(".choice-group").map((g) => [g.querySelector("h3").textContent, ids(g)]), [
-    ["General", "theme albumcolour wide menu queuedock zone clear-recent"],
+    ["General", "theme albumcolour wide menu browsebtns queuedock zone clear-recent"],
     ["Albums", "fav-albums wall-albums sideways-albums sort-albums order-albums hero-album side-album turns-album art-album blind-album"],
     ["Artists", "fav-artists wall-artists sideways-artists sort-artists order-artists hero-artist side-artist turns-artist art-artist blind-artist"],
     ["Composers", "fav-composers wall-composers sideways-composers"],

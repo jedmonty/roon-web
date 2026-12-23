@@ -128,6 +128,7 @@ None of these needs a restart. The **Settings** page (the cog beside the logo) l
 | **Zone** | Zone picker in the player bar | The zone this browser controls |
 | **Banner size** on album and artist pages | Small button in the banner's bottom-right corner | Full, 35% smaller, half that; albums and artists each keep their own |
 | **Review / Biography** on album and artist pages | *Review* or *Biography* button at the start of the genre row | Shown or folded away (folded at first); albums and artists each keep their own |
+| **Back and forward buttons** in the menu | Settings page | Automatic (at first): shown in the installed app, not in a browser, which has its own. Or always shown, or hidden |
 | **Split view** (the wide screen layout) | Button beside the name on album and artist pages, after the heart; Settings page | On (at first): album and artist pages show a large cover or photo beside the list when the window has room (at least 1200 pixels wide, and 4:3 or wider). Off: always the normal layout |
 | **A genre's page** | Mosaic button beside its name | Shelves of albums and artists (at first), or a mosaic of both |
 | **Genre photos** | Settings page | Black and white (at first), violet, warm, faded colour or full colour: on the Genres page and in *Genres for you* |

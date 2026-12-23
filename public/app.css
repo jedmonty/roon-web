@@ -966,6 +966,20 @@ button.sr-name { text-align: left; }
   .sim-art { width: 96px; height: 96px; }
 }
 
+/* An artist's page fitted to the window's height (artist-fit.js, which sets the sizes that have to give) */
+.fits .section-title { margin: 14px 0 10px; padding-bottom: 6px; }
+.fits #deepInfo + .list-wrap > .section-title:first-child { margin-top: 0; }
+.fits .deep-info { margin-bottom: 10px; }
+.fits #topTracks .shelf-head { margin: 10px 0 0; padding-bottom: 6px; }
+.fits #topTracks .section-title { margin: 0; }
+.fits #topBody:not([hidden]) { padding-top: 14px; }
+.fits[style*="--fit-cover"] #listBody .grid { grid-template-columns: repeat(auto-fill, var(--fit-cover)); }
+.fits .deep-more { margin-top: 0; }
+.page.page:is(.fits, :has(.fits)) { padding-bottom: 0; }
+.fits .appears { grid-auto-columns: var(--fit-app, 150px); margin-bottom: 0; }
+.fits .similar { grid-auto-columns: var(--fit-sim, 120px); }
+.fits .sim-art { width: 100%; height: auto; aspect-ratio: 1; }
+
 /* ---------- favourites filter (Albums / Tracks) ---------- */
 .title-row { display: flex; align-items: center; gap: 14px; }
 .title-btns { display: flex; gap: 4px; flex: none; } /* together, also where a long title leaves no room beside it */

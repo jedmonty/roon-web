@@ -280,6 +280,52 @@ test("if the artist info request fails, it's tried again", async (t) => {
   assert.equal(n, 2);
 });
 
+// jsdom has no layout: heights that follow from the sizes the page is given stand in
+const fitPage = async (t, height, o = {}) => {
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/deep/artist": () => ({ found: true, name: "X", genres: ["Folk"], bio: { text: "Long." }, appearances: [{ title: "Chess", artist: "Y" }], similar: [{ name: "Z" }] }) } });
+  t.after(c.close);
+  c.run(`window.room = ${height}; window.rows = ${o.rows || 1}; {
+    const size = (v, d) => parseFloat(document.querySelector(".page-main").style.getPropertyValue(v)) || d;
+    const px = { cover: () => size("--fit-cover", 200), app: () => size("--fit-app", 150), sim: () => size("--fit-sim", 120) };
+    const tight = () => document.querySelector(".page-main").classList.contains("fits");
+    Object.defineProperty(view, "clientHeight", { get: () => room });
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { get() { return this.id === "deepBlind" ? 300 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "offsetTop", { get() { return this.matches(".card") && this === this.parentElement.lastElementChild ? (rows - 1) * 250 : 0; } });
+    Element.prototype.getBoundingClientRect = function () {
+      const bio = document.querySelector("#deepBlind"), h = (tight() ? 400 : 520) + px.cover() + px.app() + px.sim() + (bio && !bio.hidden ? 300 : 0);
+      const width = this.matches(".art") ? px.cover() : this.matches(".app-art") ? px.app() : this.matches(".sim-art") ? px.sim() : 0;
+      return { top: 0, left: 0, width, height: 0, bottom: this.id === "deepMore" ? h : 0 };
+    };
+  }`);
+  c.run(`S.stack = [{ kind: "home" }, makePage({ list: { title: "X", subtitle: "2 Albums", image_key: "k", level: 3 }, items: [1, 2].map((n) => ({ title: "Album " + n, subtitle: "X", hint: "list", image_key: "c" + n, item_key: "i" + n })) }, { hierarchy: "browse", round: true })]; render()`);
+  await c.until(() => c.$(".similar"));
+  const main = c.$(".page-main");
+  return { c, main, sizes: () => ["cover", "app", "sim"].map((k) => parseFloat(main.style.getPropertyValue(`--fit-${k}`)) || null) };
+};
+
+test("an artist's page with one row of albums is fitted to the window's height, the albums' covers giving way last", async (t) => {
+  const { c, main, sizes } = await fitPage(t, 1100);
+  assert.deepEqual([main.classList.contains("fits"), sizes()], [false, [null, null, null]], "there's room: as it was");
+  const at = async (h) => { c.run(`room = ${h}; window.dispatchEvent(new Event("resize"))`); await new Promise((r) => setTimeout(r, 50)); return sizes(); };
+  assert.deepEqual(await at(900), [null, null, null]);
+  assert.ok(main.classList.contains("fits"), "the space around the headings is enough");
+  const [cover, app, sim] = await at(830);
+  assert.ok(cover === null && app < 150 && app >= 100 && sim < 120 && sim >= 80, `${[cover, app, sim]}`);
+  const low = await at(740);
+  assert.ok(low[0] >= 120 && low[0] < 200 && low[1] < 100 && low[2] < 80, `${low}`);
+  assert.ok(400 + low[0] + low[1] + low[2] + 8 <= 740, "it all fits");
+  // The biography opens below the genres: nothing changes size
+  c.run('document.querySelector("#deepBlind").hidden = false');
+  assert.deepEqual(await at(740), low);
+  // Too low for even the smallest
+  assert.deepEqual([await at(600), main.classList.contains("fits")], [[null, null, null], false]);
+});
+
+test("with more rows of albums an artist's page keeps its sizes", async (t) => {
+  const { main, sizes } = await fitPage(t, 800, { rows: 2 });
+  assert.deepEqual([main.classList.contains("fits"), sizes()], [false, [null, null, null]]);
+});
+
 test("an artist with no appearances has no Appearances section", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes: { "/api/deep/artist": () => ({ found: true, name: "X", genres: [], bio: null, appearances: [], similar: [{ name: "Y" }] }) } });
   t.after(c.close);

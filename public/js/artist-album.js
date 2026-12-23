@@ -36,7 +36,7 @@ async function loadDeepInfo(page, kind, q, attempt = 1) {
   if (kind === "artist") {
     el.innerHTML = artistInfoHTML(page.deep);
     // Appearances and Similar artists go below the artist's own albums.
-    if (more) more.innerHTML = artistMoreHTML(page.deep);
+    if (more) { more.innerHTML = artistMoreHTML(page.deep); fitArtist(page); }
     else el.insertAdjacentHTML("beforeend", artistMoreHTML(page.deep));
   } else {
     el.innerHTML = albumInfoHTML(page.deep);

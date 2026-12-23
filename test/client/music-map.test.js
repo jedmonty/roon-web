@@ -185,3 +185,60 @@ test("each way keeps its place, what's chosen stays chosen, and the way is remem
   c.click('[data-action="map-genres"]');
   assert.ok(c.$(".mm-crumb").hidden && c.$(".mm-card").hidden);
 });
+
+/* ---------- by year ---------- */
+// Ann has albums in 1980 and 1990, Bob in 1980, Cy none
+const yeared = () => ({ ...genred(), years: {
+  circles: [{ year: 1980, name: "1980", x: 0, y: 0, r: 100, artists: 2, albums: 2 }, { year: 1990, name: "1990", x: 0, y: 300, r: 80, artists: 1, albums: 1 }],
+  albums: [[0, 280, 1], [-40, -20, 0], [40, -20, 0]], artists: [[0, 0, 300, 1, 12], [0, -40, 0, 0, 12], [1, 40, 0, 0, 12]] } });
+async function openYears(t) {
+  const c = await open(t, yeared, { "/api/genre-images": { available: false } });
+  await c.until(() => c.$(".mmap canvas"));
+  c.run('window.matchMedia = () => ({ matches: true, addEventListener() {} })');
+  c.click('input[name="mapBy"][value="years"]');
+  settle(c);
+  return c;
+}
+
+test("by year: a year opens to its albums and artists, and leads to the ones beside it", async (t) => {
+  const c = await openYears(t);
+  assert.match(c.text(".page-sub"), /3 albums from 2 years/);
+  send(c, "pointermove", spot(c, 0));
+  assert.match(c.text(".mm-tip"), /1980.*2 artists, 2 albums/s);
+  send(c, "click", spot(c, 0));
+  settle(c);
+  assert.match(c.text(".mm-crumb"), /All years\s*1980 2 artists, 2 albums/);
+  assert.equal(c.$$('.mm-crumb [data-action="map-circle"]').length, 1, "nothing before the first");
+  c.click('.mm-crumb [aria-label="After: 1990"]');
+  settle(c);
+  assert.match(c.text(".mm-crumb"), /1990/);
+  assert.deepEqual(M(c, "[MusicMap.open, MusicMap.shown[1]]"), [1, 1]);
+  key(c, "Escape");
+  assert.ok(c.$(".mm-crumb").hidden);
+});
+
+test("by year: an artist is one and the same in every year, which all light up with their own covers", async (t) => {
+  const c = await openYears(t);
+  send(c, "click", spot(c, 0));
+  settle(c);
+  send(c, "click", at(c, 7)); // Ann's place in 1980
+  assert.equal(c.text(".mm-card h2"), "Ann <b>");
+  assert.equal(M(c, "MusicMap.sel"), 0);
+  assert.deepEqual(M(c, "[...yearsChosen()]").sort(), [[0, [4]], [1, [3]]]);
+  key(c, "0");
+  settle(c);
+  assert.ok(c.$(".mm-crumb").hidden && !c.$(".mm-card").hidden, "all years, with the artist still chosen");
+  send(c, "click", spot(c, 1));
+  assert.equal(c.text(".mm-card h2"), "Ann <b>", "also in one of their years");
+  c.$$(".mm-row")[0].click(); // Bob, who is in one year only
+  assert.equal(c.text(".mm-card h2"), "Bob");
+  assert.match(c.text(".mm-crumb"), /1980/);
+  c.run("openCircle(1)");
+  assert.ok(c.$(".mm-card").hidden, "let go of in a year without them");
+  c.run("pickMapDot(2, true)"); // Cy, who is in none
+  assert.equal(c.run("yearsChosen()"), null);
+  c.run("drawMap()");
+  c.click('input[name="mapBy"][value="artists"]');
+  assert.equal(c.text(".mm-card h2"), "Cy");
+  assert.equal(M(c, "mapDotAt(mapX(0), mapY(300))"), -1, "their places by year aren't there in the other ways");
+});

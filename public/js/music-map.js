@@ -2,8 +2,9 @@
 // Roon Web: the music map: your artists as round dots with their photos, their albums around them, and lines
 // between artists who worked together. The connector makes the map (features/music-map.js); this draws it
 // on a canvas and zooms in on it, as the listening mosaics do (listening-mosaic.js).
-// Two ways to look at it: Artists, everyone placed by whom they worked with; and Genres, a circle for each main
-// genre, with its photo, that opens to show its artists and albums, those of a closer genre together.
+// Three ways to look at it: Artists, everyone placed by whom they worked with; Genres, a circle for each main
+// genre, with its photo, that opens to show its artists and albums, those of a closer genre together; and Years, a
+// circle for each year with some of its covers, a row for each decade, that opens to its albums and whose they are.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 const MAP = {
@@ -17,9 +18,10 @@ const MAP = {
   close: 1.2,             // how far in, at least, for going to one
   near: 6,                // pixels beside a dot that still count as on it
   poll: 2500,             // ms between questions while the connector is making the map
-  opens: [1.7, 2.6],      // by genre: zoomed in this many times all circles begin to open, and have
-  open: 320,              // ms a genre takes to open or close
+  opens: { genres: [1.7, 2.6], years: [2.2, 3.2] }, // zoomed in this many times all circles begin to open, and have
+  open: 320,              // ms a circle takes to open or close
   circle: 34,             // pixels: the smallest radius of a closer genre's circle that has its name
+  decade: .09,            // by year: the room at the left for the decades' names, as part of the width
   partners: 60,           // the most listed in an artist's card
 };
 // The three main genres with the most albums have a colour each; the rest are grey (more couldn't be told apart).
@@ -27,9 +29,9 @@ const MAP = {
 const MAP_COLOURS = { light: ["#257de0", "#f47230", "#00b894"], dark: ["#338ced", "#e76624", "#00a888"] };
 const MusicMap = {
   data: null,                // { at, dots, lines, genres, artists } (readMap)
-  by: lsGet("roonweb.map") === "genres" ? "genres" : "artists", // which way it's looked at
-  open: -1, shown: [],       // by genre: the main circle opened (its place in data.circles), and how open each is (0 to 1)
-  kept: {},                  // where the other way was looked at
+  by: ["genres", "years"].find((x) => x === lsGet("roonweb.map")) || "artists", // which way it's looked at
+  open: -1, shown: [],       // in circles: the main one opened (its place in data.circles), and how open each is (0 to 1)
+  kept: {},                  // the other ways: where each was looked at, and what was open
   z: null, fit: 1,           // where it's looked at: { k, x, y } (k pixels a unit; x, y of the map in the middle), and the k that shows all
   w: 0, h: 0, sel: -1, over: -1,
   pics: new Map(), queue: [], busy: 0, watch: null, anim: 0, queued: false, dragged: -1e9,
@@ -48,27 +50,72 @@ function readMap(r) {
   const ranked = dots.map((_, i) => i).slice(0, r.artists.length).sort((a, b) => dots[b].albums - dots[a].albums || dots[b].lines.length - dots[a].lines.length);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const d of dots) { x0 = Math.min(x0, d.x - d.r); x1 = Math.max(x1, d.x + d.r); y0 = Math.min(y0, d.y - d.r); y1 = Math.max(y1, d.y + d.r); }
-  return { at: r.at, dots, lines, genres: r.genres, artists: r.artists.length, albums: r.albums.length, links: r.links.length, ranked, box: { x0, y0, x1, y1 }, circles: r.circles || [] };
+  return { at: r.at, dots, lines, genres: r.genres, artists: r.artists.length, albums: r.albums.length, links: r.links.length, ranked, box: { x0, y0, x1, y1 }, ways: mapWays(r, dots, ranked, lines) };
+}
+// What each way has of its own: its circles, its lines, its artists by rank, and where every dot is: [x, y, circle],
+// nothing for one that isn't in it. By year an artist is in several places: a dot for each, after all the others, that
+// stands for the artist (`of`) and is never chosen itself.
+function mapWays(r, dots, ranked, lines) {
+  const y = r.years || { circles: [], albums: [], artists: [] }, n = r.artists.length, whole = dots.length;
+  const genres = { circles: r.circles || [], lines, ranked, at: dots.map((d) => [d.gx, d.gy, d.in]) };
+  const artists = { circles: [], lines, ranked, at: dots.map((d) => [d.x, d.y, -1]) };
+  const years = { circles: y.circles.map((c) => ({ ...c })), lines: [], ranked: [], at: dots.map((_, i) => (i < n ? null : y.albums[i - n] || null)) };
+  const there = new Map();
+  for (const d of dots) d.yearLines = [];
+  for (const [a, px, py, c, size] of y.artists) {
+    there.set(`${a} ${c}`, dots.length);
+    years.ranked.push(dots.length);
+    years.at.push([px, py, c]);
+    dots.push({ ...dots[a], of: a, r: size, lines: [], yearLines: [] });
+  }
+  r.albums.forEach((al, i) => {
+    const c = (y.albums[i] || [])[2];
+    for (const a of al.by) {
+      const b = there.get(`${a} ${c}`);
+      if (b === undefined) continue;
+      const x = { a: b, b: n + i, l: null };
+      years.lines.push(x); dots[a].yearLines.push(x); dots[n + i].yearLines.push(x);
+    }
+  });
+  years.ranked.sort((a, b) => dots[b].albums - dots[a].albums);
+  // The covers on a closed year: of the artists with the most albums, one each
+  years.circles.forEach((c, i) => {
+    const own = years.ranked.filter((b) => years.at[b][2] === i).map((b) => years.lines.find((x) => x.a === b && dots[x.b].src)).filter(Boolean).map((x) => x.b);
+    c.covers = [...new Set(own)].slice(0, 4);
+  });
+  genres.circles.forEach((c, i) => { c.main = c.sub ? genres.circles.findIndex((m) => !m.sub && m.genre === c.genre) : i; });
+  years.circles.forEach((c, i) => { c.main = i; });
+  return { artists, genres, years, whole };
 }
 // Everything put where it is in the way chosen
-const byGenre = () => MusicMap.by === "genres";
+const byGenre = () => MusicMap.by === "genres", byYear = () => MusicMap.by === "years", inCircles = () => byGenre() || byYear();
 function placeMap() {
-  const { dots, circles } = MusicMap.data;
-  for (const d of dots) {
-    if (!d.home) d.home = [d.x, d.y];
-    [d.x, d.y] = byGenre() ? [d.gx, d.gy] : d.home;
+  const data = MusicMap.data, way = data.ways[MusicMap.by];
+  data.dots.forEach((d, i) => {
+    const at = way.at[i];
+    d.off = !at;
+    if (at) [d.x, d.y, d.in] = at; else d.in = -1;
+  });
+  if (!way.box) {
+    way.box = inCircles() ? boxOf(way.circles) : data.box;
+    if (byYear()) way.box.x0 -= (way.box.x1 - way.box.x0) * MAP.decade; // (the decades' names)
   }
-  if (!MusicMap.data.boxes) {
-    const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-    for (const c of circles) { box.x0 = Math.min(box.x0, c.x - c.r); box.x1 = Math.max(box.x1, c.x + c.r); box.y0 = Math.min(box.y0, c.y - c.r); box.y1 = Math.max(box.y1, c.y + c.r); }
-    MusicMap.data.boxes = { artists: MusicMap.data.box, genres: box };
-    circles.forEach((c, i) => { c.main = c.sub ? circles.findIndex((m) => !m.sub && m.genre === c.genre) : i; });
-  }
-  MusicMap.data.box = MusicMap.data.boxes[MusicMap.by];
+  Object.assign(data, { circles: way.circles, lines: way.lines, ranked: way.ranked, box: way.box });
 }
-// How far a dot's genre is open (1: not looking by genre)
-const mainOf = (d) => MusicMap.data.circles[d.in].main;
-const shownOf = (d) => (byGenre() ? MusicMap.shown[mainOf(d)] || 0 : 1);
+const boxOf = (list) => list.reduce((b, { x, y, r }) => ({ x0: Math.min(b.x0, x - r), y0: Math.min(b.y0, y - r), x1: Math.max(b.x1, x + r), y1: Math.max(b.y1, y + r) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+// How far the circle a dot is in is open (1: there are none; 0: the dot isn't there this way)
+const mainOf = (d) => (MusicMap.data.circles[d.in] || { main: -1 }).main;
+const shownOf = (d) => (d.off ? 0 : inCircles() ? MusicMap.shown[mainOf(d)] || 0 : 1);
+const chosenOf = (i) => { const d = MusicMap.data.dots[i]; return d && d.of !== undefined ? d.of : i; };
+const linesOf = (i) => { const d = MusicMap.data.dots[i]; return byYear() ? d.yearLines : d.lines; };
+// By year: the circles with something of what's chosen, each with its albums there; null: nothing is chosen, or nothing of it is here
+function yearsChosen() {
+  const { data, sel } = MusicMap, d = byYear() && data.dots[sel];
+  if (!d) return null;
+  const has = new Map();
+  for (const i of d.album ? [sel] : [...new Set(d.yearLines.map((l) => l.b))]) { const c = data.dots[i].in; if (c >= 0) (has.get(c) || has.set(c, []).get(c)).push(i); }
+  return has.size ? has : null;
+}
 
 /* ---------- the page ---------- */
 
@@ -78,11 +125,11 @@ function openMap(route) {
   view.scrollTop = 0;
   navigated(cur(), route);
 }
-const mapSub = (d) => byGenre() ? `${fmtNum(d.artists)} artists and ${fmtNum(d.albums)} albums in ${countOf(d.circles.filter((c) => !c.sub && c.genre >= 0).length, "genre")}. Click one to look inside` : `${fmtNum(d.artists)} artists and ${fmtNum(d.albums)} albums, with ${fmtNum(d.links)} lines between artists who worked together`;
+const mapSub = (d) => byYear() ? `${countOf(d.albums, "album")} from ${countOf(d.circles.filter((c) => c.year !== null).length, "year")}. Click one to look inside` : byGenre() ? `${fmtNum(d.artists)} artists and ${fmtNum(d.albums)} albums in ${countOf(d.circles.filter((c) => !c.sub && c.genre >= 0).length, "genre")}. Click one to look inside` : `${fmtNum(d.artists)} artists and ${fmtNum(d.albums)} albums, with ${fmtNum(d.links)} lines between artists who worked together`;
 function renderMap(page) {
   setTitle("Music map");
   view.innerHTML = `<div class="page full map-page"><div class="home-head"><h1 class="page-title">Music map</h1>
-      <div class="home-tools"><div class="seg" role="radiogroup" aria-label="Show by">${[["artists", "Artists"], ["genres", "Genres"]].map(([v, name]) => `<label><input type="radio" name="mapBy" value="${v}" data-action="map-by"${MusicMap.by === v ? " checked" : ""}><span>${name}</span></label>`).join("")}</div></div></div>
+      <div class="home-tools"><div class="seg" role="radiogroup" aria-label="Show by">${[["artists", "Artists"], ["genres", "Genres"], ["years", "Years"]].map(([v, name]) => `<label><input type="radio" name="mapBy" value="${v}" data-action="map-by"${MusicMap.by === v ? " checked" : ""}><span>${name}</span></label>`).join("")}</div></div></div>
     <p class="page-sub">${MusicMap.data ? mapSub(MusicMap.data) : "Your artists, their albums and who worked with whom"}</p>
     <div class="mmap"></div></div>`;
   if (MusicMap.data) drawMapPage(page);
@@ -199,12 +246,12 @@ function mapDotAt(px, py) {
     const off = Math.hypot(mapX(d.x) - px, mapY(d.y) - py) - d.r * MusicMap.z.k;
     if (off < least) { least = off; best = i; }
   });
-  return best;
+  return chosenOf(best);
 }
 
-// By genre: the circle there, a closer genre's where its main one is open; -1 for none
+// The circle there, a closer genre's where its main one is open; -1 for none
 function mapCircleAt(px, py) {
-  if (!byGenre()) return -1;
+  if (!inCircles()) return -1;
   let best = -1;
   MusicMap.data.circles.forEach((c, i) => {
     if (Math.hypot(mapX(c.x) - px, mapY(c.y) - py) <= c.r * MusicMap.z.k && (!c.sub || MusicMap.shown[c.main] >= .5)) best = i; // (main ones come first)
@@ -225,13 +272,14 @@ function wantMapPics() {
   const M = MusicMap, want = [], keep = new Set();
   for (const d of M.data.dots) {
     const r = d.r * M.z.k;
-    if (!d.src || r < (d.album ? MAP.cover / 2 : MAP.pic) || !mapSeen(d, 0) || (byGenre() && !shownOf(d) && mainOf(d) !== M.open)) continue;
+    if (!d.src || r < (d.album ? MAP.cover / 2 : MAP.pic) || !mapSeen(d, 0) || d.off || (inCircles() && !shownOf(d) && mainOf(d) !== M.open)) continue;
     want.push({ src: d.src, size: mapPicSize(2 * r), r });
   }
-  if (byGenre()) for (const [i, c] of M.data.circles.entries()) {
-    const src = !c.sub && genrePhoto(c.name);
-    if (src && (M.shown[i] || 0) < 1 && mapSeen(c, 0)) want.push({ src, size: mapPicSize(2 * c.r * M.z.k), r: c.r * M.z.k });
-  }
+  const chosen = yearsChosen();
+  M.data.circles.forEach((c, i) => {
+    if (c.sub || (M.shown[i] || 0) >= 1 || !mapSeen(c, 0)) return;
+    for (const p of circlePics(c, chosen && chosen.get(i))) { const px = Math.max(p.w, p.h) * c.r * M.z.k; want.push({ src: p.src, size: mapPicSize(px), r: px / 2 }); }
+  });
   for (const x of want) keep.add(x.k = `${x.src}@${x.size}`);
   let px = 0;
   for (const p of M.pics.values()) px += p.px;
@@ -276,19 +324,21 @@ function drawMap() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, M.w, M.h);
 
-  const genres = byGenre();
-  if (genres) { openCircles(); drawCircles(ctx, { bg, text, faint, hues, css, accent }); }
+  const circles = inCircles();
+  if (circles) { openCircles(); drawCircles(ctx, { bg, text, faint, hues, css, accent }); }
 
   // What's pointed at, else chosen, stands out with what it's connected to; the rest steps back
-  const at = M.over >= 0 ? M.over : M.sel, near = new Set();
-  if (at >= 0) { near.add(at); for (const l of dots[at].lines) near.add(l.a === at ? l.b : l.a); }
+  let at = M.over >= 0 ? M.over : M.sel;
+  if (at >= 0 && dots[at].off && !linesOf(at).length) at = -1; // (not here by year: no album)
+  const near = new Set();
+  if (at >= 0) { near.add(at); for (const l of linesOf(at)) { near.add(l.a); near.add(l.b); } }
   const back = at >= 0 ? .22 : 1;
 
   // Lines, one path for each look: an artist's to their album, to a partner, to a guest
-  const stroke = (list, colour, width, alpha, all = !genres) => {
+  const stroke = (list, colour, width, alpha, all = !circles) => {
     ctx.beginPath();
     for (const { a, b } of list) {
-      // (by genre, those within one open circle; the others only for what's chosen)
+      // (in circles, those within one open circle; the others only for what's chosen)
       if (!all && (dots[a].in !== dots[b].in || shownOf(dots[a]) < .5)) continue;
       const x0 = mapX(dots[a].x), y0 = mapY(dots[a].y), x1 = mapX(dots[b].x), y1 = mapY(dots[b].y);
       if (Math.max(x0, x1) < 0 || Math.max(y0, y1) < 0 || Math.min(x0, x1) > M.w || Math.min(y0, y1) > M.h) continue;
@@ -300,12 +350,12 @@ function drawMap() {
   const onlyGuest = (l) => !(l.album || l.track || l.guest), wide = Math.max(.6, Math.min(2, k * 1.2));
   const looks = [[(x) => !x.l, faint, .55], [(x) => x.l && onlyGuest(x.l), accent, .16], [(x) => x.l && !onlyGuest(x.l), accent, .4]];
   for (const [is, colour, alpha] of looks) stroke(lines.filter(is), colour, wide, alpha * back);
-  if (at >= 0) for (const [is, colour, alpha] of looks) stroke(dots[at].lines.filter(is), colour, wide + .8, Math.min(1, alpha * 2), true);
+  if (at >= 0) for (const [is, colour, alpha] of looks) stroke(linesOf(at).filter(is), colour, wide + .8, Math.min(1, alpha * 2), !byYear());
 
   const drawDot = (i) => {
     const d = dots[i], x = mapX(d.x), y = mapY(d.y), r = d.r * k;
-    if (!mapSeen(d, 4)) return;
-    const shown = near.has(i) ? 1 : shownOf(d);
+    if (d.off || !mapSeen(d, 4)) return;
+    const chosen = chosenOf(i) === M.sel, shown = near.has(i) && !byYear() ? 1 : shownOf(d); // (by year a closed circle shows what's chosen itself)
     if (!shown) return;
     ctx.globalAlpha = (near.size && !near.has(i) ? back : 1) * shown;
     const im = d.src && r >= (d.album ? MAP.cover / 2 : MAP.pic) ? mapPic(d.src, mapPicSize(2 * r)) : null;
@@ -327,23 +377,23 @@ function drawMap() {
       ctx.fillStyle = text; ctx.font = `600 ${r * .7}px ${sans}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(initials(d.name), x, y);
     }
-    if (r >= MAP.pic) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.strokeStyle = i === M.sel ? accent : hue(d); ctx.lineWidth = i === M.sel ? 4 : Math.min(3, 1 + r / 20); ctx.stroke(); }
+    if (r >= MAP.pic) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.strokeStyle = chosen ? accent : hue(d); ctx.lineWidth = chosen ? 4 : Math.min(3, 1 + r / 20); ctx.stroke(); }
   };
   const sans = cssFont("--sans"), order = dots.map((_, i) => i).reverse(); // artists over their albums
   for (const i of order) if (!near.has(i)) drawDot(i);
   for (const i of order) if (near.has(i)) drawDot(i);
 
   // Names: what stands out first, then the artists with the most albums, wherever there's room
-  const placed = genres ? nameCircles(ctx, { bg, text, sans }) : [], fonts = { artist: `600 13px ${sans}`, album: `12px ${sans}` };
+  const placed = circles ? nameCircles(ctx, { bg, text, sans }) : [], fonts = { artist: `600 13px ${sans}`, album: `12px ${sans}` };
   ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineJoin = "round";
   let named = 0;
   const name = (i, must) => {
     const d = dots[i], r = d.r * k;
-    if (!mapSeen(d, 0) || (!near.has(i) && shownOf(d) < .6)) return;
+    if (d.off || !mapSeen(d, 0) || ((byYear() || !near.has(i)) && shownOf(d) < .6)) return;
     if (d.album ? r * 1.8 < MAP.title && i !== at : r < MAP.name && !must && named >= MAP.names) return;
     ctx.font = d.album ? fonts.album : fonts.artist;
     const label = fitLines(ctx, d.name || "", d.album ? Math.max(90, r * 2) : 170, 1)[0] || "", w = ctx.measureText(label).width;
-    const x = mapX(d.x), y = mapY(d.y) + (d.album ? r * .9 : r) + (i === M.sel ? 7 : 4), q = [x - w / 2 - 4, y - 1, x + w / 2 + 4, y + 16];
+    const x = mapX(d.x), y = mapY(d.y) + (d.album ? r * .9 : r) + (chosenOf(i) === M.sel ? 7 : 4), q = [x - w / 2 - 4, y - 1, x + w / 2 + 4, y + 16];
     if (placed.some((p) => p[0] < q[2] && p[2] > q[0] && p[1] < q[3] && p[3] > q[1])) return;
     placed.push(q);
     if (!d.album) named++;
@@ -351,18 +401,18 @@ function drawMap() {
     ctx.strokeStyle = bg; ctx.lineWidth = 4; ctx.strokeText(label, x, y);
     ctx.fillStyle = text; ctx.fillText(label, x, y);
   };
-  if (at >= 0) { name(at, true); for (const i of ranked) if (near.has(i)) name(i, true); }
+  if (at >= 0) { if (!dots[at].off) name(at, true); for (const i of ranked) if (near.has(i)) name(i, true); }
   else for (const i of ranked) name(i, false);
   if (k * 8 * 1.8 >= MAP.title) dots.forEach((d, i) => { if (d.album && (at < 0 || near.has(i))) name(i, false); });
   ctx.globalAlpha = 1;
 }
 
-/* ---------- by genre ---------- */
+/* ---------- by genre and by year: circles ---------- */
 
 const mapReduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 // How open each main circle should be now: the one opened, and all once zoomed in; a little closer to it at each frame
 function openCircles() {
-  const M = MusicMap, [from, to] = MAP.opens, all = Math.max(0, Math.min(1, (M.z.k / M.fit - from) / (to - from))), now = performance.now();
+  const M = MusicMap, [from, to] = MAP.opens[M.by], all = Math.max(0, Math.min(1, (M.z.k / M.fit - from) / (to - from))), now = performance.now();
   const by = mapReduced() ? 1 : Math.min(1, Math.min(50, now - (M.drawnAt || now)) / MAP.open);
   let more = false;
   M.data.circles.forEach((c, i) => {
@@ -386,13 +436,22 @@ async function loadMapGenrePhotos(page) {
     queueMap();
   }
 }
-// The circles, under everything: a closed one filled with its genre's photo (in the look chosen in Settings), an open one
-// tinted, with its closer genres' circles in it
+// What a closed circle is filled with, each where in the circle as if it were 2 wide: its genre's photo, or covers of
+// its year, those of what's chosen first
+function circlePics(c, albums) {
+  if (byGenre()) { const src = genrePhoto(c.name); return src ? [{ src, x: -1, y: -1, w: 2, h: 2 }] : []; }
+  const all = (albums || c.covers).map((i) => MusicMap.data.dots[i].src).filter(Boolean), n = all.length > 3 ? 4 : Math.min(2, all.length);
+  return all.slice(0, n).map((src, i) => (n === 1 ? { src, x: -1, y: -1, w: 2, h: 2 } : n === 2 ? { src, x: i - 1, y: -1, w: 1, h: 2 } : { src, x: i % 2 - 1, y: (i >> 1) - 1, w: 1, h: 1 }));
+}
+// The circles, under everything: a closed one filled with its pictures (a genre's in the look chosen in Settings), an open
+// one tinted, with its closer genres' circles in it. By year those without what's chosen step back
 function drawCircles(ctx, { text, faint, hues, css, accent }) {
   const M = MusicMap, { circles } = M.data, look = css.getPropertyValue("--gp-photo").trim() || "none", tint = css.getPropertyValue("--gp-tint").trim(), blend = css.getPropertyValue("--gp-blend").trim();
   const ring = (c, alpha, colour, width) => { ctx.globalAlpha = alpha; ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.beginPath(); ctx.arc(mapX(c.x), mapY(c.y), c.r * M.z.k, 0, 7); ctx.stroke(); };
+  const chosen = yearsChosen();
   circles.forEach((c, i) => {
     if (!mapSeen(c, 4)) return;
+    const back = chosen && !chosen.has(i) ? .18 : 1, lit = chosen && chosen.has(i);
     const x = mapX(c.x), y = mapY(c.y), r = c.r * M.z.k, shown = M.shown[c.main] || 0, over = i === M.overCircle;
     const colour = hues[c.genre] || faint;
     if (c.sub) {
@@ -406,30 +465,34 @@ function drawCircles(ctx, { text, faint, hues, css, accent }) {
     if (shown < 1) {
       ctx.save();
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
-      ctx.globalAlpha = 1 - shown;
+      ctx.globalAlpha = (1 - shown) * back;
       ctx.fillStyle = "#5c5c64"; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
-      const src = genrePhoto(c.name), im = src && mapPic(src, mapPicSize(2 * r));
-      if (im) {
-        if ("filter" in ctx) ctx.filter = look;
-        drawCover(ctx, im, x - r, y - r, 2 * r, 2 * r, true);
-        if ("filter" in ctx) ctx.filter = "none";
-        if (tint && tint !== "transparent") { ctx.globalCompositeOperation = blend === "screen" ? "screen" : "source-over"; ctx.fillStyle = tint; ctx.fillRect(x - r, y - r, 2 * r, 2 * r); ctx.globalCompositeOperation = "source-over"; }
+      for (const p of circlePics(c, chosen && chosen.get(i))) {
+        const im = mapPic(p.src, mapPicSize(Math.max(p.w, p.h) * r));
+        if (!im) continue;
+        if (byGenre() && "filter" in ctx) ctx.filter = look;
+        drawCover(ctx, im, x + p.x * r, y + p.y * r, p.w * r, p.h * r, byGenre());
+        if (byGenre() && "filter" in ctx) ctx.filter = "none";
+        if (byGenre() && tint && tint !== "transparent") { ctx.globalCompositeOperation = blend === "screen" ? "screen" : "source-over"; ctx.fillStyle = tint; ctx.fillRect(x - r, y - r, 2 * r, 2 * r); ctx.globalCompositeOperation = "source-over"; }
       }
-      ctx.fillStyle = over ? "rgba(0, 0, 0, .22)" : "rgba(0, 0, 0, .38)"; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+      ctx.fillStyle = over || lit ? "rgba(0, 0, 0, .22)" : "rgba(0, 0, 0, .38)"; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
       ctx.restore();
     }
-    ring(c, over && shown < .5 ? 1 : .7, over && shown < .5 ? accent : colour, over && shown < .5 ? 3 : 1.5);
+    const marked = (over || lit) && shown < .5;
+    ring(c, marked ? 1 : .7 * back, marked ? accent : colour, marked ? 3 : 1.5);
   });
 }
-// Their names: in a closed circle, with its albums under it; above a closer genre's. Gives the places taken, for the names that follow.
+// Their names: in a closed circle, with its albums under it; above a closer genre's, and an open year's. Gives the places taken, for the names that follow.
 function nameCircles(ctx, { bg, text, sans }) {
-  const M = MusicMap, serif = cssFont("--serif"), placed = [];
+  const M = MusicMap, serif = cssFont("--serif"), placed = [], chosen = yearsChosen();
   ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
-  M.data.circles.forEach((c) => {
+  if (byYear()) nameDecades(ctx, { text, serif });
+  M.data.circles.forEach((c, i) => {
+    const back = chosen && !chosen.has(i) ? .35 : 1;
     const x = mapX(c.x), y = mapY(c.y), r = c.r * M.z.k, shown = M.shown[c.main] || 0;
     if (!mapSeen(c, 20)) return;
-    if (c.sub) {
-      if (shown < .5 || r < MAP.circle) return;
+    if (c.sub || (byYear() && shown >= .5)) {
+      if (shown < .5 || r < MAP.circle || c.main === M.open && !c.sub) return; // (the one opened is named above the map)
       ctx.font = `600 ${Math.max(12, Math.min(20, r / 7))}px ${sans}`;
       const name = fitLines(ctx, c.name, Math.max(90, r * 2), 1)[0] || "", w = ctx.measureText(name).width, top = Math.max(16, y - r + 4), q = [x - w / 2 - 4, top - 11, x + w / 2 + 4, top + 11];
       if (top > y + r || placed.some((p) => p[0] < q[2] && p[2] > q[0] && p[1] < q[3] && p[3] > q[1])) return;
@@ -439,18 +502,21 @@ function nameCircles(ctx, { bg, text, sans }) {
     }
     if (shown >= 1) return;
     // As large as fits; a circle too small for its name has it at its foot
-    const size = Math.max(12, Math.min(44, r / 3.2));
-    ctx.globalAlpha = 1 - shown;
+    const size = Math.max(byYear() && r < 18 ? 10 : 12, Math.min(44, r / 3.2));
+    ctx.globalAlpha = (1 - shown) * back;
     ctx.font = `${size < 16 ? 700 : 400} ${size}px ${size < 16 ? sans : serif}`;
-    if (r < 30) {
+    if (r < (byYear() ? 13 : 30)) {
+      if (byYear() && M.w < 600) return; // (on a phone its row and its place there tell)
       ctx.font = `600 12px ${sans}`;
       const w = ctx.measureText(c.name).width, q = [x - w / 2 - 3, y + r + 3, x + w / 2 + 3, y + r + 19];
+      // (not over another year: which one it is shows from its place)
+      if (byYear() && M.data.circles.some((o) => o !== c && Math.hypot(Math.max(q[0] - mapX(o.x), mapX(o.x) - q[2], 0), Math.max(q[1] - mapY(o.y), mapY(o.y) - q[3], 0)) < o.r * M.z.k)) return;
       if (placed.some((p) => p[0] < q[2] && p[2] > q[0] && p[1] < q[3] && p[3] > q[1])) return;
       placed.push(q);
       ctx.strokeStyle = bg; ctx.lineWidth = 4; ctx.strokeText(c.name, x, y + r + 11); ctx.fillStyle = text; ctx.fillText(c.name, x, y + r + 11);
       return;
     }
-    const lines = fitLines(ctx, c.name, r * 1.7, 2), high = size * 1.1, count = r > 60;
+    const lines = c.year ? [c.name] : fitLines(ctx, c.name, r * 1.7, 2), high = size * 1.1, count = r > 60;
     ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0, 0, 0, .55)"; ctx.shadowBlur = 8;
     lines.forEach((l, n) => ctx.fillText(l, x, y + (n - (lines.length - 1) / 2) * high - (count ? 9 : 0)));
     if (count) { ctx.font = `14px ${sans}`; ctx.fillText(countOf(c.albums, "album"), x, y + lines.length * high / 2 + 6); }
@@ -458,26 +524,45 @@ function nameCircles(ctx, { bg, text, sans }) {
   });
   return placed;
 }
+// By year, beside each row
+function nameDecades(ctx, { text, serif }) {
+  const M = MusicMap, room = (M.data.box.x1 - M.data.box.x0) * MAP.decade * M.z.k, x = mapX(M.data.box.x0), seen = new Set();
+  if (room < 24 || x < 0) return;
+  const size = Math.max(10, Math.min(26, room / 4));
+  ctx.save();
+  ctx.font = `400 ${size}px ${serif}`; ctx.textAlign = "left"; ctx.fillStyle = text;
+  for (const c of M.data.circles) {
+    const name = c.year === null ? "" : `${Math.floor(c.year / 10)}0s`;
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    ctx.globalAlpha = .6 * (1 - Math.max(0, ...M.shown));
+    ctx.fillText(name, x, mapY(c.y));
+  }
+  ctx.restore();
+}
 const mapCircleSub = (c) => `${countOf(c.artists, "artist")}, ${countOf(c.albums, "album")}`;
-// Into a genre, or a closer one; -1: all of them again
+// Into a genre, a closer one or a year; -1: all of them again
 function openCircle(i) {
   const M = MusicMap, c = M.data.circles[i];
   M.open = c ? c.main : -1;
   M.over = M.overCircle = -1;
   const tip = view.querySelector(".mm-tip");
   if (tip) tip.hidden = true; // (until the pointer moves again)
-  if (M.sel >= 0) pickMapDot(-1);
+  const chosen = yearsChosen(); // (stays chosen where there's something of it)
+  if (M.sel >= 0 && !(chosen && (!c || chosen.has(i)))) pickMapDot(-1);
   showMapCrumb();
   const live = view.querySelector(".mm-live");
-  if (live) live.textContent = c ? `${c.name}. ${mapCircleSub(c)}` : "All genres";
+  if (live) live.textContent = c ? `${c.name}. ${mapCircleSub(c)}` : allCircles();
   moveMap(mapViewOf(c ? { x0: c.x - c.r, y0: c.y - c.r, x1: c.x + c.r, y1: c.y + c.r } : M.data.box), true);
 }
-// Which genre is open, the way back to all of them, and to its own page
+const allCircles = () => (byYear() ? "All years" : "All genres");
+// Which one is open, the way back to all of them, and to a genre's own page or the years beside it
 function showMapCrumb() {
-  const el = view.querySelector(".mm-crumb"), c = byGenre() && MusicMap.data.circles[MusicMap.open];
+  const el = view.querySelector(".mm-crumb"), i = MusicMap.open, c = inCircles() && MusicMap.data.circles[i];
   if (!el) return;
   el.hidden = !c;
-  patch(el, c ? `<button class="chip" data-action="map-genres">${icon("back")}<span>All genres</span></button><span class="mm-now"><b>${esc(c.name)}</b> <small>${mapCircleSub(c)}</small></span>${c.genre >= 0 ? `<button class="chip" data-action="open-genre-name" data-name="${esc(c.name)}">Open genre</button>` : ""}` : "");
+  const beside = (n, which, pic) => { const to = byYear() && MusicMap.data.circles[n]; return to ? `<button class="icon-btn" data-action="map-circle" data-i="${n}" aria-label="${which}: ${esc(to.name)}" title="${esc(to.name)}">${icon(pic)}</button>` : ""; };
+  patch(el, c ? `<button class="chip" data-action="map-genres">${icon("back")}<span>${allCircles()}</span></button>${beside(i - 1, "Before", "back")}<span class="mm-now"><b>${esc(c.name)}</b> <small>${mapCircleSub(c)}</small></span>${beside(i + 1, "After", "chevron")}${c.genre >= 0 ? `<button class="chip" data-action="open-genre-name" data-name="${esc(c.name)}">Open genre</button>` : ""}` : "");
 }
 function setMapBy(by) {
   const M = MusicMap, page = cur();
@@ -485,13 +570,13 @@ function setMapBy(by) {
   lsSet("roonweb.map", by);
   if (!M.data) { M.by = by; return; }
   cancelAnimationFrame(M.anim);
-  M.kept[M.by] = M.z;
+  M.kept[M.by] = { z: M.z, open: M.open };
   M.by = by;
   M.over = M.overCircle = -1;
   M.shown = [];
   placeMap();
-  M.z = M.kept[by] || null;
-  if (byGenre()) M.open = M.sel >= 0 ? mainOf(M.data.dots[M.sel]) : M.open;
+  ({ z: M.z, open: M.open } = M.kept[by] || { z: null, open: -1 });
+  if (byGenre() && M.sel >= 0) M.open = mainOf(M.data.dots[M.sel]);
   view.querySelector(".page-sub").textContent = mapSub(M.data);
   view.querySelector(".mm-legend").hidden = byGenre();
   const box = { ...M.data.box }; // (as large as fits, also when the other way's size was another)
@@ -566,7 +651,7 @@ function watchMap(el) {
     else if (by) ACTIONS["map-zoom"]({ dataset: { by } });
     else if (e.key === "Enter") { const i = nearestToMiddle(); if (i >= 0) pickMapDot(i, false); else openCircle(mapCircleAt(M.w / 2, M.h / 2)); }
     else if (e.key === "Escape" && M.sel >= 0) pickMapDot(-1);
-    else if (e.key === "Escape" && byGenre() && M.open >= 0) openCircle(-1);
+    else if (e.key === "Escape" && inCircles() && M.open >= 0) openCircle(-1);
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -575,7 +660,7 @@ function watchMap(el) {
 function nearestToMiddle() {
   let best = -1, least = Infinity;
   MusicMap.data.dots.forEach((d, i) => { if (shownOf(d) < .5) return; const off = Math.hypot(d.x - MusicMap.z.x, d.y - MusicMap.z.y) - d.r; if (off < least) { least = off; best = i; } });
-  return best;
+  return chosenOf(best);
 }
 // What's under the pointer: it stands out, with its name beside the pointer
 function pointAt(i, at) {
@@ -613,6 +698,7 @@ function pickMapDot(i, go = false) {
   const live = view.querySelector(".mm-live");
   if (live) live.textContent = d ? `${d.name}. ${mapDotSub(d)}` : "";
   if (!d || !go) return queueMap();
+  if (byYear()) return showYears();
   const all = [d, ...d.lines.map((l) => M.data.dots[l.a === i ? l.b : l.a])], box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (const o of all) { box.x0 = Math.min(box.x0, o.x - o.r); box.y0 = Math.min(box.y0, o.y - o.r); box.x1 = Math.max(box.x1, o.x + o.r); box.y1 = Math.max(box.y1, o.y + o.r); }
   // Partners can be anywhere: no further out than its own albums can still be seen
@@ -620,6 +706,18 @@ function pickMapDot(i, go = false) {
   // …in the middle of what the card leaves free: beside it, or above it on a phone
   const beside = card.width < M.w / 2;
   moveMap({ k: at.k, x: at.x + (beside ? card.width / 2 / at.k : 0), y: at.y + (beside ? 0 : card.height / 2 / at.k) }, true);
+}
+// By year: an album in its year; an artist's years, all closed to show their covers, or the only one opened
+function showYears() {
+  const M = MusicMap, chosen = yearsChosen(), at = chosen && [...chosen.keys()], one = at && at.length === 1;
+  M.open = one ? at[0] : -1;
+  showMapCrumb();
+  const box = at ? boxOf(at.map((n) => M.data.circles[n])) : { ...M.data.box };
+  if (!one) box.x0 = M.data.box.x0; // (with the decades' names)
+  // In what the card leaves free: beside it, or above it on a phone
+  const card = view.querySelector(".mm-card").getBoundingClientRect(), beside = card.width < M.w / 2, to = mapViewOf(box, one ? MAP.in : M.fit * (MAP.opens.years[0] - .1));
+  const k = beside ? Math.min(to.k, (M.w - card.width - 48) / (box.x1 - box.x0)) : to.k;
+  moveMap({ k, x: to.x + (beside ? card.width / 2 / k : 0), y: to.y + (beside ? 0 : card.height / 2 / k) }, true);
 }
 function whyLinked(l) {
   const why = [l.album && `${countOf(l.album, "album")} together`, l.track && `${countOf(l.track, "track")} together`,
@@ -656,16 +754,17 @@ function openMapDot(i) {
 }
 Object.assign(ACTIONS, {
   "map-again": () => { const page = cur(); view.querySelector(".mmap").innerHTML = `<div class="spinner"></div>`; loadMap(page, true); },
-  "map-zoom": (b) => (b.dataset.by === "fit" ? (byGenre() && MusicMap.sel < 0) ? openCircle(-1) : moveMap(mapViewOf(MusicMap.data.box), true) : zoomMap(b.dataset.by === "in" ? MAP.step : 1 / MAP.step, undefined, undefined, true)),
+  "map-zoom": (b) => (b.dataset.by === "fit" ? (byYear() || (byGenre() && MusicMap.sel < 0)) ? openCircle(-1) : moveMap(mapViewOf(MusicMap.data.box), true) : zoomMap(b.dataset.by === "in" ? MAP.step : 1 / MAP.step, undefined, undefined, true)),
   "map-pick": (canvas, e) => {
     if (!MusicMap.z || !e || performance.now() - MusicMap.dragged < 300) return;
     const b = canvas.getBoundingClientRect(), i = mapDotAt(e.clientX - b.left, e.clientY - b.top);
     const c = i < 0 ? circleToOpen(e.clientX - b.left, e.clientY - b.top) : -1;
     if (c >= 0) return openCircle(c);
-    pickMapDot(i, i >= 0 && MusicMap.z.k < 1); // far out: closer; else it stays put
+    pickMapDot(i, i >= 0 && MusicMap.z.k < 1 && !byYear()); // far out: closer; else it stays put
   },
   "map-by": (input) => setMapBy(input.value),
   "map-genres": () => { openCircle(-1); const c = mapCanvas(); if (c) c.focus({ preventScroll: true }); },
+  "map-circle": (b) => openCircle(Number(b.dataset.i)),
   "map-go": (b) => pickMapDot(Number(b.dataset.i), true),
   "map-close": () => { pickMapDot(-1); const c = mapCanvas(); if (c) c.focus({ preventScroll: true }); },
   "map-open": () => openMapDot(MusicMap.sel),

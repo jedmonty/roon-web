@@ -1821,7 +1821,7 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 .mmap.dragging > canvas { cursor: grabbing !important; }
 .mmap > canvas:focus-visible { outline-offset: -2px; }
 .mmap > .empty { position: absolute; inset: 0; display: grid; place-items: center; }
-.mm-legend { position: absolute; left: 0; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 6px 10px; font-size: 13px; color: var(--muted); background: var(--bg); border-radius: var(--r); pointer-events: none; }
+.mm-legend { position: absolute; left: 0; bottom: 0; z-index: 2; max-width: calc(100% - 150px); display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 6px 10px; font-size: 13px; color: var(--muted); background: var(--bg); border-radius: var(--r); pointer-events: none; }
 .mm-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .mm-legend i { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); }
 .mm-legend .g0 { background: light-dark(#257de0, #338ced); }

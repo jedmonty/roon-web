@@ -9,6 +9,7 @@ const { trackReader, collaborations } = require("../../lib/collaborations");
 const { makeGraph } = require("../../lib/map-graph");
 const { layout } = require("../../lib/map-layout");
 const { addGenres, pack } = require("../../lib/map-genres");
+const { addYears } = require("../../lib/map-years");
 const music = require("../../features/music-map");
 
 const person = (key, name) => ({ key, name });
@@ -118,6 +119,29 @@ test("by genre: everything is once in the circle of its genre, closer genres in 
   assert.deepEqual([await pack([]), await pack([5])], [[], [[0, 0]]]);
 });
 
+test("by year: every album once in the circle of its year, an artist in each year they have one of, years in rows of ten", async () => {
+  const artists = Array.from({ length: 30 }, (_, i) => ({ name: `R${i}`, albums: 5, size: 14 }));
+  artists.push({ name: "Guest", albums: 0, size: 10 });
+  const albums = artists.slice(0, 30).flatMap((_, i) => [1967, 1971, 1971, 1977, 2003 + (i % 2)].map((year) => ({ by: [i], year, size: 8 })));
+  albums.push({ by: [0, 1], year: 1977, size: 8 }, { by: [], year: 1971, size: 8 }, { by: [2], year: null, size: 8 });
+  const { years } = await addYears({ artists, albums, links: [] }), c = years.circles, of = (y) => c.find((x) => x.year === y);
+  assert.deepEqual(c.map((x) => [x.name, x.artists, x.albums]), [["1967", 30, 30], ["1971", 30, 61], ["1977", 30, 31], ["2003", 15, 15], ["2004", 15, 15], ["No year", 1, 1]]);
+  const dots = [...years.albums.map(([x, y, n], i) => ({ x, y, n, r: 8, year: albums[i].year })), ...years.artists.map(([, x, y, n, r]) => ({ x, y, n, r }))];
+  assert.equal(years.albums.length, albums.length);
+  for (const d of dots) {
+    if (d.year !== undefined) assert.equal(c[d.n].year, d.year);
+    assert.ok(Math.hypot(d.x - c[d.n].x, d.y - c[d.n].y) + d.r <= c[d.n].r + 1);
+  }
+  dots.forEach((a, i) => dots.slice(0, i).forEach((b) => { if (a.n === b.n) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 12, "none on another"); }));
+  c.forEach((a, i) => c.slice(0, i).forEach((b) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r)));
+  assert.equal(of(1967).x, of(1977).x);
+  assert.equal(of(1971).y, of(1977).y);
+  assert.ok(of(1967).y < of(1971).y && of(1977).y < of(2003).y && of(1971).x < of(1977).x);
+  assert.equal(of(null).y, of(2003).y, "at the end of the last row, where there's room");
+  assert.deepEqual((await addYears({ artists: [], albums: [] })).years, { circles: [], albums: [], artists: [] });
+  assert.equal((await addYears({ artists, albums: [{ by: [2], year: null, size: 8 }] })).years.circles.length, 1);
+});
+
 let env;
 test.before(async () => { env = await startServer(); });
 test.after(stopServer);
@@ -155,10 +179,12 @@ test("/api/map gives the map, also after a restart, and makes it again after a d
   // One made before there were genres gets them, without the library being read again; two asking at once wait for the same
   const old = JSON.parse(fs.readFileSync(saved(), "utf8"));
   delete old.graph.circles;
+  delete old.graph.years;
   fs.writeFileSync(saved(), JSON.stringify(old));
   forget();
   const both = await Promise.all([api(env.base, "/api/map"), api(env.base, "/api/map")]);
   assert.deepEqual(both.map((x) => [x.body.status, x.body.making, x.body.circles[0].name]), [["ready", null, "Folk"], ["ready", null, "Folk"]]);
+  assert.equal(both[0].body.years.albums.length, both[0].body.albums.length);
   assert.equal(srv.deep.calls.length, 0);
   music.map.at -= 25 * 3600000;
   r = (await api(env.base, "/api/map")).body;

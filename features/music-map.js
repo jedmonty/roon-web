@@ -15,6 +15,7 @@ const { writeWhole } = require("../lib/json-store");
 const { trackReader, strength, severalNames } = require("../lib/collaborations");
 const { makeGraph } = require("../lib/map-graph");
 const { addGenres } = require("../lib/map-genres");
+const { addYears } = require("../lib/map-years");
 const { getGenreTree } = require("./genres");
 
 const router = express.Router();
@@ -99,6 +100,7 @@ function start() {
       genrePath: (g) => (tree[g.toLowerCase()] || {}).path || null,
     });
     await addGenres(graph);
+    await addYears(graph);
     const report = { deep_roon: require("deep-roon-mcp/package.json").version, ...summary({ albums, artists, tracks, graph, pairs, credited, seconds: Math.round((Date.now() - t0) / 1000) }) };
     Object.assign(map, { at: Date.now(), graph, report });
     console.log(`[map] ${graph.artists.length} artists, ${graph.albums.length} albums, ${graph.links.length} links in ${Math.round((Date.now() - map.startedAt) / 1000)} s`);
@@ -116,8 +118,9 @@ const load = () => map.loading || (map.loading = (async () => {
   try {
     const { form, at, graph, report } = JSON.parse(await fs.promises.readFile(SAVED, "utf8"));
     if (form !== FORM) return;
-    const older = !graph.circles;
-    if (older) await addGenres(graph); // from before there were genres
+    const older = !graph.circles || !graph.years; // from before there were genres, or years
+    if (!graph.circles) await addGenres(graph);
+    if (!graph.years) await addYears(graph);
     if (map.graph) return;
     Object.assign(map, { at, graph, report });
     if (older) await save();

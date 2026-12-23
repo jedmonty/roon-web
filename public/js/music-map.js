@@ -40,7 +40,7 @@ const MusicMap = {
   text: "", match: null, best: -1, // the filter: what's typed, the dots that match (null: not filtering), and the likeliest one meant
   lit: null, whose: null,    // …the circles with some of them: circle -> its albums that match, and -> how many artists
   beside: new Set(),         // what's chosen and what it's connected to, there whatever the filter
-  w: 0, h: 0, sel: -1, over: -1,
+  w: 0, h: 0, sel: -1,
   pics: new Map(), queue: [], busy: 0, watch: null, anim: 0, queued: false, dragged: -1e9,
 };
 const mapCanvas = () => { const p = cur(); return p && p.kind === "map" ? view.querySelector(".mmap > canvas") : null; };
@@ -275,7 +275,6 @@ async function loadMap(page, again = false) {
   Object.assign(MusicMap, findOnMap(MusicMap.text));
   placeMap();
   MusicMap.sel = had ? MusicMap.data.dots.findIndex((d) => d.key === had.key && !!d.album === !!had.album) : -1;
-  MusicMap.over = -1;
   MusicMap.beside = besideOf(MusicMap.sel);
   if (byGenre() && MusicMap.sel >= 0) MusicMap.open = mainOf(MusicMap.data.dots[MusicMap.sel]);
   showMapSub();
@@ -442,8 +441,8 @@ function drawMap() {
   const circles = inCircles();
   if (circles) { openCircles(); drawCircles(ctx, { bg, text, faint, hues, css, accent }); }
 
-  // What's pointed at, else chosen, stands out with what it's connected to; the rest steps back
-  let at = M.over >= 0 ? M.over : M.sel;
+  // What's chosen stands out with what it's connected to; the rest steps back
+  let at = M.sel;
   if (at >= 0 && dots[at].off && !linesOf(at).length) at = -1; // (not here by year: no album)
   const near = new Set();
   if (at >= 0) { near.add(at); for (const l of linesOf(at)) { near.add(l.a); near.add(l.b); } }
@@ -573,11 +572,11 @@ function drawCircles(ctx, { text, faint, hues, css, accent }) {
   circles.forEach((c, i) => {
     if (!mapSeen(c, 4)) return;
     const back = chosen && !chosen.has(i) ? .18 : 1, lit = chosen && chosen.has(i);
-    const x = mapX(c.x), y = mapY(c.y), r = c.r * M.z.k, shown = M.shown[c.main] || 0, over = i === M.overCircle;
+    const x = mapX(c.x), y = mapY(c.y), r = c.r * M.z.k, shown = M.shown[c.main] || 0;
     const colour = hues[c.genre] || faint;
     if (c.sub) {
       if (!shown) return;
-      ctx.globalAlpha = (over ? .13 : .07) * shown; ctx.fillStyle = text;
+      ctx.globalAlpha = .07 * shown; ctx.fillStyle = text;
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
       return;
     }
@@ -596,10 +595,10 @@ function drawCircles(ctx, { text, faint, hues, css, accent }) {
         if (byGenre() && "filter" in ctx) ctx.filter = "none";
         if (byGenre() && tint && tint !== "transparent") { ctx.globalCompositeOperation = blend === "screen" ? "screen" : "source-over"; ctx.fillStyle = tint; ctx.fillRect(x - r, y - r, 2 * r, 2 * r); ctx.globalCompositeOperation = "source-over"; }
       }
-      ctx.fillStyle = over || lit ? "rgba(0, 0, 0, .22)" : "rgba(0, 0, 0, .38)"; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+      ctx.fillStyle = lit ? "rgba(0, 0, 0, .22)" : "rgba(0, 0, 0, .38)"; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
       ctx.restore();
     }
-    const marked = (over || lit) && shown < .5;
+    const marked = lit && shown < .5;
     ring(c, marked ? 1 : .7 * back, marked ? accent : colour, marked ? 3 : 1.5);
   });
 }
@@ -670,7 +669,6 @@ function mapCircleSub(c) {
 function openCircle(i) {
   const M = MusicMap, c = M.data.circles[i];
   M.open = c ? c.main : -1;
-  M.over = M.overCircle = -1;
   const tip = view.querySelector(".mm-tip");
   if (tip) tip.hidden = true; // (until the pointer moves again)
   const chosen = yearsChosen(); // (stays chosen where there's something of it)
@@ -701,7 +699,6 @@ function setMapBy(by) {
   cancelAnimationFrame(M.anim);
   M.kept[M.by] = { z: M.z, open: M.open };
   M.by = by;
-  M.over = M.overCircle = -1;
   M.shown = [];
   placeMap();
   ({ z: M.z, open: M.open } = M.kept[by] || { z: null, open: -1 });
@@ -792,10 +789,11 @@ function nearestToMiddle() {
   MusicMap.data.dots.forEach((d, i) => { if (shownOf(d) < .5) return; const off = Math.hypot(d.x - MusicMap.z.x, d.y - MusicMap.z.y) - d.r; if (off < least) { least = off; best = i; } });
   return chosenOf(best);
 }
-// What's under the pointer: it stands out, with its name beside the pointer
+// What's under the pointer: its name beside the pointer. The map itself stays as it is until something is clicked
 function pointAt(i, at) {
   const M = MusicMap, tip = view.querySelector(".mm-tip"), d = M.data.dots[i], o = !d && at ? circleToOpen(...at) : -1, c = M.data.circles[o];
-  if (i !== M.over || o !== M.overCircle) { M.over = i; M.overCircle = o; queueMap(); const el = mapCanvas(); if (el) el.style.cursor = d || c ? "pointer" : ""; }
+  const el = mapCanvas();
+  if (el) el.style.cursor = d || c ? "pointer" : "";
   if (!tip) return;
   tip.hidden = !d && !c;
   if (tip.hidden) return;

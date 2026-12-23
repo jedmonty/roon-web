@@ -54,6 +54,10 @@ test("pointing names it; a click chooses it and lists its partners and albums; t
   await c.until(() => c.$(".mmap canvas"));
   send(c, "pointermove", at(c, 0));
   assert.match(c.text(".mm-tip"), /Ann <b>.*2 albums · worked with 2 · Folk/s);
+  c.run("var draws = 0; { const was = queueMap; window.queueMap = () => { draws++; was(); }; }");
+  send(c, "pointermove", at(c, 1));
+  assert.match(c.text(".mm-tip"), /Bob/);
+  assert.equal(c.run("draws"), 0, "the map stays as it is while pointing");
   send(c, "click", at(c, 0));
   assert.equal(c.text(".mm-card h2"), "Ann <b>");
   assert.deepEqual(c.$$(".mm-row b").map((e) => e.textContent), ["Bob", "Cy", "Second", "First"], "closest partner first; albums by year");

@@ -229,7 +229,7 @@ function listArtBtnHTML(kind) {
 }
 
 // The wide screen layout: in a window with room for it, an album's cover (or the artist's photo) also
-// shows large on one half of the page, with the banner and list on the other
+// shows large at one side of the page, with the banner and list beside it
 // (the layout, and how much room it takes, are in app.css). The button in the
 // picture's bottom-right corner steps through right, left and off; when off,
 // the page looks as it does in other windows, and the same button on the
@@ -257,7 +257,11 @@ const sideCoverHTML = (kind, src) => (wideLayouts() ? `<aside class="side-cover"
 view.addEventListener("load", (e) => {
   const box = e.target.closest && e.target.closest(".side-cover-box");
   if (box) box.shownAt = box.shownAt || performance.now(); // it takes turns with others from then (side-photos.js)
-  if (box && e.target.naturalWidth) box.style.setProperty("--ar", (e.target.naturalWidth / e.target.naturalHeight).toFixed(4));
+  if (box && e.target.naturalWidth) {
+    const shape = (e.target.naturalWidth / e.target.naturalHeight).toFixed(4);
+    box.style.setProperty("--ar", shape);
+    box.closest(".page").style.setProperty("--shape", shape); // a wide one gets more of the page, where there's room
+  }
 }, true); // load doesn't bubble
 
 Object.assign(ACTIONS, {

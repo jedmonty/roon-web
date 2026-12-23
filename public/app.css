@@ -849,20 +849,24 @@ button.sr-name { text-align: left; }
   background: var(--list-art) center top / 100% auto no-repeat; opacity: .16;
   -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
 /* The wide screen layout of an album or artist (Settings can turn it off), in a window with room for it: at
-   least 1200 px wide and 4:3; any other has the normal layout. The banner and list take the left half, a large cover or photo the right half (or the other way round: side-cover-left). The picture
-   fits the visible height, centred in it (a wide one, narrower than that height, has room above and below), and stays put while the list scrolls. The button in its corner steps through
-   right, left and off; the same button on the banner's picture brings it back. */
+   least 1200 px wide and 4:3; any other has the normal layout. A large cover or photo at the right (or left: side-cover-left)
+   fills the visible height, --pic-h, and the banner and list have the rest of the width: at least 560 px, room for an album's
+   Plays column, or half where there's less. A wide photo (--shape) may take up to that too. It stays put while the list
+   scrolls. The button in its corner steps through right, left and off; the same button on the banner's picture brings it back. */
 .hero-art-wrap { position: relative; flex: none; align-self: center; }
 .side-cover, .side-cover-btn { display: none; }
 @media (min-aspect-ratio: 4/3) and (min-width: 1200px) {
-  .page.side-cover-on { max-width: none; padding-left: 24px; padding-right: 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; }
+  .page.side-cover-on { max-width: none; padding-left: 24px; padding-right: 24px; display: grid; grid-template-columns: minmax(0, 1fr) var(--pic-w); gap: 32px;
+    --pic-h: calc(100dvh - 56px - var(--player-h) - var(--tabs-h) - 24px); /* less 12px above and below */
+    --pic-w: min(var(--pic-h) * max(1, var(--shape, 1)), max(100% - 32px - 560px, 50% - 16px)); } /* (of the page's width, less the gap) */
+  .page.side-cover-left { grid-template-columns: var(--pic-w) minmax(0, 1fr); }
   .page-main { min-width: 0; }
   .side-cover-on .side-cover { display: block; }
   .side-cover-left .side-cover { order: -1; }
-  .side-cover-stack { position: sticky; top: 8px; display: grid; grid-template-columns: minmax(0, 1fr); /* an artist's photos, one over the other while they change */
-    height: calc(100dvh - 56px - var(--player-h) - var(--tabs-h, 0px) - 16px); } /* the page's visible height, less 8px above and below */
+  .side-cover-stack { position: sticky; top: 0; display: grid; grid-template-columns: minmax(0, 1fr); /* an artist's photos, one over the other while they change */
+    height: calc(var(--pic-h) + 24px); margin-top: -8px; } /* the page's visible height (from its top, over its padding) */
   .side-cover-box { grid-area: 1 / 1; place-self: center; position: relative; display: block; transition: opacity 1.4s ease, visibility 1.4s; aspect-ratio: var(--ar, 1); /* --ar: the picture's own shape, set once it loads */
-    width: min(100%, calc((100dvh - 56px - var(--player-h) - 48px) * var(--ar, 1))); } /* the height left by the top bar, player and gaps */
+    width: min(100%, var(--pic-h) * var(--ar, 1)); }
   .side-cover-box { border-radius: var(--r-big); overflow: hidden; }
   .side-cover-box.off { opacity: 0; visibility: hidden; }
   .side-cover img { width: 100%; height: 100%; object-fit: contain; }
@@ -888,7 +892,8 @@ button.sr-name { text-align: left; }
   /* The banner is just its text there, on the page's own background: no small copy of the picture, no
      blurred one behind, and only as high as the text, which starts level with the list below it. */
   .side-cover-on .hero-art-wrap { display: none; }
-  .side-cover-on .hero { min-height: 0; overflow: visible; color: var(--text); background: none; }
+  .side-cover-on .hero-title { font-size: clamp(max(20px, 32px * var(--ht)), 10cqw * var(--ht), 60px * var(--ht)); } /* by the list's width */
+  .side-cover-on .hero { container-type: inline-size; min-height: 0; overflow: visible; color: var(--text); background: none; }
   .side-cover-on .hero-bg, .side-cover-on .hero::after { display: none; }
   .side-cover-on .hero-inner { padding: 0 44px 0 0; } /* room for the size button */
   .side-cover-on .hero-title { text-shadow: none; }

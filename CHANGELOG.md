@@ -6,6 +6,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **The queue stays beside the page in a wide window**: from 1800 pixels wide it's a column of its own on the right instead of a panel over the page, and the page makes room for it. The queue button in the player bar, its ✕, or *Queue beside the page* on the Settings page hides it, and that's remembered. The Tracks table is up to 2000 pixels wide beside it. The queue also comes back by itself after Roon Web or the Core has restarted.
 
 ### Changed
+- **The large cover or photo fits a 16:9 screen**: in the wide screen layout it's now as high as the page, and the list has the rest of the width, instead of half the page each, which left empty bands above and below the picture. The list keeps room for its *Plays* column, and titles are sized to fit beside the picture.
 - **No banner on a genre's page**: it starts like Albums, Artists and Tracks, with the name, its buttons and *Play now* in one row and the counts below, instead of under a row of covers and artist photos. From 1200 pixels wide that row is in the top bar.
 - **Search results use the whole width of the window**, with more in them: as many artists, albums and tracks as fill the rows (up to 24 of each, not 6), beside and below the top result, and short sections share a line. From 1200 pixels wide the page's title is in the top bar, as on other pages.
 - **A cleaner look that shows more, mostly for larger windows**:

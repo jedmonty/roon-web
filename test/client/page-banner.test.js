@@ -272,6 +272,7 @@ test("the large picture's frame takes the picture's own shape; a page without a 
     Object.defineProperty(im, "naturalWidth", { value: 1500 }); Object.defineProperty(im, "naturalHeight", { value: 1000 });
     im.dispatchEvent(new Event("load")); }`);
   assert.equal(c.$(".side-cover-box").style.getPropertyValue("--ar"), "1.5000");
+  assert.equal(c.$(".page").style.getPropertyValue("--shape"), "1.5000", "a wide one gets more of the page");
   c.run(artistPage.replace('image_key: "b"', "image_key: null"));
   assert.equal(c.$(".side-cover"), null);
   assert.equal(c.$(".side-cover-btn"), null);
@@ -441,12 +442,15 @@ test("the large picture stays put with the setting off, and when no others are f
   assert.ok(isRoon(c));
 });
 
-test("the large cover shows only in a window with room for it, whatever the screen, half the page each (CSS)", () => {
+test("the large cover shows only in a window with room for it, as high as the page, and the list has the rest (CSS)", () => {
   const css = fs.readFileSync(path.join(__dirname, "..", "..", "public", "app.css"), "utf8");
   assert.match(css, /\n\.side-cover, \.side-cover-btn \{ display: none; \}/, "hidden elsewhere");
   assert.match(css, /\.side-cover-left \.side-cover \{ order: -1; \}/);
   assert.match(css, /\n  \.side-cover-on \.hero-art-wrap \{ display: none; \}/, "the banner leaves out its small copy, in the wide layout only");
-  assert.match(css, /@media \(min-aspect-ratio: 4\/3\) and \(min-width: 1200px\) \{\s*\.page\.side-cover-on \{ max-width: none; padding-left: 24px; padding-right: 24px; display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
+  assert.match(css, /@media \(min-aspect-ratio: 4\/3\) and \(min-width: 1200px\) \{\s*\.page\.side-cover-on \{ max-width: none; padding-left: 24px; padding-right: 24px; display: grid; grid-template-columns: minmax\(0, 1fr\) var\(--pic-w\);/);
+  assert.match(css, /--pic-h: calc\(100dvh - 56px - var\(--player-h\) - var\(--tabs-h\) - 24px\);/);
+  assert.match(css, /--pic-w: min\(var\(--pic-h\) \* max\(1, var\(--shape, 1\)\), max\(100% - 32px - 560px, 50% - 16px\)\);/, "the list keeps room for Plays");
+  assert.match(css, /\.page\.side-cover-left \{ grid-template-columns: var\(--pic-w\) minmax\(0, 1fr\); \}/);
 });
 
 test("in the wide layout the banner is only its text: no picture behind it, in the page's own colours (CSS)", () => {
@@ -454,7 +458,7 @@ test("in the wide layout the banner is only its text: no picture behind it, in t
   const at = css.search(/@media \(min-aspect-ratio: 4\/3\) and \(min-width: 1200px\) \{/);
   const wide = css.slice(at, at + css.slice(at).search(/\n\}/));
   assert.match(wide, /\.side-cover-on \.hero-bg, \.side-cover-on \.hero::after \{ display: none; \}/, "neither the blurred picture nor the shade over it");
-  assert.match(wide, /\.side-cover-on \.hero \{ min-height: 0; overflow: visible; color: var\(--text\); background: none; \}/, "as high as its text, which reads on the page in both themes");
+  assert.match(wide, /\.side-cover-on \.hero \{ container-type: inline-size; min-height: 0; overflow: visible; color: var\(--text\); background: none; \}/, "as high as its text, which reads on the page in both themes");
   assert.match(wide, /\.side-cover-on \.hero-title \{ text-shadow: none; \}/);
   for (const part of [".hero-titlerow .fav-toggle", ".hero-size"]) {
     assert.match(wide, new RegExp(`\\.side-cover-on ${part.replaceAll(".", "\\.")} \\{[^}]*color: var\\(--muted\\);`), `${part} isn't white on white`);

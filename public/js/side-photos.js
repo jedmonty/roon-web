@@ -168,7 +168,7 @@ const loadPhoto = (src) => new Promise((done) => {
   im.alt = "";
   im.onload = () => Promise.resolve(im.decode && im.decode()).then(() => done(im), () => done(im));
   im.onerror = () => done(null);
-  setTimeout(() => done(null), 20000);
+  setTimeout(() => { done(null); if (!im.complete) im.removeAttribute("src"); }, 20000);
   im.src = src;
 });
 
@@ -237,7 +237,18 @@ async function makeMosaic(page) {
   }
   return null;
 }
-const loadOther = (p) => p.loading || (p.loading = loadPhoto(p.url).then((im) => {
+// Two at a time: the connector may still have to fetch them from outside, and the browser has only six
+// connections for these, the page's covers and what's clicked. Those for the page on the screen go first.
+const photoLine = { now: 0, most: 2, waiting: [] };
+function nextInLine() {
+  while (photoLine.now < photoLine.most && photoLine.waiting.length) {
+    const here = photoLine.waiting.findIndex((x) => x.page === cur()), [{ src, done }] = photoLine.waiting.splice(Math.max(0, here), 1);
+    photoLine.now++;
+    loadPhoto(src).then((im) => { photoLine.now--; done(im); nextInLine(); });
+  }
+}
+const loadInLine = (src) => new Promise((done) => { photoLine.waiting.push({ src, done, page: cur() }); nextInLine(); });
+const loadOther = (p) => p.loading || (p.loading = loadInLine(p.url).then((im) => {
   if (!im) { p.dead = true; return; }
   p.im = im;
   if (!(p.width && p.height)) { p.width = im.naturalWidth; p.height = im.naturalHeight; } // the connector couldn't measure it

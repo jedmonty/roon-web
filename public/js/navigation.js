@@ -6,7 +6,31 @@
    Navigation (mirrors Roon's per-session browse stack)
    ====================================================================== */
 
-function setBusy(on) { document.body.classList.toggle("busy", on); }
+function setBusy(on) {
+  document.body.classList.toggle("busy", on);
+  if (on) holdPictures(); else resumePictures();
+}
+// A browser opens at most six connections to the connector, and pictures it's still getting ready (a page's
+// covers seen for the first time) can take them all: what someone just clicked would wait until one is done.
+// So while the page is busy with a click, or about to be replaced, the pictures not here yet are let go; the
+// ones still on the page after it are asked for again.
+let heldPictures = [];
+function holdPictures(resume = true) {
+  for (const im of view.querySelectorAll("img[src]")) {
+    if (im.complete) continue;
+    if (resume) heldPictures.push({ im, src: im.getAttribute("src"), srcset: im.getAttribute("srcset") });
+    im.removeAttribute("srcset");
+    im.removeAttribute("src");
+  }
+}
+function resumePictures() {
+  for (const { im, src, srcset } of heldPictures) {
+    if (!im.isConnected || im.hasAttribute("src")) continue;
+    if (srcset) im.setAttribute("srcset", srcset);
+    im.setAttribute("src", src);
+  }
+  heldPictures = [];
+}
 
 // Ask the connector to play something in this tab's zone, and say how it went: said(answer), or what
 // went wrong. False when it was asked and couldn't.
@@ -35,6 +59,7 @@ async function openNav(id, opts = {}) {
   const nav = NAV.find((n) => n.id === id);
   if (!nav) return;
   S.navId = id;
+  holdPictures(false); // this page goes
   renderNav();
   closeSidebar();
   closeNowPlaying({ leaving: true });
@@ -261,6 +286,7 @@ async function popTo(i) {
   S.stack.splice(i + 1);
   const prev = cur();
   ++S.token;
+  holdPictures(false); // this page goes
   render();
   returnToPlace(prev);
   if (prev.kind === "favs" && !prev.loading && (prev.kept || !prev.items)) loadFavourites(prev, true); // left before its list was in

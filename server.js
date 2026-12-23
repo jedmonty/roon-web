@@ -188,6 +188,8 @@ function startServer() {
     // Every 10 minutes; until the first count is done (Deep Roon still starting, say), every 30 s
     // (and the composers' plays, once the plays have been counted afresh)
     setTimeout(function tick() { Promise.resolve(extras.refreshTrackExtras()).then(composerPlays.readComposers, () => {}); setTimeout(tick, extras.playStats.built ? 10 * 60000 : 30000).unref(); }, 20000).unref();
+    // Where each genre sits in Roon's browser, before someone picks one (then once a day)
+    setTimeout(function tick() { if (state.browse) genres.getGenreTree().catch(() => {}); setTimeout(tick, 10 * 60000).unref(); }, 15000).unref();
     console.log(`Roon Web listening on ${PUBLIC_URL}`);
     console.log("If this is the first run, enable \"Roon Web\" in Roon → Settings → Extensions.");
   });

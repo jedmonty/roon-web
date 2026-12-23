@@ -14,14 +14,38 @@ const { coreImageExists } = require("./images");
 const { Memo } = require("../lib/memo");
 
 const router = express.Router();
-// The genre map (refreshed daily) and genre pages' shelves (10 minutes).
+// Genre pages' shelves (10 minutes)
 const cache = new Memo({ max: 200 });
 
 // Which top-level genre each sub-genre sits under in Roon's Genres browser,
-// so a tile can open the right page. Official API, quick; refreshed daily.
+// so a tile or a genre pill can open the right page. Every genre is opened once to read it, which takes a
+// while in a library with hundreds, so nobody waits for that: it's kept on disk, read soon after the start
+// (server.js) and again in the background once it's a day old. Only the very first time is it waited for.
+const TREE_TTL = 86400000, TREE_RETRY = 10 * 60000;
+const treeStore = jsonStore(path.join(DATA_DIR, "genre-tree.json"));
+let tree = treeStore.data.tree ? Object.assign(Object.create(null), treeStore.data.tree) : null;
+let readingTree = null, treeTried = 0;
 function getGenreTree() {
+  if (!tree) return readGenreTree();
+  if (Date.now() - treeStore.data.at > TREE_TTL && Date.now() - treeTried > TREE_RETRY) readGenreTree().catch((e) => console.warn(`[genres] ${e.message}`));
+  return Promise.resolve(tree);
+}
+function readGenreTree() {
+  treeTried = Date.now();
+  if (!readingTree) {
+    readingTree = walkGenres().then((m) => {
+      if (!Object.keys(m).length) return tree || m; // nothing there: not kept
+      tree = m;
+      Object.assign(treeStore.data, { at: Date.now(), tree: m });
+      treeStore.save();
+      return m;
+    }).finally(() => { readingTree = null; });
+  }
+  return readingTree;
+}
+function walkGenres() {
   const base = { hierarchy: "genres", multi_session_key: "genre-map" };
-  return cache.get("~tree", 86400000, () => inSession(base.multi_session_key, async () => {
+  return inSession(base.multi_session_key, async () => {
     const m = Object.create(null);
     // Genres nest up to three deep (Pop/Rock → Alternative/Indie Rock → College Rock).
     // A genre's page lists its sub-genres with "N Artists, N Albums" subtitles.
@@ -40,7 +64,7 @@ function getGenreTree() {
     const root = await browseAndLoad({ ...base, pop_all: true }, 200);
     await walk(root.items || [], []);
     return m;
-  }));
+  });
 }
 
 // Where a genre sits in Roon's Genres browser ("Art Rock" → ["Pop/Rock",

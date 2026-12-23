@@ -31,12 +31,20 @@ async function trimImages(cache) {
   const keys = await cache.keys();
   for (const k of keys.slice(0, Math.max(0, keys.length - IMAGE_MAX))) await cache.delete(k);
 }
+// Covers are asked for three at a time. The browser opens at most six connections to the connector, and what
+// this fetches goes on when its page has let go of it: with all six taken, a click would wait for covers.
+const COVERS_AT_ONCE = 3;
+let coversNow = 0;
+const coversWaiting = [];
+const coverTurn = () => (coversNow < COVERS_AT_ONCE ? (coversNow++, null) : new Promise((go) => coversWaiting.push(go)));
+const coverDone = () => { const next = coversWaiting.shift(); if (next) next(); else coversNow--; };
 async function cover(req) {
   const cache = await caches.open(IMAGES);
   const hit = await cache.match(req.url, { ignoreVary: true });
   if (hit) return hit;
   let r;
-  try { r = await fetch(req); } catch (err) { return Response.error(); }
+  await coverTurn();
+  try { r = await fetch(req); } catch (err) { return Response.error(); } finally { coverDone(); }
   if (r.ok) { await cache.put(req.url, r.clone()); trimImages(cache).catch(() => {}); }
   return r;
 }

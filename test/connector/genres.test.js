@@ -94,3 +94,26 @@ test("a genre's place in Roon's Genres browser, for the genre pills", async () =
   assert.equal((await api(env.base, "/api/genre-path?name=Zydeco")).body.path, null);
   assert.equal((await api(env.base, "/api/genre-path")).status, 400);
 });
+
+test("where the genres sit is kept on disk, and read again in the background when it's a day old: a pill never waits for it", async (t) => {
+  const fs = require("fs"), path = require("path");
+  const ask = async (name) => (await api(env.base, `/api/genre-path?name=${encodeURIComponent(name)}`)).body.path;
+  await ask("Jazz");
+  await new Promise((r) => setTimeout(r, 2300)); // written 2 s after a change
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.ROONWEB_DATA_DIR, "genre-tree.json"), "utf8")).tree["art rock"].path, ["Pop/Rock", "Art Rock"]);
+  const top = env.browse.tree.genres.children, added = { title: "Zydeco", subtitle: "2 Artists, 3 Albums", hint: "list", children: [] };
+  top.push(added);
+  const real = env.browse.browse, now = Date.now;
+  let asked = 0, letGo;
+  const held = new Promise((r) => { letGo = r; });
+  t.after(() => { env.browse.browse = real; Date.now = now; top.splice(top.indexOf(added), 1); });
+  env.browse.browse = function (o, cb) { asked++; held.then(() => real.call(this, o, cb)); };
+  assert.deepEqual(await ask("Jazz"), ["Jazz"]);
+  assert.equal(asked, 0, "still fresh");
+  Date.now = () => now() + 25 * 3600000;
+  assert.deepEqual(await ask("Art Rock"), ["Pop/Rock", "Art Rock"], "answered while Roon is still being asked");
+  assert.equal(asked, 1);
+  letGo();
+  for (let i = 0; i < 100 && !(await ask("Zydeco")); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(await ask("Zydeco"), ["Zydeco"]);
+});

@@ -74,7 +74,7 @@ const windowing = {
   },
 
   deflate(el, height) {
-    if (!(height > 0) || el.contains(document.activeElement)) return; // not measured, or in use
+    if (!(height > 0) || el.contains(document.activeElement) || heldPictures.length) return; // not measured, in use, or without its picture for now (navigation.js)
     const ph = this.placeholder();
     if (el.style.width) ph.style.width = el.style.width; // a block of a wall across: how wide it is
     else ph.style.height = el.style.height || `${height}px`; // (a block of a wall says how high it is, also at another width)

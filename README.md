@@ -271,6 +271,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `config.json` | Roon Web's pairing with the Core | Enable it in Roon again |
 | `history.json` | Plays recorded by Roon Web (fallback history) | Fallback history starts over |
 | `genre-images.json` | Genre photo choices (kept a week) | Rebuilt automatically |
+| `genre-tree.json` | Where each genre sits in Roon's Genres browser (read again daily) | Rebuilt automatically |
 | `folders-tree.json` | The Folders tree, so a restart doesn't re-read the library | Press Refresh on the Folders page (or delete the file) |
 | `zone-devices.json` | Each zone's connection type and model, for its icon | Relearned as zones play |
 | `artist-images.json` | Artist photo links from TheAudioDB, Wikimedia Commons and Deezer (refreshed monthly; daily if a source couldn't be reached) | Looked up again as tracks play and artist pages are opened |

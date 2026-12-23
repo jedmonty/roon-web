@@ -4,6 +4,7 @@ history.json
 # left by versions that could pair with a hosted website; no longer used
 auth.json
 genre-images.json
+genre-tree.json
 zone-devices.json
 artist-images.json
 album-pictures.json

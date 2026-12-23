@@ -137,3 +137,21 @@ test("a cover that can't be fetched is an image error, not a broken worker", asy
   w.ctx.reply = () => { throw new TypeError("no network"); };
   assert.equal((await w.ask("https://site.example/api/image/k1").answer).type, "error");
 });
+
+test("covers are fetched three at a time, so a click always has a connection; a failed one gives its turn away", async () => {
+  const w = boot(), waiting = [];
+  w.ctx.reply = () => new Promise((done, fail) => waiting.push({ done, fail }));
+  const asks = [0, 1, 2, 3, 4].map((n) => w.ask(`https://site.example/api/dimage/c${n}?w=256`));
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  await settle();
+  assert.equal(w.fetches.length, 3);
+  waiting[0].done(new Response("img", { status: 200 }));
+  waiting[1].fail(new Error("offline"));
+  await settle();
+  assert.equal(w.fetches.length, 5);
+  for (const x of waiting) x.done(new Response("img", { status: 200 }));
+  assert.equal(await (await asks[4].answer).text(), "img");
+  w.ask("https://site.example/api/dimage/c9?w=256");
+  await settle();
+  assert.equal(w.fetches.length, 6, "all turns were given back");
+});

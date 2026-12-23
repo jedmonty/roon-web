@@ -85,7 +85,7 @@ function renderList(page) {
   // The album's cover (or the artist's photo) can show faded behind the list (artist-album.js).
   const artKind = hasHero ? (page.isAlbum ? "album" : artistPage ? "artist" : null) : null;
   // On a wide screen the cover or photo can also show large beside everything else (artist-album.js).
-  view.innerHTML = `<div class="page${wide ? " wide" : ""}${full ? " full" : ""}${isRoot && page.hierarchy === "genres" ? " genres" : ""}${artKind ? sideCoverClass(artKind) : ""}">
+  view.innerHTML = `<div class="page${wide ? " wide" : ""}${full ? " full" : ""}${isRoot && page.hierarchy === "genres" ? " genres" : ""}${artKind ? ` can-split${sideCoverClass(artKind)}` : ""}">
     ${artKind ? `<div class="page-main">` : ""}
     ${header}
     <div id="deepInfo"></div>${page.isAlbum && page.featuring ? `
@@ -103,7 +103,7 @@ function renderList(page) {
   </div>`;
   setTitle(title);
   if (hasHero) fitHeroArt();
-  if (artKind) { page.roonSrc = heroSrc(1500); rotatePhotos(page); }
+  if (artKind) { page.roonSrc = heroSrc(1500); syncSplit(); rotatePhotos(page); }
   page.playItem = playItem;
   if (page.tracksInstead) { drawArtistTracksHead(page); loadArtistTracks(page); }
   renderListBody(page);

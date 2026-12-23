@@ -855,11 +855,22 @@ button.sr-name { text-align: left; }
    scrolls. The button in its corner steps through right, left and off; the same button on the banner's picture brings it back. */
 .hero-art-wrap { position: relative; flex: none; align-self: center; }
 .side-cover, .side-cover-btn { display: none; }
+.split-btn { display: none; color: var(--muted); }
+.split-btn.on { color: var(--accent); }
 @media (min-aspect-ratio: 4/3) and (min-width: 1200px) {
   .page.side-cover-on { max-width: none; padding-left: 24px; padding-right: 24px; display: grid; grid-template-columns: minmax(0, 1fr) var(--pic-w); gap: 32px;
     --pic-h: calc(100dvh - 56px - var(--player-h) - var(--tabs-h) - 24px); /* less 12px above and below */
     --pic-w: min(var(--pic-h) * max(1, var(--shape, 1)), max(100% - 32px - 560px, 50% - 16px)); } /* (of the page's width, less the gap) */
   .page.side-cover-left { grid-template-columns: var(--pic-w) minmax(0, 1fr); }
+  /* The split view (split-view.js): the button at the top, and the bar in the gap, dragged to give the picture a share of its own (--split) */
+  main:has(.page.can-split) .split-btn { display: grid; }
+  .page.split-set { --pic-w: clamp(240px, 100% * var(--split), 100% - 432px); } /* 432: the gap and 400 for the list */
+  .splitter { position: absolute; top: 0; bottom: 0; left: -32px; width: 32px; z-index: 3; cursor: col-resize; touch-action: none; outline: none; }
+  .side-cover-left .splitter { left: auto; right: -32px; }
+  .splitter::before { content: ""; position: absolute; top: 12px; bottom: 12px; left: 50%; width: 1px; background: var(--line); transition: background .15s; }
+  .splitter::after { content: ""; position: absolute; top: 50%; left: 50%; width: 5px; height: 44px; margin: -22px 0 0 -2px; border-radius: 3px; background: var(--faint); transition: background .15s; }
+  .splitter:is(:hover, :focus-visible)::before, .splitter:is(:hover, :focus-visible)::after, .splitting .splitter::before, .splitting .splitter::after { background: var(--accent); }
+  .splitting, .splitting * { cursor: col-resize !important; user-select: none; -webkit-user-select: none; }
   .page-main { min-width: 0; }
   .side-cover-on .side-cover { display: block; }
   .side-cover-left .side-cover { order: -1; }

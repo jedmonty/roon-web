@@ -13,7 +13,7 @@ const pageChoices = (kind) => {
   return [
     { id: `hero-${kind}`, name: "Banner size", options: [["0", "Full"], ["1", "Smaller"], ["2", "Smallest"]],
       get: () => String(heroSize(kind)), set: (v) => lsSet(heroSizeKey(kind), v) },
-    { id: `side-${kind}`, name: album ? "Large cover" : "Large photo", note: "In the wide screen layout", needs: wideLayouts, options: [["left", "Left"], ["right", "Right"], ["off", "Off"]],
+    { id: `side-${kind}`, name: album ? "Large cover" : "Large photo", note: "In the split view", needs: wideLayouts, options: [["left", "Left"], ["right", "Right"], ["off", "Off"]],
       get: () => sideCoverState(kind), set: (v) => lsSet(sideCoverKey(kind), v) },
     { id: `turns-${kind}`, name: album ? "Large cover changes" : "Large photo changes", needs: () => wideLayouts() && External.on, options: ON_OFF,
       note: album ? "Between the cover and a mosaic of the album's other pictures, looked up on MusicBrainz and TheAudioDB" : "Between Roon's photo and a mosaic of others",
@@ -54,7 +54,7 @@ const CHOICES = [
       get: () => document.documentElement.dataset.theme || "auto", set: (v) => setTheme(v) },
     { id: "albumcolour", name: "Colour from the playing album", note: "A little of its cover’s colour behind the top of the page and the player bar", options: ON_OFF,
       get: () => onOff(AlbumColour.on), set: (v) => setAlbumColour(v === "on") },
-    { id: "wide", name: "Allow wide screen layouts", note: "A large cover or photo beside the list on album and artist pages. A window that’s too narrow for it has the normal layout.", options: ON_OFF,
+    { id: "wide", name: "Split view", note: "A large cover or photo beside the list on album and artist pages, in a window at least 1200 pixels wide. The button at the top of those pages turns it on and off too.", options: ON_OFF,
       get: () => onOff(wideLayouts()), set: (v) => lsSet("roonweb.wide", v) },
     { id: "menu", name: "Menu at the left", note: "The button at its top folds it too. Phones have tabs instead.", options: [["full", "Full"], ["folded", "Icons only"]],
       get: () => (menuFolded() ? "folded" : "full"), set: (v) => setMenuFolded(v === "folded") },

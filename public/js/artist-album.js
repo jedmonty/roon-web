@@ -235,7 +235,8 @@ function listArtBtnHTML(kind) {
 // the page looks as it does in other windows, and the same button on the
 // banner's picture starts again at the right. Albums and artists each
 // remember their own; on the right at first.
-// Settings can turn the whole layout off: then there's no picture and no button.
+// The button at the top of the window (split-view.js), and Settings, turn the whole layout off and on: off, there's
+// no picture and no button on it.
 const wideLayouts = () => lsGet("roonweb.wide") !== "off";
 const SIDE_COVER_STATES = ["right", "left", "off"];
 const sideCoverKey = (kind) => `roonweb.sidecover.${kind}`;
@@ -251,7 +252,7 @@ function sideCoverBtnHTML(kind) {
   return `<button class="side-cover-btn" data-action="side-cover" data-kind="${kind}" aria-label="${label}" title="${label}">${icon("resize")}</button>`;
 }
 // lazy: a browser that isn't showing the large picture doesn't download it
-const sideCoverHTML = (kind, src) => (wideLayouts() ? `<aside class="side-cover"><div class="side-cover-stack"><span class="side-cover-box"><img src="${esc(src)}" alt="" loading="lazy">${sideCoverBtnHTML(kind)}</span></div></aside>` : "");
+const sideCoverHTML = (kind, src) => (wideLayouts() ? `<aside class="side-cover"><div class="side-cover-stack"><span class="side-cover-box"><img src="${esc(src)}" alt="" loading="lazy">${sideCoverBtnHTML(kind)}</span>${splitterHTML()}</div></aside>` : "");
 // Artist photos (and some covers) aren't square: give the frame the picture's
 // own shape, so all of it shows and the button sits on its corner.
 view.addEventListener("load", (e) => {
@@ -270,11 +271,7 @@ Object.assign(ACTIONS, {
     const next = SIDE_COVER_STATES[(SIDE_COVER_STATES.indexOf(sideCoverState(kind)) + 1) % SIDE_COVER_STATES.length];
     lsSet(sideCoverKey(kind), next);
     const page = a.closest(".page");
-    page.classList.toggle("side-cover-on", next !== "off");
-    page.classList.toggle("side-cover-left", next === "left");
-    for (const b of page.querySelectorAll(".side-cover-btn")) b.outerHTML = sideCoverBtnHTML(kind);
-    fitHeroArt(); // the banner's width changed
-    rotatePhotos(cur());
+    redrawSplit(); // split-view.js
     // Keep the keyboard on the button that's showing now.
     const btn = page.querySelector(next === "off" ? ".hero .side-cover-btn" : ".side-cover-box:not(.off) .side-cover-btn");
     if (btn) btn.focus({ preventScroll: true });

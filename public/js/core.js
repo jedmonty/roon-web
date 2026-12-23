@@ -82,6 +82,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
   expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+  split: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M12.5 4.5v15"/><path d="M15.5 12.5h2.5M15.5 9h2.5M15.5 16h2.5" opacity=".55"/>',
   resize: '<path d="M14 4h6v6M10 20H4v-6"/><path d="m20 4-6 6M4 20l6-6"/><path d="M15 15h4v4" opacity=".55"/>',
   external: '<path d="M14 4h6v6"/><path d="m20 4-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   history: '<path d="M3 5h14M3 10h9M3 15h6"/><circle cx="16.5" cy="16.5" r="4.5"/><path d="M16.5 14.5v2l1.5 1"/>',

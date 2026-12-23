@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=85b9153c84">
+  <link rel="stylesheet" href="app.css?v=ff25ff4dd4">
 </head>
 <body>
   <div class="app">
@@ -45,6 +45,7 @@
         <button class="icon-btn back-btn" data-action="forward" id="fwdBtn" aria-label="Forward" title="Forward" hidden></button>
         <button class="icon-btn only-mobile" data-action="open-sidebar" aria-label="Menu" id="menuBtn"></button>
         <div class="topbar-title" id="topbarTitle"></div>
+        <button class="icon-btn split-btn" data-action="toggle-split" id="splitBtn" aria-pressed="false"></button>
         <form class="search" id="searchForm" role="search">
           <span class="search-icon" id="searchIcon"></span>
           <input id="searchInput" type="search" placeholder="Search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Search library" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
@@ -86,23 +87,24 @@
   <!-- Plain scripts sharing one global scope, run in this order (boot.js last). -->
   <script src="js/shared.js?v=06c40a1521"></script>
   <script src="js/sort-letters.js?v=0a7be5159d"></script>
-  <script src="js/core.js?v=0ea3922ca6"></script>
+  <script src="js/core.js?v=59e37f30cc"></script>
   <script src="js/windowing.js?v=b73f5066ac"></script>
   <script src="js/components.js?v=7f8ee41163"></script>
   <script src="js/connection.js?v=3092f5ead1"></script>
   <script src="js/external.js?v=6d71ae5240"></script>
   <script src="js/navigation.js?v=116e101e14"></script>
   <script src="js/home.js?v=7660905551"></script>
-  <script src="js/lists.js?v=8e42ac3165"></script>
+  <script src="js/lists.js?v=6092632b35"></script>
   <script src="js/sideways.js?v=9eba004114"></script>
   <script src="js/wall.js?v=b555be151f"></script>
   <script src="js/genre-tiles.js?v=4150bbd5c2"></script>
   <script src="js/search.js?v=22bb6b5fc0"></script>
   <script src="js/genres.js?v=833c0bc002"></script>
   <script src="js/genre-mosaic.js?v=a4c59214c7"></script>
-  <script src="js/artist-album.js?v=30498b2223"></script>
+  <script src="js/artist-album.js?v=4bc60dc2fe"></script>
   <script src="js/artist-tracks.js?v=741225bda9"></script>
-  <script src="js/side-photos.js?v=6752eeddb6"></script>
+  <script src="js/side-photos.js?v=6e5bc22d33"></script>
+  <script src="js/split-view.js?v=49c81ecd57"></script>
   <script src="js/history.js?v=11ce108d55"></script>
   <script src="js/folders.js?v=ff80d48603"></script>
   <script src="js/settings.js?v=081374ab17"></script>
@@ -123,7 +125,7 @@
   <script src="js/lyrics.js?v=577f01551d"></script>
   <script src="js/queue-edit.js?v=1d8f7857e2"></script>
   <script src="js/queue-earlier.js?v=7326ee6b94"></script>
-  <script src="js/choices.js?v=c5b2163188"></script>
+  <script src="js/choices.js?v=27e4ec4492"></script>
   <script src="js/ui.js?v=7b614a4f8f"></script>
   <script src="js/boot.js?v=e72aa3311c"></script>
 </body>

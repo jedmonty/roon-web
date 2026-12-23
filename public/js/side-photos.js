@@ -96,7 +96,7 @@ function showPhoto(stack, content, shape) {
   if (shape) box.style.setProperty("--ar", shape.toFixed(4));
   box.innerHTML = sideCoverBtnHTML(sideKind(cur()));
   box.prepend(content);
-  const old = [...stack.children];
+  const old = [...stack.querySelectorAll(".side-cover-box")];
   stack.append(box);
   box.getBoundingClientRect(); // so that it fades in
   box.classList.remove("off");

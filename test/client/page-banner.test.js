@@ -422,6 +422,62 @@ test("an album's large cover takes turns with a mosaic of its other pictures", a
   assert.match(box(c).querySelector("img").getAttribute("src"), /^\/api\/image\/r\?/);
 });
 
+// jsdom has no layout: the room beside the list is given
+const room = (w, h) => `photoRoom = () => ({ w: ${w}, h: ${h} }); document.querySelector(".page").style.setProperty("--shape", "1"); document.querySelector(".side-cover-box img").dispatchEvent(new Event("load"));`;
+const hasRoon = (c) => tiles(c).some((a) => /^\/api\/image\/b\?w=1500/.test(a.querySelector("img").getAttribute("src")));
+const settle = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("in a narrow space Roon's picture shows among the others at once when they're known, in a mosaic the shape of the space", async (t) => {
+  const asked = [];
+  const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/artist-images/largest": (req) => { asked.push(req.query.known); return others; } } });
+  t.after(c.close);
+  c.run(loadPictures);
+  c.run("photoRoom = () => ({ w: 400, h: 800 })");
+  c.run(artistPage);
+  c.run(room(400, 800));
+  await c.until(() => tiles(c).length);
+  assert.deepEqual(asked, ["1"], "only what's known already is asked for");
+  for (let i = 0; i < 4; i++) {
+    assert.ok(hasRoon(c), "Roon's is always there");
+    const ar = Number(box(c).style.getPropertyValue("--ar"));
+    assert.ok(ar > 0.4 && ar < 0.62, `about 400 by 800: ${ar}`);
+    if (i < 3) { c.run("nextPhoto(cur(), true)"); await settle(60); }
+  }
+  // The space grows: Roon's alone is high enough again, and shows at once
+  c.run('photoRoom = () => ({ w: 700, h: 800 }); window.dispatchEvent(new Event("resize"))');
+  await c.until(() => isRoon(c));
+  await turn(c);
+  assert.ok(tiles(c).length && !hasRoon(c), "and takes turns with the others as usual");
+  // and shrinks
+  c.run('photoRoom = () => ({ w: 300, h: 800 }); window.dispatchEvent(new Event("resize"))');
+  await c.until(() => hasRoon(c));
+});
+
+test("in a narrow space, others that aren't known yet are looked up while Roon's picture has its usual time alone", async (t) => {
+  const asked = [];
+  const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/artist-images/largest": (req) => { asked.push(req.query.known || "all"); return req.query.known ? { photos: null } : others; } } });
+  t.after(c.close);
+  c.run(loadPictures);
+  c.run("SidePhotos.every = 400; photoRoom = () => ({ w: 400, h: 800 })");
+  c.run(artistPage);
+  c.run(room(400, 800));
+  await c.until(() => c.run("!!cur().mosaic"));
+  await settle(100);
+  assert.deepEqual(asked, ["1", "all"]);
+  assert.ok(isRoon(c), "by itself at first");
+  await c.until(() => tiles(c).length);
+  assert.ok(hasRoon(c));
+});
+
+test("a mosaic with Roon's picture fills the space, whatever its shape, and doesn't change when there's nothing else to show", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes });
+  t.after(c.close);
+  const r = JSON.parse(c.run(`JSON.stringify((() => { const roon = { url: "roon", width: 1000, height: 1000 }, all = [roon, ...[1, 2, 3, 4, 5, 6].map((n) => ({ url: String(n), width: 1000, height: 1000 }))];
+    return [0.3, 0.45, 0.6].flatMap((want) => Array.from({ length: 10 }, () => { const m = arrangePhotos(all, want, { must: roon }); return { want, shape: m.shape, n: m.tiles.length, roon: m.tiles.filter((x) => x.photo === roon).length }; })); })())`));
+  for (const m of r) { assert.ok(Math.abs(m.shape - m.want) < 0.02, `${m.shape} for ${m.want}`); assert.equal(m.roon, 1); assert.ok(m.n >= 2 && m.n <= 7); }
+  assert.equal(c.run('samePhotos({ tiles: [{ photo: S }, { photo: cur }] }, { tiles: [{ photo: cur }, { photo: S }] })'), true);
+});
+
 test("the large picture stays put with the setting off, and when no others are found", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/artist-images/largest": () => ({ photos: [] }) } });
   t.after(c.close);

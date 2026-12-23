@@ -258,7 +258,7 @@ const sideCoverHTML = (kind, src) => (wideLayouts() ? `<aside class="side-cover"
 view.addEventListener("load", (e) => {
   const box = e.target.closest && e.target.closest(".side-cover-box");
   if (box) box.shownAt = box.shownAt || performance.now(); // it takes turns with others from then (side-photos.js)
-  if (box && e.target.naturalWidth) {
+  if (box && e.target.naturalWidth && !e.target.closest(".photo-mosaic")) {
     const shape = (e.target.naturalWidth / e.target.naturalHeight).toFixed(4);
     box.style.setProperty("--ar", shape);
     box.closest(".page").style.setProperty("--shape", shape); // a wide one gets more of the page, where there's room

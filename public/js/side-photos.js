@@ -7,11 +7,15 @@
 // posters, some of the booklet).
 // The 10 seconds count from when a picture appears. One that isn't ready by then comes as
 // soon as it is, and still gets its full time.
+// Where Roon's picture alone would leave much of the height empty (a narrow side, or a wide photo:
+// under 2/3 of it), the mosaics have Roon's picture among the others and fill the space. One comes at
+// once if the connector knows of others already; else Roon's shows by itself meanwhile, as above.
 // They're only looked up while the large picture is showing. Point at one in the mosaic
 // (or tab to it) to see its credit, and click it to open where it came from; the mosaic
 // stays while you do.
 //   page.roonSrc: Roon's picture. page.photos: the others, undefined until asked, null
-//   while on their way. page.mosaic: the next mosaic, being got ready.
+//   while on their way. page.mosaic: the next mosaic, being got ready. page.showing: the mosaic on
+//   the screen. page.quick: its others are at hand.
 const SidePhotos = {
   on: { artist: lsGet("roonweb.artistphotos") !== "off", album: lsGet("roonweb.albumpictures") !== "off" }, // the Settings page
   every: 10000,   // how long each shows
@@ -19,6 +23,8 @@ const SidePhotos = {
   patience: 4000, // then a mosaic does without the photos still loading, if it has a few
   linger: 3000,   // how long a mosaic stays once you stop pointing at it, if its time is up
   most: 7,        // photos in a mosaic
+  enough: 2 / 3,  // of the height: less than this and Roon's picture gets company
+  smallest: 130,  // pixels: no picture in a mosaic much narrower or lower
   tries: 400,     // arrangements to choose from
   timer: null,
   heldAt: -1e9,
@@ -30,17 +36,38 @@ const otherPictures = (page, kind) => (kind === "album"
 const photoKeyOf = (page) => page.list.image_key || (page.from && page.from.image_key) || "";
 const sideCoverShows = () => { const el = view.querySelector(".side-cover"); return !!el && getComputedStyle(el).display !== "none"; };
 
+// The room for the picture: its side's width, and the page's height less the gaps
+function photoRoom() {
+  const stack = view.querySelector(".side-cover-stack");
+  return stack ? { w: stack.clientWidth, h: stack.clientHeight - 24 } : { w: 0, h: 0 };
+}
+const roonShape = () => { const box = view.querySelector(".page.can-split"); return parseFloat(box && box.style.getPropertyValue("--shape")) || 1; };
+// Would Roon's picture alone leave much of the height empty?
+function wantsCompany() {
+  const { w, h } = photoRoom();
+  return w > 0 && h > 0 && w / roonShape() < h * SidePhotos.enough;
+}
+const mayTurn = (page) => { const kind = sideKind(page); return !!kind && External.on && SidePhotos.on[kind] && cur() === page && sideCoverShows(); };
+
 async function rotatePhotos(page) {
   clearTimeout(SidePhotos.timer);
   const kind = sideKind(page);
-  if (!kind || !External.on || !SidePhotos.on[kind] || cur() !== page || !sideCoverShows()) return;
+  if (!mayTurn(page)) return;
+  if (!view.querySelector(".side-cover-box:not(.off) .photo-mosaic")) page.showing = null; // (drawn anew)
   if (page.photos === null) return;
-  if (!page.photos) {
+  if (page.photos) page.quick = true;
+  else {
     page.photos = null;
     let found;
-    await new Promise((done) => setTimeout(done, SidePhotos.after[kind]));
-    if (cur() === page) {
-      try { found = (await api(otherPictures(page, kind))).photos; } catch { /* asked again next time */ }
+    const ask = async (extra) => { try { found = (await api(otherPictures(page, kind) + extra)).photos; } catch { /* asked again next time */ } };
+    if (photoRoom().w > 0) { // once the picture's shape is known
+      await Promise.race([appeared(view.querySelector(".side-cover-box:not(.off)")), new Promise((done) => setTimeout(done, 3000))]);
+      if (mayTurn(page) && wantsCompany()) await ask("&known=1");
+    }
+    if (found) page.quick = true;
+    else {
+      await new Promise((done) => setTimeout(done, SidePhotos.after[kind]));
+      if (cur() === page) await ask("");
     }
     page.photos = found && found.filter((p) => p.url);
     if (!found || cur() !== page) return;
@@ -49,11 +76,26 @@ async function rotatePhotos(page) {
   if (!page.mosaic) page.mosaic = makeMosaic(page);
   const box = view.querySelector(".side-cover-box:not(.off)");
   await appeared(box);
-  if (cur() === page && box.isConnected) turnAfter(page, box.shownAt + SidePhotos.every - performance.now());
+  if (cur() === page && box.isConnected) turnAfter(page, page.quick && wantsCompany() && !page.showing ? 0 : box.shownAt + SidePhotos.every - performance.now());
 }
-function turnAfter(page, ms) {
+function turnAfter(page, ms, now) {
   clearTimeout(SidePhotos.timer);
-  SidePhotos.timer = setTimeout(() => nextPhoto(page), Math.max(0, ms));
+  SidePhotos.timer = setTimeout(() => nextPhoto(page, now), Math.max(0, ms));
+}
+// Does a mosaic made for one room still suit? (about the same shape, and with Roon's picture or without)
+const suits = (mosaic) => {
+  const { w, h } = photoRoom();
+  return mosaic.company === wantsCompany() && (!(w > 0 && h > 0) || Math.abs(Math.log(mosaic.want / (w / h))) < 0.08);
+};
+// The room changed (the bar was dragged, the window, menu or queue): a picture that no longer suits it changes at once.
+let refitTimer = null;
+window.addEventListener("resize", () => { clearTimeout(refitTimer); refitTimer = setTimeout(refitPhotos, 200); });
+function refitPhotos() {
+  const page = cur();
+  if (!mayTurn(page) || page.photos === null) return;
+  if (!page.photos) { rotatePhotos(page); return; }
+  if (!page.photos.length) return;
+  if (page.showing ? (page.showing.company || wantsCompany()) && !suits(page.showing) : wantsCompany()) nextPhoto(page, true);
 }
 // When the page's first picture is on the screen (box.shownAt: artist-album.js sets it as it loads)
 const appeared = (box) => new Promise((done) => {
@@ -63,31 +105,46 @@ const appeared = (box) => new Promise((done) => {
   im.addEventListener("error", seen, { once: true });
 });
 
-async function nextPhoto(page) {
+// now: also while it's being pointed at
+async function nextPhoto(page, now = false) {
   clearTimeout(SidePhotos.timer);
   const stack = view.querySelector(".side-cover-stack");
   if (cur() !== page || !stack || !sideCoverShows()) return; // showing it again starts anew
-  const now = () => performance.now();
-  const roonNext = !!stack.querySelector(".side-cover-box:not(.off) .photo-mosaic");
+  const tiled = !!stack.querySelector(".side-cover-box:not(.off) .photo-mosaic"), company = wantsCompany();
+  const roonNext = tiled && !company; // (it's in the mosaics otherwise)
   const held = () => { // (a click on the button isn't :focus-visible)
-    if (document.hidden || stack.querySelector(":focus-visible") || (roonNext && stack.matches(":hover"))) SidePhotos.heldAt = now();
-    return now() - SidePhotos.heldAt < SidePhotos.linger;
+    if (document.hidden || stack.querySelector(":focus-visible") || (tiled && stack.matches(":hover"))) SidePhotos.heldAt = performance.now();
+    return performance.now() - SidePhotos.heldAt < SidePhotos.linger;
   };
-  if (page.turning || held()) return turnAfter(page, 250);
+  if (page.turning || (!now && held())) return turnAfter(page, 250, now);
   page.turning = true;
+  let shown = false;
   try {
-    const next = roonNext ? page.roonPhoto : await (page.mosaic || (page.mosaic = makeMosaic(page)));
+    let next = roonNext ? page.roonPhoto : await (page.mosaic || (page.mosaic = makeMosaic(page)));
+    if (next && !roonNext && !suits(next)) next = await (page.mosaic = makeMosaic(page)); // the room changed since
     if (!next) { page.mosaic = null; return; } // no others that load: Roon's stays
     if (cur() !== page || !stack.isConnected) return; // the mosaic keeps for next time
-    if (held()) return turnAfter(page, 250);
-    if (roonNext) showPhoto(stack, next, next.naturalWidth / next.naturalHeight);
+    if (!now && held()) return turnAfter(page, 250);
+    if (roonNext) { page.showing = null; showPhoto(stack, next, next.naturalWidth / next.naturalHeight); }
+    else if (company && page.showing && suits(page.showing) && samePhotos(next, page.showing)) page.mosaic = makeMosaic(page); // there are no others: no point in shuffling them
     else {
-      showPhoto(stack, mosaicElement(next), next.shape);
+      const all = mosaicElement(next);
+      await drawn(all);
+      if (cur() !== page || !stack.isConnected) return;
+      page.showing = next;
+      showPhoto(stack, all, next.shape);
       page.mosaic = makeMosaic(page); // the next one, ready in time
     }
     turnAfter(page, SidePhotos.every);
+    shown = true;
   } finally { page.turning = false; }
+  if (shown) refitPhotos(); // the room may have changed meanwhile
 }
+
+const samePhotos = (a, b) => a.tiles.length === b.tiles.length && a.tiles.every((t) => b.tiles.some((u) => u.photo === t.photo));
+// Copies of loaded pictures are ready almost at once; this makes sure of it, so that none fades in empty.
+const drawn = (el) => Promise.race([new Promise((done) => setTimeout(done, 1000)),
+  Promise.all([...el.querySelectorAll("img")].map((im) => im.decode && im.decode().catch(() => {})))]);
 
 // The new one fades in over the old one.
 function showPhoto(stack, content, shape) {
@@ -141,19 +198,22 @@ const inRandomOrder = (list) => list.map((x) => [Math.random(), x]).sort((a, b) 
 // two or three photos that don't go together any better get a frame of another shape.
 const FRAME_GIVES = 1.12, MOST_TRIMMED = 0.15;
 const between = (low, n, high) => Math.max(low, Math.min(n, high));
-function arrangePhotos(photos, want) {
+// must: a picture that's always in it, and not among the smallest. least: how narrow one may be, as a part of the whole's shorter side.
+function arrangePhotos(photos, want, { must = null, least = 0.28 } = {}) {
   if (photos.length === 1) { const shape = photos[0].width / photos[0].height; return { shape, tiles: placePhotos({ photo: photos[0], shape }) }; }
   let best = null;
   for (let i = 0; i < SidePhotos.tries; i++) {
     const most = Math.min(SidePhotos.most, photos.length), count = 2 + Math.floor(Math.random() * (most - 1));
-    const node = randomArrangement(inRandomOrder(photos).slice(0, count)), tiles = placePhotos(node);
+    const some = inRandomOrder(photos).filter((p) => p !== must).slice(0, must ? count - 1 : count);
+    const node = randomArrangement(must ? inRandomOrder([must, ...some]) : some), tiles = placePhotos(node);
     const short = Math.min(1, node.shape); // the whole is node.shape wide and 1 high
     const narrowest = Math.min(...tiles.map((t) => Math.min(t.w * node.shape, t.h))) / short;
     const biggest = Math.max(...tiles.map((t) => t.w * t.h));
-    const cost = 6 * Math.abs(Math.log(node.shape / want)) + 8 * Math.max(0, 0.28 - narrowest) + 2 * Math.max(0, biggest - 0.55) - 0.12 * count;
+    const cost = 6 * Math.abs(Math.log(node.shape / want)) + 8 * Math.max(0, least - narrowest) + (must ? 3 * Math.max(0, 1.2 / count - tiles.filter((t) => t.photo === must).reduce((n, t) => n + t.w * t.h, 0)) : 0) + 2 * Math.max(0, biggest - 0.55) - 0.12 * count;
     if (!best || cost < best.cost) best = { cost, tiles, natural: node.shape };
   }
-  const near = between(want / FRAME_GIVES, best.natural, want * FRAME_GIVES);
+  const gives = must ? 1 : FRAME_GIVES; // (with Roon's, it's to fill the room)
+  const near = between(want / gives, best.natural, want * gives);
   return { tiles: best.tiles, shape: between(best.natural * (1 - MOST_TRIMMED), near, best.natural / (1 - MOST_TRIMMED)) };
 }
 
@@ -168,7 +228,12 @@ async function makeMosaic(page) {
     await enoughLoaded(some);
     page.photos = page.photos.filter((p) => !p.dead);
     const ready = some.filter((p) => p.im);
-    if (ready.length && ready.length >= Math.min(2, page.photos.length)) return arrangePhotos(ready, roon.naturalWidth / roon.naturalHeight || 1);
+    if (!ready.length || ready.length < Math.min(2, page.photos.length)) continue;
+    const { w, h } = photoRoom(), company = wantsCompany(), shape = roon.naturalWidth / roon.naturalHeight || 1;
+    const want = w > 0 && h > 0 ? w / h : shape;
+    page.roonTile = page.roonTile || { im: roon, width: roon.naturalWidth, height: roon.naturalHeight, credit: "", page: null };
+    return { ...(company ? arrangePhotos([page.roonTile, ...ready], want, { must: page.roonTile, least: between(0.28, SidePhotos.smallest / Math.min(w, h), 0.6) })
+      : arrangePhotos(ready, want)), want, company };
   }
   return null;
 }
@@ -194,7 +259,7 @@ function mosaicElement({ tiles }) {
     const credit = [photo.credit, photo.im.naturalWidth && `${photo.im.naturalWidth}×${photo.im.naturalHeight}`].filter(Boolean).join(" · ");
     a.title = credit;
     if (/^https:\/\//.test(photo.page || "")) { a.href = photo.page; a.target = "_blank"; a.rel = "noopener noreferrer"; a.setAttribute("aria-label", `${credit}: open the original`); }
-    a.append(photo.im);
+    a.append(photo.im.cloneNode()); // a copy: the mosaic before may still be fading out with it
     if (photo.credit) a.insertAdjacentHTML("beforeend", `<span class="side-credit"><span>${esc(photo.credit)}</span>${a.href ? icon("external") : ""}</span>`);
     all.append(a);
   }

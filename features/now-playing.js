@@ -39,7 +39,8 @@ const artistLookups = new Lookups();
 const noPhotos = () => ({ images: [], credits: {}, pages: {}, sizes: {}, prints: {} });
 
 // `first`: someone is looking at this artist's page, so it goes ahead of tracks' artists.
-function fetchArtistImages(name, { first = false } = {}) {
+// `known`: only what's kept already, or null: nothing is looked up.
+function fetchArtistImages(name, { first = false, known = false } = {}) {
   if (!external.isOn()) return Promise.resolve(noPhotos()); // not even the ones found before
   const key = name.toLowerCase();
   const hit = artistImages[key];
@@ -47,6 +48,7 @@ function fetchArtistImages(name, { first = false } = {}) {
     && Date.now() - hit.at < (hit.images.length && !hit.partial ? ARTIST_IMG_TTL : ARTIST_IMG_NONE_TTL);
   const saved = () => ({ images: hit ? hit.images : [], credits: (hit && hit.credits) || {}, pages: (hit && hit.pages) || {}, sizes: (hit && hit.sizes) || {}, prints: (hit && hit.prints) || {} });
   if (fresh) return Promise.resolve(saved());
+  if (known) return Promise.resolve(null);
   if (turnedOff("ARTIST_IMAGES")) return Promise.resolve(noPhotos());
   return artistLookups.ask(key, () => lookUpArtist(name, key, saved), { first });
 }
@@ -123,7 +125,9 @@ router.get("/api/artist-images/largest", wrap(async (req, res) => {
   const name = primaryArtist(req.query.name);
   const [key] = roonKeys([String(req.query.key || "")]);
   if (name && key) roonPrint(key); // ready by the time the others are found
-  res.json({ artist: name || null, photos: name ? (await largestPhotos(await fetchArtistImages(name, { first: true }), key)).map((p) => ({ ...p, url: address(p.url) })) : [] });
+  if (!name) return res.json({ artist: null, photos: [] });
+  const found = await fetchArtistImages(name, { first: true, known: !!req.query.known });
+  res.json({ artist: name, photos: found && (await largestPhotos(found, key)).map((p) => ({ ...p, url: address(p.url) })) });
 }));
 
 /* ---------- technical details of what's playing ---------- */

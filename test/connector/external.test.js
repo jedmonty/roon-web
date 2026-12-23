@@ -140,3 +140,14 @@ test("there's no other way out: only lib/external.js and the Core's own pictures
     });
   assert.deepEqual(using, ["lib/external.js", "features/images.js"]);
 });
+
+test("asked only for the pictures it knows already (known=1), the connector looks nothing up", async () => {
+  const artist = "/api/artist-images/largest?name=Later", album = "/api/album-images?title=Later&artist=X";
+  assert.deepEqual([(await get(`${artist}&known=1`)).photos, (await get(`${album}&known=1`)).photos], [null, null]);
+  assert.deepEqual(asked, []);
+  const found = [(await get(artist)).photos, (await get(album)).photos];
+  assert.ok(found[0].length);
+  asked = [];
+  assert.deepEqual([(await get(`${artist}&known=1`)).photos, (await get(`${album}&known=1`)).photos], found);
+  assert.deepEqual(asked, []);
+});

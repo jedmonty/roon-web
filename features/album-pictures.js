@@ -31,12 +31,14 @@ const albums = store.data;
 addLinks(() => Object.values(albums).flatMap((a) => (a.pictures || []).map((p) => p.url)));
 const lookups = new Lookups({ pause: 500, most: 4 });
 
-async function picturesOf(title, artist) {
+// `known`: only what's kept already, or null: nothing is looked up.
+async function picturesOf(title, artist, { known = false } = {}) {
   if (!external.isOn()) return []; // not even the ones found before
   const key = `${norm(primaryArtist(artist))}|${norm(title)}`;
   const hit = albums[key];
   const ttl = hit && (hit.partial ? PARTIAL_TTL : hit.pictures.length ? TTL : NONE_TTL);
   if (hit && hit.v === VERSION && Date.now() - hit.at < ttl) return hit.pictures;
+  if (known) return null;
   if (turnedOff("ALBUM_IMAGES")) return [];
   return lookups.ask(key, async () => {
     const asOf = external.changes();
@@ -58,8 +60,9 @@ router.get("/api/album-images", wrap(async (req, res) => {
   if (!title || !artist) return res.json({ photos: [] });
   const cover = key ? roonPrint(key) : null; // ready by the time the others are found
   let found;
-  try { found = await picturesOf(title, artist); }
+  try { found = await picturesOf(title, artist, { known: !!req.query.known }); }
   catch (e) { throw e instanceof Dropped ? new HttpError(503, e.message) : e; }
+  if (!found) return res.json({ photos: null });
   const own = await cover;
   res.json({ photos: found.filter((p) => !sameImage(p, own)).map(({ hash, ...p }) => ({ ...p, url: address(p.url) })) });
 }));

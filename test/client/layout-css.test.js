@@ -54,10 +54,9 @@ test("Playlists and Folders use widths up to 2200px, as does History's table; Ho
   assert.match(css, /\.page\.wide \.grid \{ grid-template-columns: repeat\(auto-fill, minmax\(150px, 1fr\)\)/, "fixed-size covers: wider shows more");
 });
 
-test("a wide window: the page's title, buttons and filter box sit in the top bar, beside the search box and past the back and forward buttons", () => {
+test("a wide window: the page's title, buttons and filter box sit in the top bar, beside the search box", () => {
   const wide = /\n@media \(min-width: 1200px\) \{\n  \.topbar([\s\S]*?)\n\}/.exec(css)[1];
   assert.match(wide, /\.page > :is\(\.home-head, \.title-row, \.page-title\) \{\s*position: fixed; top: 0; left: calc\(var\(--side-w\) \+ 24px\); right: calc\(304px \+ var\(--dock-w\)\); height: 56px;/);
-  assert.match(wide, /\.main:has\(\.back-btn:not\(\[hidden\]\)\) \.page > :is\([^{]*\{ left: calc\(var\(--side-w\) \+ 112px\); \}/);
   assert.match(wide, /\.lib-filter \{[^}]*flex: 0 1000 260px;/, "the filter box gives way before the title is cut short");
   assert.match(wide, /\.topbar-title \{ visibility: hidden; \}/, "the title isn't there twice");
 });
@@ -66,7 +65,6 @@ test("in a wide window the name of an album or artist, with its buttons, is in t
   const wide = /\n@media \(min-width: 1200px\) \{\n  \.page:has\(\.hero\)([\s\S]*?)\n\}/.exec(css)[1];
   assert.match(wide, /^ \{ margin: 0; padding: 0 24px 48px; \}/, "the other pages' left edge");
   assert.match(wide, /\.hero \.hero-titlerow \{ position: fixed; top: 0; left: calc\(var\(--side-w\) \+ 24px\); right: calc\(304px \+ var\(--dock-w\)\); height: 56px;[^}]*color: var\(--text\);/);
-  assert.match(wide, /\.main:has\(\.back-btn:not\(\[hidden\]\)\) \.hero \.hero-titlerow \{ left: calc\(var\(--side-w\) \+ 112px\); \}/);
   assert.match(wide, /\.hero-title \{[^}]*font-size: 38px; line-height: 56px;[^}]*text-shadow: none; white-space: nowrap;[^}]*text-overflow: ellipsis;/);
   assert.match(wide, /\.fav-toggle:not\(\.on\) \{ color: var\(--muted\); \}/, "not white on white");
   assert.match(wide, /\.topbar-title \{ visibility: hidden; \}/);

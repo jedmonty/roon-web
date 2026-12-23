@@ -283,6 +283,22 @@ test("name lookups don't reuse a browse session a page further back still relies
   assert.equal(c.run("lookupSession()"), s + ":j3", "wraps round, skipping j1 and j2 (in use)");
 });
 
+test("Back and Forward are in the menu under the logo, always in an app's window, and in a phone's top bar", async (t) => {
+  const c = await bootClient({ zones: [makeZone()] });
+  t.after(c.close);
+  const order = () => [...c.$("#sidebar").children].map((e) => e.id || e.className);
+  assert.deepEqual(order().slice(0, 3), ["brand", "browseBtns", "nav"]);
+  c.window.matchMedia = (q) => ({ matches: /standalone/.test(q) });
+  c.run("updateBackBtn()");
+  assert.deepEqual([c.$("#backBtn").hidden, c.$("#backBtn").disabled, c.$("#fwdBtn").disabled], [false, true, true], "nowhere to go yet: greyed, so the menu doesn't move later");
+  c.run("phoneScreen.matches = true; placeBackBtns()");
+  assert.equal(c.$(".topbar").firstElementChild.id, "browseBtns");
+  assert.equal(c.$("#backBtn").hidden, true, "a phone's bar has no room for buttons that do nothing");
+  c.run("phoneScreen.matches = false; placeBackBtns()");
+  assert.deepEqual(order().slice(0, 3), ["brand", "browseBtns", "nav"]);
+  assert.equal(c.$("#backBtn").hidden, false);
+});
+
 test("an installed app's window gets Back and Forward buttons when there's somewhere to go; a browser tab doesn't", async (t) => {
   const c = await bootClient({ server: base, zones: [makeZone()], routes: gimg });
   t.after(c.close);

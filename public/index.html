@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=3a8e705486">
+  <link rel="stylesheet" href="app.css?v=aa8eadfdcf">
 </head>
 <body>
   <div class="app">
@@ -34,6 +34,10 @@
         <button class="icon-btn theme-btn" data-action="open-settings" id="settingsBtn" aria-label="Settings" title="Settings"></button>
         <button class="icon-btn only-mobile" data-action="close-sidebar" aria-label="Close menu"></button>
       </div>
+      <div class="browse-btns" id="browseBtns">
+        <button class="icon-btn back-btn" data-action="back" id="backBtn" aria-label="Back" title="Back" hidden></button>
+        <button class="icon-btn back-btn" data-action="forward" id="fwdBtn" aria-label="Forward" title="Forward" hidden></button>
+      </div>
       <nav id="nav"></nav>
       <div class="core-status" id="coreStatus"></div>
     </aside>
@@ -41,8 +45,6 @@
 
     <main class="main">
       <header class="topbar">
-        <button class="icon-btn back-btn" data-action="back" id="backBtn" aria-label="Back" title="Back" hidden></button>
-        <button class="icon-btn back-btn" data-action="forward" id="fwdBtn" aria-label="Forward" title="Forward" hidden></button>
         <button class="icon-btn only-mobile" data-action="open-sidebar" aria-label="Menu" id="menuBtn"></button>
         <div class="topbar-title" id="topbarTitle"></div>
         <form class="search" id="searchForm" role="search">
@@ -91,7 +93,7 @@
   <script src="js/components.js?v=7f8ee41163"></script>
   <script src="js/connection.js?v=3092f5ead1"></script>
   <script src="js/external.js?v=6d71ae5240"></script>
-  <script src="js/navigation.js?v=116e101e14"></script>
+  <script src="js/navigation.js?v=1837539fa5"></script>
   <script src="js/home.js?v=7660905551"></script>
   <script src="js/lists.js?v=8268a6219d"></script>
   <script src="js/sideways.js?v=9eba004114"></script>
@@ -126,6 +128,6 @@
   <script src="js/queue-earlier.js?v=7326ee6b94"></script>
   <script src="js/choices.js?v=ca550d0cce"></script>
   <script src="js/ui.js?v=7b614a4f8f"></script>
-  <script src="js/boot.js?v=e72aa3311c"></script>
+  <script src="js/boot.js?v=4b636d1751"></script>
 </body>
 </html>

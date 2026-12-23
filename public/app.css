@@ -86,6 +86,8 @@ svg { display: block; flex: none; }
 .brand { display: flex; align-items: center; gap: 2px; padding: 0 8px 14px 10px; }
 .brand .wordmark { margin: 0 auto 0 4px; }
 .brand .only-mobile { margin-left: auto; }
+.browse-btns { display: flex; }
+.browse-btns:not(:has(.back-btn:not([hidden]))) { display: none; }
 .theme-btn { width: 30px; height: 30px; color: var(--muted); }
 .theme-btn:hover { color: var(--text); }
 .theme-btn svg { width: 17px; height: 17px; }
@@ -107,7 +109,14 @@ svg { display: block; flex: none; }
 @media (min-width: 821px) {
   .brand { gap: 0; }
   .brand .theme-btn { width: 30px; height: 30px; }
+  /* Back and Forward (navigation.js): the two halves of one button; folded, two buttons, one above the other */
+  .browse-btns { flex: none; margin: 0 16px 2px; border: 1px solid var(--line); border-radius: 17px; overflow: hidden; }
+  .browse-btns .back-btn { flex: 1; width: auto; height: 32px; border-radius: 0; }
+  .browse-btns .back-btn + .back-btn { border-left: 1px solid var(--line); }
+  .browse-btns .back-btn:focus-visible { outline-offset: -3px; }
   :root[data-menu="folded"] { --side-w: 56px; }
+  [data-menu="folded"] .browse-btns { flex-direction: column; gap: 4px; margin: 6px 0 0; border: 0; border-radius: 0; overflow: visible; }
+  [data-menu="folded"] .browse-btns .back-btn { flex: none; width: 40px; height: 38px; border: 1px solid var(--line); border-radius: var(--r-big); }
   [data-menu="folded"] .sidebar { align-items: center; scrollbar-width: none; }
   [data-menu="folded"] .brand { display: contents; }
   [data-menu="folded"] .wordmark { display: none; }
@@ -125,7 +134,7 @@ svg { display: block; flex: none; }
   [data-menu="folded"] .deep-warn { font-size: 16px; text-align: center; margin: 0; }
 }
 @media (min-width: 821px) and (max-height: 780px) { /* a low window: closer together, so they all fit */
-  [data-menu="folded"] .brand ~ #nav .nav-item, [data-menu="folded"] .sidebar .theme-btn { height: 32px; }
+  [data-menu="folded"] .brand ~ #nav .nav-item, [data-menu="folded"] .sidebar :is(.theme-btn, .back-btn) { height: 32px; }
   [data-menu="folded"] #nav { padding: 2px 0; }
   [data-menu="folded"] .nav-section { margin: 5px 16px; }
 }
@@ -202,7 +211,6 @@ svg { display: block; flex: none; }
   .page > .title-row > :not(.page-title, .lib-filter), .page > .home-head > .home-tools { flex: none; padding-bottom: 0; }
   .page > .page-sub { margin-bottom: 10px; }
   /* Room for the installed app's back and forward buttons, and no second title in the middle */
-  .main:has(.back-btn:not([hidden])) .page > :is(.home-head, .title-row, .page-title) { left: calc(var(--side-w) + 112px); }
   .main:has(.page > :is(.home-head, .title-row, .page-title)) .topbar-title { visibility: hidden; }
 }
 
@@ -996,11 +1004,10 @@ button.sr-name { text-align: left; }
 .hero.size-2 .hero-text > .split { grid-row: 2; grid-column: 1; }
 .hero.size-2 .hero-text .hero-sub { grid-row: 2; grid-column: 2; margin: 0; }
 /* In a wide window the name of an album, artist or playlist, with its heart and view button, is in the top bar like
-   the other pages' titles (see .page-title), beside the back and forward buttons; the banner keeps the rest. */
+   the other pages' titles (see .page-title), beside the search box; the banner keeps the rest. */
 @media (min-width: 1200px) {
   .page:has(.hero) { margin: 0; padding: 0 24px 48px; }
   .hero .hero-titlerow { position: fixed; top: 0; left: calc(var(--side-w) + 24px); right: calc(304px + var(--dock-w)); height: 56px; z-index: 5; margin: 0; color: var(--text); }
-  .main:has(.back-btn:not([hidden])) .hero .hero-titlerow { left: calc(var(--side-w) + 112px); }
   .main:has(.hero) .topbar-title { visibility: hidden; }
   .hero .hero-titlerow .hero-title { min-width: 0; font-size: 38px; line-height: 56px; letter-spacing: -.5px; text-shadow: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hero .hero-titlerow .fav-toggle:not(.on) { color: var(--muted); }

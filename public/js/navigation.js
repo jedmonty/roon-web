@@ -201,21 +201,27 @@ function noteNewest(pos) {
   try { sessionStorage.setItem("roonweb.newest", String(pos)); } catch { /* as above */ }
 }
 
-// Back and Forward buttons in the top bar, only in an installed app's window (no
-// browser arrows there), and only when there's somewhere to go. They come and go
-// together, the one with nowhere to go greyed, so neither moves under the pointer.
+// Back and Forward buttons, only in an installed app's window (no browser arrows
+// there): in the menu under the logo, always, so that nothing below them moves; on a
+// phone, where the menu is out of sight, in the top bar, and only when there's
+// somewhere to go. They come and go together, the one with nowhere to go greyed.
 const inAppWindow = () => {
   try {
     return window.navigator.standalone === true
       || ["standalone", "minimal-ui", "fullscreen", "window-controls-overlay"].some((m) => window.matchMedia(`(display-mode: ${m})`).matches);
   } catch { return false; }
 };
+function placeBackBtns() {
+  if (phoneScreen.matches) $(".topbar").prepend($("#browseBtns"));
+  else $("#nav").before($("#browseBtns"));
+  updateBackBtn();
+}
 function updateBackBtn() {
   const b = $("#backBtn"), f = $("#fwdBtn");
   if (!b || !f) return;
   const st = history.state && history.state.app ? history.state : null;
   const canBack = !!(st && st.pos > 0) || S.stack.length > 1, canForward = !!st && st.pos < newestPos;
-  b.hidden = f.hidden = !(inAppWindow() && (canBack || canForward));
+  b.hidden = f.hidden = !(inAppWindow() && (canBack || canForward || !phoneScreen.matches));
   const had = document.activeElement;
   b.disabled = !canBack;
   f.disabled = !canForward;

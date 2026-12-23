@@ -82,17 +82,17 @@ test("the cache holds at most 2000 covers, the oldest going first", async () => 
 test("a new worker keeps the cover cache and clears old ones", async () => {
   const w = boot();
   w.stores.set("roonweb-img-v1", new Map([["x", new Response("")]]));
-  w.stores.set("roonweb-shell-v2", new Map());
+  w.stores.set("roonweb-shell-v3", new Map());
   w.stores.set("old-cache", new Map());
   let wait;
   w.handlers.activate({ waitUntil: (p) => { wait = p; } });
   await wait;
-  assert.deepEqual([...w.stores.keys()].sort(), ["roonweb-img-v1", "roonweb-shell-v2"]);
+  assert.deepEqual([...w.stores.keys()].sort(), ["roonweb-img-v1", "roonweb-shell-v3"]);
 });
 
 /* ---------- the page's own files ---------- */
 
-const shell = (w) => [...(w.stores.get("roonweb-shell-v2") || new Map()).keys()].map((u) => u.replace("https://site.example", "")).sort();
+const shell = (w) => [...(w.stores.get("roonweb-shell-v3") || new Map()).keys()].map((u) => u.replace("https://site.example", "")).sort();
 
 test("a stamped file is fetched once; its next version takes its place, and leaves other files alone", async () => {
   const w = boot();

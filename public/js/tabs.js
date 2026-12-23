@@ -53,7 +53,7 @@ function openLibrary() {
 function renderLibraryPage() {
   setTitle("Library");
   const st = Home.stats || {};
-  if (!Home.stats) { Home.stats = {}; loadStats(); }
+  if (S.paired && !Home.statsAsked) loadStats();
   const row = (action, id, ic, title, count) => `<button class="lib-row" data-action="${action}"${id ? ` data-id="${id}"` : ""}>
     ${icon(ic)}<span class="lib-name">${esc(title)}</span>${count != null ? `<span class="lib-count">${fmtNum(count)}</span>` : ""}${icon("chevron")}</button>`;
   const groups = [];

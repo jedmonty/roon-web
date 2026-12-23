@@ -1,17 +1,16 @@
 "use strict";
 // "Enable external sources" on the Settings page: one setting for every
 // browser, kept in settings.json, on until someone turns it off. Off, nothing
-// is asked of the internet and nothing found there before is shown; the page
-// itself is served without Google's fonts, and with a policy that keeps the
-// browser from loading anything from other sites.
+// is asked of the internet and nothing found there before is shown. (The page
+// itself never loads anything from other sites.)
 
-const fs = require("fs");
 const path = require("path");
 const express = require("express");
 const { ROOT, broadcast } = require("../lib/context");
 const { wrap, HttpError } = require("../lib/http");
 const store = require("../lib/shared-settings");
 const external = require("../lib/external");
+const { sitePage } = require("../lib/site-page");
 
 const router = express.Router();
 external.set(store.data.external !== false);
@@ -30,21 +29,9 @@ router.post("/api/external", wrap(async (req, res) => {
   res.json({ on });
 }));
 
-// index.html for use without the internet.
-function withoutInternet(html) {
-  return html
-    .replace(/<html\b/, '<html data-external="off"')
-    .replace(/[ \t]*<link\b[^>]*https:\/\/fonts\.[^>]*>\r?\n?/g, "")
-    .replace(/(http-equiv="Content-Security-Policy" content=")([^"]*)/, (m, start, policy) => start + policy.replace(/ https:[^\s;]*/g, "").replace(/font-src(?=;)/, "font-src 'none'"));
-}
-// Goes before the site's files: with external sources on, they're served as they are.
-const page = express.Router();
-page.get(["/", "/index.html"], (req, res, next) => {
-  if (external.isOn()) return next();
-  fs.readFile(path.join(ROOT, "public", "index.html"), "utf8", (e, html) => {
-    if (e) return next(e);
-    res.set("Cache-Control", "no-cache").type("html").send(withoutInternet(html));
-  });
-});
+// The page's own mark that they're off (public/js/external.js reads it).
+const withoutInternet = (html) => html.replace(/<html\b/, '<html data-external="off"');
+// Goes before the site's files
+const page = sitePage(path.join(ROOT, "public"), (html) => (external.isOn() ? html : withoutInternet(html)));
 
-module.exports = { router, page, message, withoutInternet };
+module.exports = { router, page, message };

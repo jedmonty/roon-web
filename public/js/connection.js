@@ -60,6 +60,7 @@ let ws;
 function connect() {
   const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws = sock;
+  setTimeout(() => { if (!S.known) { S.known = true; render(); } }, 6000); // no word at all
   sock.onopen = () => {
     const wasDown = S.connected === false && S.everConnected;
     S.connected = S.everConnected = true;
@@ -70,6 +71,7 @@ function connect() {
   };
   sock.onclose = () => {
     S.connected = false;
+    S.known = true;
     renderStatus();
     if (!S.paired) render();
     setTimeout(connect, 2000);
@@ -86,12 +88,18 @@ function handleMessage(msg) {
 Object.assign(ON_MESSAGE, {
   // Paired with a Roon Core (or not any more)
   status(msg) {
-    const changed = msg.paired !== S.paired;
+    const changed = msg.paired !== S.paired, first = !S.known;
+    S.known = true;
     S.paired = msg.paired;
     S.core = msg.core;
     renderStatus();
     if (msg.paired) setTimeout(checkDeep, 8000); // give deep-roon time to start and pair
-    if (changed) { queueAsked = null; Home.stats = null; refreshCurrent(); }
+    if (changed) {
+      queueAsked = null;
+      Home.statsAsked = false;
+      if (first && cur() && cur().kind === "home") loadHome(); // it's on the screen already, as it was last time
+      else { Home.stats = null; refreshCurrent(); }
+    }
     else if (!S.paired) render();
   },
   // Every zone, whenever any of them changes

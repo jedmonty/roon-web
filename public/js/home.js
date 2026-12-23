@@ -35,7 +35,7 @@ function renderNav() {
 
 function renderStatus() {
   const on = S.connected && S.paired;
-  const text = !S.connected ? "Reconnecting to connector…" : S.paired ? `Connected to ${S.core}` : "Waiting for Roon Core";
+  const text = !S.known ? "Connecting…" : !S.connected ? "Reconnecting to connector…" : S.paired ? `Connected to ${S.core}` : "Waiting for Roon Core";
   $("#coreStatus").title = text; // (folded, only the dot shows)
   $("#coreStatus").innerHTML = `<span class="dot${on ? " on" : ""}"></span><span class="core-text">${esc(text)}</span>` +
     (on && S.deepProblem ? `<button class="deep-warn" data-action="deep-problem" title="${esc(S.deepProblem)}">⚠<span> Deep Roon isn’t working; history, bios, formats and signal path are limited. <u>Why?</u></span></button>` : "");
@@ -70,7 +70,7 @@ async function checkDeep() {
 function render() {
   const page = cur();
   if (!page) return;
-  if (!S.paired && page.kind !== "home" && page.kind !== "history" && page.kind !== "settings") { view.innerHTML = notPairedHTML(); setTitle(""); return; }
+  if (!S.paired && S.known && page.kind !== "home" && page.kind !== "history" && page.kind !== "settings") { view.innerHTML = notPairedHTML(); setTitle(""); return; }
   switch (page.kind) {
     case "home": renderHome(); break;
     case "history": renderHistory(page); break;
@@ -108,9 +108,11 @@ function notPairedHTML() {
    Rendering: home
    ====================================================================== */
 
-// What Home shows, kept between visits (each with the time it was fetched).
+// What Home shows, kept between visits (each with the time it was fetched, `at`; 0: ask again), and in
+// this browser for the next time the page loads, so that Home is there at once and then brought up to date.
 const Home = {
   stats: null,          // library counts
+  statsAsked: false,    // they've been asked for since the Core was paired
   statsRetryMs: 4000,   // how long before asking for them again when one is missing (times the attempt)
   shelves: null,        // Recent activity: played / added
   gfy: null,            // Genres for you
@@ -118,12 +120,56 @@ const Home = {
   activityTab: "played", // which Recent activity tab is showing
 };
 
+const HOME_KEPT = "roonweb.lasthome", HOME_KEPT_DAYS = 7;
+try {
+  const kept = JSON.parse(lsGet(HOME_KEPT)) || {};
+  if (Date.now() - kept.saved < HOME_KEPT_DAYS * 86400000) {
+    Home.stats = kept.stats || null;
+    for (const k of ["shelves", "gfy", "mixes"]) if (kept[k]) Home[k] = { ...kept[k], at: 0 };
+  }
+} catch { /* nothing kept, or not readable: Home fills in as it comes */ }
+let keepHomeTimer = 0;
+function keepHome() {
+  clearTimeout(keepHomeTimer); // the answers come close together
+  keepHomeTimer = setTimeout(() => {
+    const good = (d) => (d && d.available ? d : undefined);
+    lsSet(HOME_KEPT, JSON.stringify({ saved: Date.now(), stats: Home.stats || undefined, shelves: good(Home.shelves), gfy: good(Home.gfy), mixes: good(Home.mixes) }));
+  }, 500);
+}
+// One part of Home from the connector. Asked while an answer is on its way, that one will do,
+// unless something has changed since (again).
+const homeAsked = new Map(); // part -> ask once more after this
+function askHome(key, path, draw, again = false) {
+  if (homeAsked.has(key)) { if (again) homeAsked.set(key, true); return; }
+  homeAsked.set(key, false);
+  api(path).then((d) => {
+    // Deep Roon still starting: what was there before stays
+    Home[key] = { ...(!d.available && Home[key] ? Home[key] : d), at: Date.now() };
+    draw();
+    if (d.available) keepHome();
+  }).catch(() => {}).finally(() => {
+    const more = homeAsked.get(key);
+    homeAsked.delete(key);
+    if (more) askHome(key, path, draw);
+  });
+}
+// Ask for what Home shows and hasn't got, or not lately
+function loadHome() {
+  if (!S.paired) return;
+  const want = (id, had, forMs) => homeShows(id) && (!had || Date.now() - had.at > forMs);
+  if (want("mixes", Home.mixes, 30 * 60000)) loadMixes();
+  if (want("genres", Home.gfy, 30 * 60000)) askHome("gfy", "/api/genres-for-you", renderGenresForYou);
+  if (want("activity", Home.shelves, 60000)) loadShelves();
+  if (homeShows("stats") && !Home.statsAsked) loadStats();
+}
+
 function renderHome() {
+  const ready = S.paired || !S.known; // until the connector has said, as if it were
   const h = new Date().getHours();
   const greet = h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   const st = Home.stats || {};
   const stat = (key, label, ic, nav) =>
-    `<button class="stat" data-action="nav" data-id="${nav}">${icon(ic)}<div><b>${fmtNum(st[key])}</b><small>${label}</small></div></button>`;
+    `<button class="stat" data-action="nav" data-id="${nav}">${icon(ic)}<div><b data-stat="${key}">${fmtNum(st[key])}</b><small>${label}</small></div></button>`;
   const sections = {
     stats: () => `<div class="stats">
       ${stat("artists", "Artists", "artist", "artists")}
@@ -166,33 +212,22 @@ function renderHome() {
   };
   const shown = homeLayout().filter((s) => s.shown).map((s) => s.id); // home-sections.js
   view.innerHTML = `<div class="page home">
-    <div class="home-head"><h1 class="page-title">${greet}</h1>${S.paired ? `<div class="home-tools">
+    <div class="home-head"><h1 class="page-title">${greet}</h1>${ready ? `<div class="home-tools">
       <button class="chip" data-action="random-album" title="Open an album picked at random">${icon("dice")}<span>Random album</span></button>
       <button class="icon-btn" data-action="arrange-home" aria-label="Arrange Home" title="Arrange Home">${icon("sliders")}</button></div>` : ""}</div>
-    ${S.paired ? shown.map((id) => sections[id]()).join("") || `<div class="empty"><p>Every section of Home is hidden. Choose what shows with the button at the top.</p></div>` : notPairedHTML()}
+    ${ready ? shown.map((id) => sections[id]()).join("") || `<div class="empty"><p>Every section of Home is hidden. Choose what shows with the button at the top.</p></div>` : notPairedHTML()}
   </div>`;
   setTitle(greet);
-  if (S.paired) {
+  if (ready) {
     renderHomeZones();
     renderActivity();
     renderGenresForYou();
     renderMixes();
-    const want = (id, had, forMs) => shown.includes(id) && (!had || Date.now() - had.at > forMs);
-    if (want("mixes", Home.mixes, 30 * 60000)) loadMixes();
-    if (want("genres", Home.gfy, 30 * 60000)) {
-      api("/api/genres-for-you").then((d) => {
-        Home.gfy = { ...d, at: Date.now() };
-        renderGenresForYou();
-      }).catch(() => {});
-    }
-    if (want("activity", Home.shelves, 60000)) loadShelves();
-    if (shown.includes("stats") && !Home.stats) { Home.stats = {}; loadStats(); }
+    loadHome();
   }
 }
 // Recent activity
-function loadShelves() {
-  api("/api/shelves").then((d) => { Home.shelves = { ...d, at: Date.now() }; renderActivity(); }).catch(() => {});
-}
+const loadShelves = (again) => askHome("shelves", "/api/shelves", renderActivity, again);
 // The arrows that scroll a strip of covers sideways
 const stripNavHTML = (action) => `<span class="panel-nav">
     <button class="pnav" data-action="${action}" data-dir="-1" aria-label="Scroll left">${icon("back")}</button>
@@ -202,11 +237,15 @@ const stripNavHTML = (action) => `<span class="panel-nav">
 // The library counts. A count the connector couldn't read (null) or a failed ask is tried
 // again a few times, a little later each time, rather than leaving dashes until Home is reopened.
 function loadStats(attempt = 1) {
-  const again = () => { if (attempt < 4) setTimeout(() => loadStats(attempt + 1), Home.statsRetryMs * attempt); else Home.stats = null; };
+  Home.statsAsked = true;
+  const again = () => { if (attempt < 4) setTimeout(() => loadStats(attempt + 1), Home.statsRetryMs * attempt); else Home.statsAsked = false; };
   api("/api/stats").then((s) => {
-    Home.stats = s;
-    if (cur() && (cur().kind === "home" || cur().kind === "library")) render();
-    if (Object.values(s).some((v) => v == null)) again();
+    const read = Object.fromEntries(Object.entries(s).filter(([, v]) => v != null));
+    Home.stats = { ...Home.stats, ...read };
+    if (cur() && cur().kind === "library") render();
+    for (const b of view.querySelectorAll("[data-stat]")) b.textContent = fmtNum(Home.stats[b.dataset.stat]);
+    keepHome();
+    if (Object.keys(read).length < Object.keys(s).length) again();
   }).catch(again);
 }
 
@@ -218,7 +257,7 @@ function renderActivity() {
   const tab = Home.activityTab || "played";
   const items = (tab === "played" ? sh.played : sh.added) || [];
   sec.hidden = false;
-  el.innerHTML = `<div class="panel-tabs">
+  const drawn = patch(el, `<div class="panel-tabs">
       <button class="ptab${tab === "played" ? " on" : ""}" data-action="activity-tab" data-tab="played">Played</button>
       <button class="ptab${tab === "added" ? " on" : ""}" data-action="activity-tab" data-tab="added">Added</button>
       ${stripNavHTML("activity-scroll")}
@@ -229,8 +268,8 @@ function renderActivity() {
       attrs: `data-action="open-album" data-title="${esc(a.title)}" data-artist="${esc(a.artist || "")}"`,
       play: a.key ? `data-action="play-album" data-key="${esc(a.key)}" data-title="${esc(a.title)}"` : "",
     })).join("") : `<p>Nothing yet.</p>`}
-    </div>`;
-  $("#activityStrip").style.setProperty("--count", Math.max(1, items.length)); // fewer than fit share the row (app.css)
+    </div>`);
+  if (drawn) $("#activityStrip").style.setProperty("--count", Math.max(1, items.length)); // fewer than fit share the row (app.css)
 }
 
 // A mosaic like Roon's home screen: rows mixing square and wide tiles. How
@@ -241,14 +280,14 @@ function renderGenresForYou() {
   const d = Home.gfy;
   if (!el || !d || !d.available || !d.genres || !d.genres.length) return;
   el.hidden = false;
-  el.innerHTML = `<h2 class="section-title">Genres for you</h2>
+  patch(el, `<h2 class="section-title">Genres for you</h2>
     <div class="gfy-grid home-gfy">${d.genres.map((g, i) => `
       <button class="tile" data-action="open-genre" data-idx="${i}"
         title="${esc(`${g.plays} albums played in the last ${d.days} days · photo: ${g.artist}`)}">
         ${g.image_src ? `<img loading="lazy" decoding="async" src="${esc(thumb(g.image_src, 640))}" alt="" data-optional>` : ""}
         <span>${esc(g.name)}</span>
       </button>`).join("")}
-    </div>`;
+    </div>`);
 }
 
 // Open an album page straight from a title and artist (Home shelves, History),
@@ -406,6 +445,7 @@ function renderHomeZones() {
   const el = $("#homeZones");
   if (!el) return;
   const zones = zonesByName();
+  if (!zones.length && !S.known) return; // they come with the connection
   // For one full row of them, or two (app.css)
   const sec = $("#zonesSec").style;
   sec.setProperty("--count", Math.max(1, zones.length));

@@ -1,7 +1,7 @@
 "use strict";
 // Roon Web: "Enable external sources" (Settings): whether Roon Web may use the internet. The
 // connector keeps it, for every browser. Off, it serves this page marked data-external="off",
-// without Google's fonts and with a policy against loading anything from other sites, so a page
+// marked, so a page
 // that was served the other way loads again when the setting changes.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 

@@ -87,7 +87,7 @@ test("the page only runs its own script files: a strict Content-Security-Policy,
     assert.doesNotMatch(text, /javascript:/i);
     assert.doesNotMatch(text, /\beval\(|new Function\(/);
   }
-  // Every script and stylesheet the page loads is its own file (fonts aside)
+  // Every script and stylesheet the page loads is its own file 
   const loaded = [...page.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith("data:"));
-  for (const u of loaded) assert.ok(/^(js\/[\w-]+\.js|app\.css)(\?v=[0-9a-f]+)?$/.test(u) || /^(manifest\.webmanifest|icons\/[\w-]+\.(png|svg))$/.test(u) || /^https:\/\/fonts\.(googleapis|gstatic)\.com/.test(u), u);
+  for (const u of loaded) assert.ok(/^(js\/[\w-]+\.js|app\.css|fonts\/[\w-]+\.woff2)(\?v=[0-9a-f]+)?$/.test(u) || /^(manifest\.webmanifest|icons\/[\w-]+\.(png|svg))$/.test(u), u);
 });

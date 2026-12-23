@@ -67,8 +67,9 @@ popEl.addEventListener("click", (e) => {
 
 function renderMixes() {
   const sec = $("#mixesSec"), d = Home.mixes;
-  if (!sec || !d || !d.mixes || !d.mixes.length) return;
-  sec.hidden = false;
+  if (!sec || !d || !d.mixes) return;
+  sec.hidden = !d.mixes.length;
+  if (sec.hidden) return;
   sec.style.setProperty("--count", d.mixes.length); // they share the row (app.css)
   patch($("#mixStrip"), d.mixes.map((m) => stripCard({
     src: thumb(m.image_src, 320), title: m.name, sub: m.with.length ? `With ${m.with.join(", ")}` : "",
@@ -80,7 +81,7 @@ async function playMix(key, mode, done) {
   if (await playVia("/api/mixes/play", { key, mode }, (r) => toast(done, r.undo)) === false) loadMixes(); // perhaps there are new ones
 }
 function loadMixes() {
-  api("/api/mixes").then((d) => { Home.mixes = { ...d, at: Date.now() }; renderMixes(); }).catch(() => {});
+  askHome("mixes", "/api/mixes", renderMixes);
 }
 const mixOf = (a) => ((Home.mixes && Home.mixes.mixes) || []).find((m) => m.key === a.dataset.key);
 

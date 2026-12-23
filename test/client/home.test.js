@@ -109,3 +109,68 @@ test("The sidebar shows the Core it's connected to", async (t) => {
   assert.match(c.text("#coreStatus"), /Connected to Test Core/);
   assert.ok(c.$("#coreStatus .dot.on"));
 });
+
+/* ---------- as it was last time, at once ---------- */
+const kept = (over = {}) => ({ "roonweb.lasthome": JSON.stringify({ saved: Date.now() - 3600000, stats: { artists: 9, albums: 19, tracks: 299, composers: 4 },
+  shelves: { ...shelves, played: [{ title: "Tusk", artist: "Fleetwood Mac", at: Date.now() - 7200000 }] },
+  mixes: { available: true, mixes: [{ key: "m", name: "Old Mix", with: [] }] }, ...over }) });
+const never = () => new Promise(() => {});
+
+test("Home shows what it showed last time before the connector answers, then brings it up to date in place", async (t) => {
+  let letGo;
+  const held = new Promise((r) => { letGo = r; });
+  const c = await bootClient({ zones: [makeZone()], storage: kept(), routes: { "/api/stats": async () => { await held; return { artists: 10, albums: 20, tracks: 300, composers: 5 }; }, "/api/shelves": async () => { await held; return shelves; }, "/api/mixes": never } });
+  t.after(c.close);
+  await c.until(() => c.$(".strip-card"));
+  assert.equal(c.text(".stat b"), "9");
+  assert.equal(c.text("#activityStrip .card-title"), "Tusk");
+  assert.equal(c.text("#mixStrip .card-title"), "Old Mix");
+  const page = c.$(".page.home");
+  await c.until(() => c.callsTo("/api/stats").length && c.callsTo("/api/shelves").length);
+  letGo();
+  await c.until(() => c.text(".stat b") === "10" && c.text("#activityStrip .card-title") === "Rumours");
+  assert.equal(c.$(".page.home"), page, "it wasn't drawn again from the start");
+  for (const p of ["/api/stats", "/api/shelves", "/api/mixes", "/api/genres-for-you"]) assert.equal(c.callsTo(p).length, 1, `${p} is asked for once`);
+  await c.until(() => /Rumours/.test(c.window.localStorage.getItem("roonweb.lasthome")));
+  assert.match(c.window.localStorage.getItem("roonweb.lasthome"), /Old Mix/, "what hasn't come yet is kept as it was");
+});
+
+test("before the connector has said whether it's paired, Home doesn't tell you to set it up; if it isn't, it does", async (t) => {
+  const c = await bootClient({ status: { type: "status", paired: false, core: null }, storage: kept() });
+  t.after(c.close);
+  c.run("S.known = false; S.paired = false; render()");
+  assert.equal(c.$(".home ol"), null);
+  assert.equal(c.text(".stat b"), "9");
+  assert.equal(c.$("#homeZones").textContent, "", "nor that there are no zones");
+  c.push({ type: "status", paired: false, core: null });
+  assert.ok(c.$(".home ol"), "the steps to connect it");
+});
+
+test("Deep Roon still starting leaves last time's; a week later, or unreadable, it isn't used", async (t) => {
+  const off = { "/api/shelves": () => ({ available: false }), "/api/mixes": () => ({ available: false, mixes: [] }) };
+  const c = await bootClient({ zones: [makeZone()], storage: kept(), routes: off });
+  t.after(c.close);
+  await c.until(() => c.callsTo("/api/shelves").length && c.$("#homeZones .zone-card"));
+  await c.tick(20);
+  assert.equal(c.text("#activityStrip .card-title"), "Tusk");
+  assert.equal(c.$("#mixesSec").hidden, false);
+  for (const storage of [kept({ saved: Date.now() - 8 * 86400000 }), { "roonweb.lasthome": "{" }, { "roonweb.lasthome": "null" }]) {
+    const d = await bootClient({ zones: [makeZone()], storage, routes: off });
+    await d.until(() => d.text(".stat b") === "10");
+    assert.equal(d.$("#activitySec").hidden, true);
+    d.close();
+  }
+});
+
+test("a track played while Recent activity is on its way has it asked for once more", async (t) => {
+  const answers = [];
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/shelves": () => new Promise((r) => answers.push(r)) } });
+  t.after(c.close);
+  await c.until(() => answers.length === 1);
+  c.push({ type: "history" });
+  c.push({ type: "history" });
+  await c.tick(20);
+  assert.equal(answers.length, 1);
+  answers[0](shelves);
+  await c.until(() => answers.length === 2);
+});

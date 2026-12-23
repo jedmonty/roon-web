@@ -8,7 +8,6 @@ const path = require("path");
 const { WebSocket } = require("ws");
 const { startServer, stopServer, api } = require("../helpers/server");
 const external = require("../../lib/external");
-const { withoutInternet } = require("../../features/external");
 const { address } = require("../../features/outside-images");
 const { forget } = require("../../lib/updates");
 
@@ -112,24 +111,17 @@ test("it's kept on disk, only takes true or false, and every open tab hears", as
   await turn(true);
 });
 
-test("off, the page has no outside fonts, and may load nothing from other sites", async () => {
+test("the page loads nothing from other sites, on or off, and is marked when they're off", async () => {
   const page = async (p = "/") => (await realFetch(env.base + p)).text();
   const normal = await page();
-  assert.match(normal, /fonts\.googleapis\.com/);
+  assert.doesNotMatch(normal, /https?:\/\//);
+  const policy = /Content-Security-Policy" content="([^"]*)"/.exec(normal)[1];
+  assert.match(policy, /img-src 'self' data:;/);
+  assert.match(policy, /font-src 'self';/);
   await turn(false);
-  for (const p of ["/", "/index.html"]) {
-    const html = await page(p);
-    assert.match(html, /<html data-external="off"/);
-    assert.doesNotMatch(html, /https?:\/\//);
-    const policy = /Content-Security-Policy" content="([^"]*)"/.exec(html)[1];
-    assert.match(policy, /img-src 'self' data:;/);
-    assert.match(policy, /font-src 'none';/);
-    assert.doesNotMatch(policy, /https:/);
-    assert.equal(html.match(/<script src=/g).length, normal.match(/<script src=/g).length, "every script is still there");
-  }
+  for (const p of ["/", "/index.html"]) assert.equal(await page(p), normal.replace("<html", '<html data-external="off"'));
   await turn(true);
   assert.equal(await page(), normal);
-  assert.equal(withoutInternet(withoutInternet(normal)).match(/stylesheet/g).length, 1, "app.css stays");
 });
 
 test("there's no other way out: only lib/external.js and the Core's own pictures use fetch", () => {

@@ -27,7 +27,7 @@ ON_MESSAGE.history = (msg) => {
   if (!msg.progress) {
     if (Home.shelves) Home.shelves.at = 0;
     if (page && page.kind === "home" && homeShows("activity")) {
-      loadShelves();
+      loadShelves(true);
     }
   }
   if (page && page.kind === "history" && (!msg.progress || page.source === "local")) {

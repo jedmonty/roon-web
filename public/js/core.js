@@ -166,6 +166,7 @@ function lsSet(k, v) {
 const S = {
   session: sessionKey(),  // this tab's Roon browse session
   paired: false,          // the connector is paired with a Roon Core
+  known: false,           // …or not: the connector has said (or can't be reached)
   core: null,             // …called this
   connected: false,       // the live connection to the connector is up
   everConnected: false,   // …has been up (so a reconnect refreshes the page)

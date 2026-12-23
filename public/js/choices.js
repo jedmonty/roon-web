@@ -91,7 +91,7 @@ const CHOICES = [
 // Kept by the connector, so the same in every browser.
 const SHARED = [
   { id: "external", name: "Enable external sources", options: ON_OFF,
-    note: "Photos of artists and more pictures of albums, lyrics, the page’s fonts, and the check for a newer Deep Roon. Off, Roon Web uses only what Roon has, and works without the internet. The page loads again when you change this.",
+    note: "Photos of artists and more pictures of albums, lyrics, and the check for a newer Deep Roon. Off, Roon Web uses only what Roon has, and works without the internet. The page loads again when you change this.",
     get: () => onOff(External.asked ?? External.on), set: (v) => setExternal(v === "on") },
   { id: "imagecache", name: "Space for saved images", number: { min: 0, max: ImageCache.most, step: 10, unit: "MB" }, needs: () => External.on, useId: "setImageUse",
     note: "Images from external sources are saved as they’re shown, so they come up again quickly, on every device. When the space is full, the ones not shown for longest go. 0 saves none.",

@@ -1,7 +1,7 @@
 "use strict";
 // Roon Web's service worker. It exists so the page can be installed as an app
 // and opens without a wait; it never touches Roon data (only cover images, below). The page's own
-// files are handled: the stamped scripts and stylesheet (app.css?v=…, which
+// files are handled: the stamped script, stylesheet and fonts (app.css?v=…, which
 // never change under one address) come from the cache, and the page itself
 // (index.html) and the icons (no stamp, so they can change) are fetched fresh,
 // falling back to the last copy when the network or the connector isn't reachable. The rest of the API, the
@@ -11,7 +11,7 @@
 // changes what it shows, so a copy is used without asking again. That keeps covers on screen when the
 // browser's own HTTP cache has let go of them, and when the connector can't be reached. The cache holds at
 // most IMAGE_MAX covers, oldest first out.
-const CACHE = "roonweb-shell-v2";
+const CACHE = "roonweb-shell-v3";
 const IMAGES = "roonweb-img-v1";
 const IMAGE_MAX = 2000;
 let imagePuts = 0;
@@ -68,7 +68,7 @@ self.addEventListener("fetch", (e) => {
   })();
   if (req.mode === "navigate") e.respondWith(fresh("/"));
   else if (/^\/icons\/[\w.-]+$/.test(url.pathname)) e.respondWith(fresh(req));
-  else if (/^\/(js\/[\w-]+\.js|app\.css)$/.test(url.pathname) && url.searchParams.get("v")) {
+  else if (/^\/(js\/[\w-]+\.js|app\.css|fonts\/[\w-]+\.woff2)$/.test(url.pathname) && url.searchParams.get("v")) {
     e.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const hit = await cache.match(req);

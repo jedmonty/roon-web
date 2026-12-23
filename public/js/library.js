@@ -78,7 +78,7 @@ function sortLibrary(page, by) {
   loadAfresh(page);
 }
 function loadAfresh(page) {
-  page.items = null;
+  page.items = page.kept = null;
   page.total = 0;
   page.start = 0;
   page.jumped = null;
@@ -185,7 +185,7 @@ async function jumpToLetter(page, letter) {
     const r = await api(`/api/favourites?${listQuery(page, { offset })}`);
     if (!wanted()) return;
     // (gen: rows still on their way for the old place are dropped)
-    Object.assign(page, { items: r.rows, total: r.total, start: offset, jumped: { place: offset, letter }, error: null, loading: false, gen: gen + 1, wall: null });
+    Object.assign(page, { items: r.rows, total: r.total, start: offset, jumped: { place: offset, letter }, kept: null, error: null, loading: false, gen: gen + 1, wall: null });
     renderFavourites(page);
     showListStart();
   } catch (e) { if (wanted()) toast(e.message); }
@@ -254,18 +254,27 @@ async function loadFavourites(page, reset) {
     const refresh = reset && Library.refresh;
     if (refresh) Library.refresh = false;
     const r = await api(`/api/favourites?${listQuery(page, { offset: page.start + had, ...(refresh ? { refresh: "1" } : {}) })}`);
-    if (cur() !== page || gen !== (page.gen || 0)) return;
+    if (!S.stack.includes(page) || gen !== (page.gen || 0)) return;
+    const showing = page.kept && r.total === page.total && sameRows(r.rows, page.items);
+    page.kept = null;
     page.total = r.total;
     if (reset || !page.items) Object.assign(page, { items: r.rows, wall: null });
     else page.items = page.items.concat(r.rows);
     page.error = null;
+    if (reset && page.favKind !== "tracks" && !page.only && !page.q && !page.start && !showing) keepList(page.favKind, String(listQuery(page)), r.total, r.rows);
+    if (showing && cur() === page) { // as it was last time: it's on the screen already
+      page.loading = false;
+      return pager.added(page, "#fSentinel", () => loadFavourites(page, false), moreBelow(page));
+    }
   } catch (e) {
     if (cur() !== page || gen !== (page.gen || 0)) return;
+    if (page.kept) page.items = page.kept = null;
     // The whole list without Deep Roon: fall back to Roon's own (unsortable) list.
     if (page.all && !page.only && !(page.items && page.items.length)) { page.loading = false; S.replaceNext = true; return openNav(page.favKind, { browse: true }); }
     page.error = e.message;
     if (!page.items) page.items = [];
   } finally { if (gen === (page.gen || 0)) page.loading = false; }
+  if (cur() !== page) return; // drawn when they're back
   // A further page: add its rows to the end (redrawing thousands of rows on
   // every page made long lists stutter). The first page draws the whole view.
   if (!(had && !page.error && appendFavourites(page, had))) keepScroll(() => renderFavourites(page));
@@ -298,11 +307,11 @@ function watchCards() {
   for (const g of grids) windowing.watch(g, n >= WINDOW_MIN ? 0 : WINDOW_MIN);
 }
 const favAlbumCardHTML = (a, i) => coverCard({
-  src: thumb(a.image_src, 400), title: a.title, sub: `${clean(a.artist || "")}${a.year ? ` · ${a.year}` : ""}`,
+  ...coverSizes((w) => thumb(a.image_src, w)), title: a.title, sub: `${clean(a.artist || "")}${a.year ? ` · ${a.year}` : ""}`,
   open: `data-fav-open="${i}"`, play: `data-fav-play="${i}"`, more: `data-fav-more="${i}"`,
 });
 const libArtistCardHTML = (a, i) => coverCard({
-  src: thumb(a.image_src, 400), round: true, title: a.name,
+  ...coverSizes((w) => thumb(a.image_src, w)), round: true, title: a.name,
   sub: a.albums ? `${fmtNum(a.albums)} album${a.albums === 1 ? "" : "s"}` : "",
   open: `data-lib-artist="${i}"`,
 });
@@ -374,7 +383,7 @@ function renderFavourites(page) {
 const playFavourites = (body, done) => playVia("/api/favourites/play", body, (r) => toast(done, r.undo));
 const playTracks = (keys, mode, done) => playFavourites({ kind: "tracks", keys, mode }, done); // in this order
 function showFavAlbumActions(page, i, anchor) {
-  if (page.items[i]) albumMenu(anchor, page.items[i]);
+  if (page.items[i]) withKey(page, page.items[i], (al) => albumMenu(anchor.isConnected ? anchor : view.querySelector(`[data-fav-more="${page.items.indexOf(al)}"]`) || view, al));
 }
 // The … on an album's cover ({ key, title, artist }). Deep Roon plays it by its key; it has no
 // radio for an album, so that goes through Roon's own list (home.js).

@@ -136,3 +136,13 @@ test("JPEG thumbnails from before WebP are removed at start-up, however recent",
   assert.equal(fs.existsSync(jpg), false);
   assert.ok(fs.existsSync(path.join(dir, "newfmt1_400.webp")));
 });
+
+test("a smaller size is made from a larger one made before, without asking the Core again", async () => {
+  const dir = path.join(DATA, "thumbs");
+  fs.mkdirSync(dir, { recursive: true });
+  const sharp = require("sharp");
+  await sharp({ create: { width: 400, height: 400, channels: 3, background: "#123456" } }).webp().toFile(path.join(dir, "onlyhere_400.webp"));
+  const r = await fetch(`${env.base}/api/dimage/onlyhere?w=256`);
+  assert.equal(r.status, 200);
+  assert.equal((await sharp(Buffer.from(await r.arrayBuffer())).metadata()).width, 256);
+});

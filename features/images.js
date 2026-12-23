@@ -30,13 +30,18 @@ async function coreImage(key) {
   if (!r.ok) { const e = new Error("not found"); e.status = 404; throw e; }
   return { type: r.headers.get("content-type") || "image/jpeg", body: Buffer.from(await r.arrayBuffer()) };
 }
+// The next size up made before (at least half as large again), to make a smaller one from: the Core isn't asked for the whole picture again.
+async function largerThumb(key, w) {
+  for (const s of THUMB_SIZES) if (s >= w * 1.5) { try { return await fs.promises.readFile(path.join(THUMB_DIR, `${key}_${s}.webp`)); } catch { /* not that one */ } }
+  return null;
+}
 async function thumbnail(key, w) {
   const file = path.join(THUMB_DIR, `${key}_${w}.webp`);
   try { return await fs.promises.readFile(file); } catch { /* not made yet */ }
   const id = `${key}_${w}`;
   if (!thumbPending.has(id)) {
     thumbPending.set(id, (async () => {
-      const { body } = await coreImage(key);
+      const body = (await largerThumb(key, w)) || (await coreImage(key)).body;
       const out = await sharp(body).resize(w, w, { fit: "inside", withoutEnlargement: true }).webp({ quality: 75, effort: 5 }).toBuffer();
       await fs.promises.mkdir(THUMB_DIR, { recursive: true });
       await fs.promises.writeFile(file, out).catch(() => {});

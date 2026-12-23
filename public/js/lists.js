@@ -202,6 +202,7 @@ function shownAfter(page, item) {
   return shown.slice(at + 1).filter((x) => x.item.hint === "action_list" && !PLAY_GROUP.test(x.item.title)).map((x) => ({ index: x.i, title: x.item.title }));
 }
 
+const COVERS_NOW = 100;
 function renderListBody(page) {
   const body = $("#listBody");
   if (!body) return;
@@ -226,13 +227,22 @@ function renderListBody(page) {
     pager.watch(page, "#sentinel", () => loadMore(page));
     return;
   }
+  // Of a long list of covers only the first are drawn now, the others as they come near (windowing.js)
+  const later = [];
   body.innerHTML = sections.map((sec, idx) => {
     const mode = itemMode(page, sec.items.map((x) => x.item), sec.title);
     if (idx === sections.length - 1) page.lastMode = mode;
     const head = sec.title ? `<h2 class="section-title">${esc(sec.title)}</h2>` : "";
-    return head + itemsHTML(mode, sec.items, page);
+    const covers = mode === "grid" || mode === "round", part = covers && !hasMore(page) && sec.items.length > COVERS_NOW * 1.5;
+    if (covers) later.push(part ? { mode, items: sec.items.slice(COVERS_NOW) } : null);
+    return head + itemsHTML(mode, part ? sec.items.slice(0, COVERS_NOW) : sec.items, page);
   }).join("") + (hasMore(page) ? sentinelHTML("sentinel") : "");
   fitStrip();
+  body.querySelectorAll(".grid").forEach((c, n) => {
+    if (!later[n]) return;
+    windowing.fill(c, later[n].items, (e) => itemsInnerHTML(later[n].mode, [e], page));
+    windowing.watch(c, 0);
+  });
   body.querySelectorAll(".ftable, .grid, .rows").forEach((c) => windowing.watch(c));
   pager.watch(page, "#sentinel", () => loadMore(page));
   if (body.querySelector(".genre-grid")) { fitGenres(page); loadGenreImages(page); } // genre-tiles.js
@@ -329,7 +339,7 @@ function redrawListBody(page) {
 }
 
 const cardHTML = (item, i, round) => coverCard({
-  src: item.image_key ? img(item.image_key, 340) : thumb(item.image_src, 340), round, title: clean(item.title), sub: clean(item.subtitle),
+  ...coverSizes((w) => (item.image_key ? img(item.image_key, w) : thumb(item.image_src, w))), round, title: clean(item.title), sub: clean(item.subtitle),
   open: `data-i="${i}"${round ? ' data-round="1"' : ""}`, play: `data-play="${i}"`,
   more: !round && item.hint === "list" ? `data-more="${i}"` : "", // albums and playlists (a person has other actions: on their page)
 });

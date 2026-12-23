@@ -33,19 +33,26 @@ const patchInPlace = (el, html) => keepFocus(el, () => patch(el, html));
 
 // A picture (src: a finished URL from img() or thumb()), or for a person
 // without one their initials, or nothing (the placeholder colour shows).
-function artImg(src, { round = false, name = "", lazy = true } = {}) {
-  if (src) return `<img${lazy ? ' loading="lazy" decoding="async"' : ""} src="${esc(src)}" alt="">`;
+function artImg(src, { round = false, name = "", lazy = true, set = "" } = {}) {
+  if (src) return `<img${lazy ? ' loading="lazy" decoding="async"' : ""}${set ? ` sizes="auto, 200px" srcset="${esc(set)}"` : ""} src="${esc(src)}" alt="">`;
   return round && name ? `<span class="initials">${esc(initials(name))}</span>` : "";
+}
+
+// A cover in a list in two sizes, of which the browser takes the one that suits how large it's shown on this
+// screen (sizes="auto"; one that doesn't know that takes it to be about 200 px). at: (width) => its address
+function coverSizes(at) {
+  const small = at(256), src = at(400);
+  return { src, set: small !== src ? `${small} 256w, ${src} 400w` : "" };
 }
 
 // A cover in a grid (albums, artists, playlists …): the art and the text open
 // it, optional Play and … buttons show on hover (a touch screen always shows
 // the …, whose menu starts with Play Now). `open`, `play` and `more` are the
 // data attributes that say what clicking does (already escaped), e.g. 'data-i="3"'.
-function coverCard({ src, round = false, title, sub, open, play, more }) {
+function coverCard({ src, set, round = false, title, sub, open, play, more }) {
   return `<div class="card${round ? " round" : ""}">
     <div class="art-wrap">
-      <button class="art${src ? "" : " placeholder"}" ${open} aria-label="${esc(title)}">${artImg(src, { round, name: title })}</button>
+      <button class="art${src ? "" : " placeholder"}" ${open} aria-label="${esc(title)}">${artImg(src, { round, name: title, set })}</button>
       ${play ? `<button class="hover-play" ${play} aria-label="Play ${esc(title)}">${icon("play")}</button>` : ""}
       ${more ? `<button class="cover-more" ${more} aria-label="Play options for ${esc(title)}" title="Play options">${icon("more")}</button>` : ""}
     </div>

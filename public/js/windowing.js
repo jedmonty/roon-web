@@ -33,7 +33,29 @@ const windowing = {
       const strip = container.closest(".hstrip");
       this.observer = new IntersectionObserver((en) => this.changed(en), { root: strip || view, rootMargin: strip ? WINDOW_MARGIN_ACROSS : WINDOW_MARGIN });
     }
-    for (const el of container.children) if (el.matches(WINDOW_ITEM)) this.track(el);
+    for (const el of container.children) if (el.matches(WINDOW_ITEM) || el.dataset.wh !== undefined) this.track(el);
+  },
+
+  // The rest of a long list of cards whose first ones are drawn: a placeholder each, as high as those, drawn
+  // when it comes near (html(entry): its card). Where nothing can be measured, all of them now.
+  fill(container, entries, html) {
+    const first = [...container.children], height = first.reduce((s, el) => s + el.getBoundingClientRect().height, 0) / first.length;
+    if (!(height > 0) || typeof IntersectionObserver === "undefined") return container.insertAdjacentHTML("beforeend", entries.map(html).join(""));
+    const all = document.createDocumentFragment();
+    for (const e of entries) {
+      const ph = this.placeholder(`${height}px`);
+      ph.draw = () => html(e);
+      all.append(ph);
+    }
+    container.append(all);
+  },
+  placeholder(height) {
+    const ph = document.createElement("div");
+    ph.className = "wph";
+    ph.setAttribute("aria-hidden", "true");
+    if (height) ph.style.height = height;
+    ph.dataset.wh = "";
+    return ph;
   },
 
   track(el) {
@@ -53,9 +75,7 @@ const windowing = {
 
   deflate(el, height) {
     if (!(height > 0) || el.contains(document.activeElement)) return; // not measured, or in use
-    const ph = document.createElement("div");
-    ph.className = "wph";
-    ph.setAttribute("aria-hidden", "true");
+    const ph = this.placeholder();
     if (el.style.width) ph.style.width = el.style.width; // a block of a wall across: how wide it is
     else ph.style.height = el.style.height || `${height}px`; // (a block of a wall says how high it is, also at another width)
     ph.dataset.wh = el.outerHTML;
@@ -65,7 +85,7 @@ const windowing = {
   },
 
   inflate(ph) {
-    const html = ph.dataset.wh;
+    const html = ph.draw ? ph.draw() : ph.dataset.wh;
     ph.insertAdjacentHTML("afterend", html);
     const el = ph.nextElementSibling;
     this.observer.unobserve(ph);

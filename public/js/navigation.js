@@ -62,19 +62,30 @@ async function openNav(id, opts = {}) {
   // Albums only switches to the favourites grid when its heart is on.
   // opts.browse forces Roon's plain list (used when Deep Roon can't help).
   if (LIB_SORTS[id] && !opts.browse) {
-    S.stack = [{ kind: "favs", nav, favKind: id, all: !Library.favOn[id], sort: libSort(id), items: null, total: 0, start: 0, q: "" }];
+    const page = { kind: "favs", nav, favKind: id, all: !Library.favOn[id], sort: libSort(id), items: null, total: 0, start: 0, q: "" };
+    S.stack = [page];
+    const had = id !== "tracks" && plainCovers(page) && keptList(id, String(listQuery(page))); // kept-lists.js
+    if (had) Object.assign(page, { items: had.rows, total: had.total, kept: true });
     render();
-    navigated(cur(), route);
-    loadFavourites(cur(), true);
+    navigated(page, route);
+    const asked = loadFavourites(page, true);
+    if (page.kept) page.kept = asked;
     return;
   }
-  S.stack = [{ kind: "loading", title: nav.pageTitle || nav.title, full: fullPage(id) }];
-  render();
+  if (!S.paired || id !== "composers" || !keptList(id, composersAsk())) {
+    S.stack = [{ kind: "loading", title: nav.pageTitle || nav.title, full: fullPage(id) }];
+    render();
+  }
   if (!S.paired) return render();
   const body = bbase(nav.hierarchy);
   if (nav.path) body.path = nav.path; else body.pop_all = true;
   if (Library.refresh) { body.refresh = true; Library.refresh = false; }
+  if (id === "composers" && !body.refresh) {
+    const kept = openKeptComposers(route, body, nav);
+    if (kept) return kept;
+  }
   await openFirst(route, body, (r) => makePage(r, { hierarchy: nav.hierarchy, nav }));
+  if (id === "composers" && cur() && cur().route === route) keepComposers(cur());
 }
 
 async function openSearch(q) {
@@ -139,10 +150,12 @@ function returnToPlace(page) {
   const list = page.place && longList(), el = list && list.children[page.place.n];
   if (!el) return;
   const box = a.box.getBoundingClientRect(), top = box[a.from], bottom = box[a.to], height = box[a.size];
-  const land = () => { a.box[a.pos] += el.getBoundingClientRect()[a.from] - top - page.place.top; };
+  const land = () => { const at = longList().children[page.place.n]; a.box[a.pos] += at.getBoundingClientRect()[a.from] - top - page.place.top; };
   land();
+  const nearby = (x) => { const r = x.getBoundingClientRect(); return r[a.to] > top - 2 * height && r[a.from] < bottom + 2 * height; };
+  for (const x of longList().children.filter((x) => x.dataset.wh !== undefined && nearby(x))) windowing.inflate(x);
   // What's there and two screens around it is drawn now, at its real size; drawn a moment later, it would push the rest away
-  const near = [...list.children].filter((x) => { const r = x.getBoundingClientRect(); return r[a.to] > top - 2 * height && r[a.from] < bottom + 2 * height; });
+  const near = longList().children.filter(nearby);
   for (const x of near) x.style.contentVisibility = "visible";
   land();
 }
@@ -151,6 +164,7 @@ async function openItem(item, anchor, opts = {}) {
   const page = cur();
   if (!page || page.kind !== "list") return;
   if (item.hint === "header") return;
+  if (page.kept) return withKey(page, item, (now) => (cur() === page ? openItem(now, anchor, opts) : undefined));
   if (item.hint === "action_list") return showActions(item, anchor);
   if (item.hint === "action") return runAction(item);
 
@@ -249,7 +263,8 @@ async function popTo(i) {
   ++S.token;
   render();
   returnToPlace(prev);
-  if (prev.kind !== "list") return; // Home, History, library pages hold no Roon position
+  if (prev.kind === "favs" && !prev.loading && (prev.kept || !prev.items)) loadFavourites(prev, true); // left before its list was in
+  if (prev.kind !== "list" || prev.kept) return; // Home, History, library pages hold no Roon position
   try {
     const r = await readAgain(prev);
     if (cur() !== prev) return;
@@ -518,6 +533,7 @@ function showCoverActions(page, item, anchor) {
 // Play an item of a list (its cover's play button). action: another way to play it, by name.
 async function quickPlay(item, page = cur(), action) {
   if (!S.zoneId) return toast("Pick a zone first");
+  if (page.kept) return withKey(page, item, (now) => quickPlay(now, page, action));
   try {
     const res = await api("/api/quickplay", {
       ...bbase(page.hierarchy, page), item_key: item.item_key, restore_level: page.list.level, action, reload: page.items.length,

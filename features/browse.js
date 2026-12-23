@@ -21,23 +21,45 @@ const router = express.Router();
 // (roon_artists with classical: true), so the list is cut down to those, by
 // name. Without Deep Roon (or if it fails) the list stays as Roon gives it.
 // Kept in Deep Roon's cache under "lib:…" keys, so lib/freshness forgets them with the library lists.
-async function loadClassicalNames(favorites) {
+// They hardly ever change, so they're kept for a day, and read again in the background when the list is
+// asked for and they're more than 10 minutes old.
+const CLASSICAL = { key: "lib:classical:names", keep: 24 * 3600 * 1000, fresh: 10 * 60 * 1000, at: 0 };
+async function loadClassicalNames(favorites, background) {
   const names = new Map(); // name -> portrait (a Deep Roon image key, or null)
   for (let offset = 0; offset < 20000; offset += 100) {
-    const r = await deep.call("roon_artists", { classical: true, composers: true, ...(favorites ? { favorites: true } : {}), limit: 100, offset });
+    const r = await deep.call("roon_artists", { classical: true, composers: true, ...(favorites ? { favorites: true } : {}), limit: 100, offset }, { background: !!background });
     const rows = r.rows || [];
     for (const x of rows) names.set(norm(x.name), x.image || null);
     if (!rows.length || offset + rows.length >= (Number(r.total) || 0)) break;
   }
   return names;
 }
-async function onlyClassical(r, favorites) {
+function classicalNames(favorites) {
+  if (favorites) return deep.cached("lib:classical:favs", 60 * 1000, () => loadClassicalNames(true));
+  const names = deep.cached(CLASSICAL.key, CLASSICAL.keep, () => { CLASSICAL.at = Date.now(); return loadClassicalNames(false); });
+  if (Date.now() - CLASSICAL.at > CLASSICAL.fresh) {
+    CLASSICAL.at = Date.now();
+    loadClassicalNames(false, true).then((now) => {
+      if (!now.size) return;
+      deep.cache.delete(CLASSICAL.key);
+      deep.cached(CLASSICAL.key, CLASSICAL.keep, () => now);
+    }).catch(() => {}); // those there are will do
+  }
+  return names;
+}
+// read: () => Roon's whole Composers list. Both are asked for at once: neither needs the other.
+async function classicalOf(read, favorites) {
+  const names = deep.ready ? classicalNames(favorites) : null;
+  if (names) names.catch(() => {}); // (onlyClassical says what then)
+  return onlyClassical(await read(), favorites, names);
+}
+async function onlyClassical(r, favorites, asked) {
   if (!r || !r.items) return r;
   // Which are favourites only Deep Roon knows: every composer, shown as a favourite, would be wrong.
   const without = () => (favorites ? { ...r, items: [], list: { ...r.list, count: 0, note: "Favourites need Deep Roon, which isn’t working." } } : r);
-  if (!deep.ready) return without();
+  if (!asked) return without();
   let names;
-  try { names = await deep.cached(`lib:classical:${favorites ? "favs" : "names"}`, favorites ? 60 * 1000 : 10 * 60 * 1000, () => loadClassicalNames(favorites)); } catch { return without(); }
+  try { names = await asked; } catch { return without(); }
   if (!names.size && !favorites) return r;
   // Roon's browse list gives composers no picture; Deep Roon has the portraits
   // (paintings and photographs) Roon's own apps show.
@@ -79,7 +101,7 @@ router.post("/api/browse", requireCore, wrap(async (req, res) => {
       if (b[k] !== undefined && b[k] !== null) opts[k] = b[k];
     }
     if (isComposersRoot(b) && b.refresh === true) libraryChanged();
-    if (isComposersRoot(b)) return browseAndLoad(opts, ALL_COMPOSERS).then((r) => onlyClassical(r, b.favorites === true));
+    if (isComposersRoot(b)) return classicalOf(() => browseAndLoad(opts, ALL_COMPOSERS), b.favorites === true);
     return browseAndLoad(opts, count);
   });
   res.json(result);
@@ -97,7 +119,7 @@ router.post("/api/load", requireCore, wrap(async (req, res) => {
 
 // The browse stack as the page expects it after an action, and its list's items as they are now.
 const putBack = async (base, b) => (isComposersRestore(base, b)
-  ? onlyClassical(await restoreAndReload(base, { ...b, reload: ALL_COMPOSERS }), b.favorites === true)
+  ? classicalOf(() => restoreAndReload(base, { ...b, reload: ALL_COMPOSERS }), b.favorites === true)
   : restoreAndReload(base, b));
 
 // Run an action item (e.g. "Play Now") and put the browse stack back where the
@@ -220,7 +242,7 @@ function countLibrary() {
     const out = {};
     for (const h of ["artists", "albums", "composers"]) {
       out[h] = await counted(() => (h === "composers"
-        ? browseAndLoad({ hierarchy: h, multi_session_key: session, pop_all: true }, ALL_COMPOSERS).then((r) => onlyClassical(r))
+        ? classicalOf(() => browseAndLoad({ hierarchy: h, multi_session_key: session, pop_all: true }, ALL_COMPOSERS))
         : browseP({ hierarchy: h, multi_session_key: session, pop_all: true })));
     }
     out.tracks = await counted(() => browsePath({ hierarchy: "browse", multi_session_key: session }, ["Library", "Tracks"], 1));

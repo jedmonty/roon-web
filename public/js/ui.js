@@ -116,7 +116,7 @@ document.addEventListener("click", (e) => {
     const la = e.target.closest("[data-lib-artist]");
     if (la) { const ar = page.items[Number(la.dataset.libArtist)]; return ar && openArtistByName(ar.name); }
     const fp = e.target.closest("[data-fav-play]");
-    if (fp) { const al = page.items[Number(fp.dataset.favPlay)]; return al && playFavourites({ kind: "album", key: al.key, mode: "now" }, `Playing ${al.title}`); }
+    if (fp) { const al = page.items[Number(fp.dataset.favPlay)]; return al && withKey(page, al, (x) => playFavourites({ kind: "album", key: x.key, mode: "now" }, `Playing ${x.title}`)); }
     const fo = e.target.closest("[data-fav-open]");
     if (fo) { const al = page.items[Number(fo.dataset.favOpen)]; return al && openAlbumByName(al.title, clean(al.artist || "")); }
     const fm = e.target.closest("[data-fav-more]");

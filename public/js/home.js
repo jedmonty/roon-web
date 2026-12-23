@@ -6,11 +6,29 @@
    Rendering: shell
    ====================================================================== */
 
+// The menu folded away to a strip of icons (not on phones, where it's a drawer): remembered, and set before
+// anything is drawn by theme.js. The look is in app.css.
+const menuFolded = () => document.documentElement.dataset.menu === "folded";
+function renderFoldBtn() {
+  const btn = $("#foldBtn"), label = menuFolded() ? "Unfold the menu" : "Fold the menu away";
+  btn.innerHTML = icon("menu");
+  btn.setAttribute("aria-expanded", String(!menuFolded()));
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+}
+function setMenuFolded(folded) {
+  if (folded === menuFolded()) return;
+  if (folded) document.documentElement.dataset.menu = "folded"; else delete document.documentElement.dataset.menu;
+  lsSet("roonweb.menu", folded ? "folded" : "full");
+  renderFoldBtn();
+  renderNav();
+  window.dispatchEvent(new Event("resize")); // the page has another width now
+}
 function renderNav() {
   $("#nav").innerHTML = NAV.map((n) =>
     n.section
       ? `<div class="nav-section">${esc(n.section)}</div>`
-      : `<button class="nav-item${S.navId === n.id ? " active" : ""}"${S.navId === n.id ? ' aria-current="page"' : ""} data-action="nav" data-id="${n.id}">${icon(n.icon)}<span>${esc(n.title)}</span></button>`
+      : `<button class="nav-item${S.navId === n.id ? " active" : ""}"${S.navId === n.id ? ' aria-current="page"' : ""} data-action="nav" data-id="${n.id}"${menuFolded() ? ` title="${esc(n.title)}"` : ""}>${icon(n.icon)}<span>${esc(n.title)}</span></button>`
   ).join("");
   renderTabs(); // phones (tabs.js)
 }
@@ -18,12 +36,14 @@ function renderNav() {
 function renderStatus() {
   const on = S.connected && S.paired;
   const text = !S.connected ? "Reconnecting to connector…" : S.paired ? `Connected to ${S.core}` : "Waiting for Roon Core";
-  $("#coreStatus").innerHTML = `<span class="dot${on ? " on" : ""}"></span><span>${esc(text)}</span>` +
-    (on && S.deepProblem ? `<button class="deep-warn" data-action="deep-problem" title="${esc(S.deepProblem)}">⚠ Deep Roon isn’t working; history, bios, formats and signal path are limited. <u>Why?</u></button>` : "");
+  $("#coreStatus").title = text; // (folded, only the dot shows)
+  $("#coreStatus").innerHTML = `<span class="dot${on ? " on" : ""}"></span><span class="core-text">${esc(text)}</span>` +
+    (on && S.deepProblem ? `<button class="deep-warn" data-action="deep-problem" title="${esc(S.deepProblem)}">⚠<span> Deep Roon isn’t working; history, bios, formats and signal path are limited. <u>Why?</u></span></button>` : "");
 }
 
 Object.assign(ACTIONS, {
   "nav": (a) => openNav(a.dataset.id),
+  "fold-menu": () => setMenuFolded(!menuFolded()),
   "deep-problem": () => toast(S.deepProblem || "Deep Roon is working"),
   // Opening an album, artist or genre by name (Home, History, track lists,
   // artist pages, pills, the player bar, Now Playing). From Now Playing, the

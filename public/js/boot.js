@@ -34,6 +34,7 @@ function start() {
 }
 
 renderThemeBtn();
+renderFoldBtn();
 $("#settingsBtn").innerHTML = icon("settings");
 $("#menuBtn").innerHTML = icon("menu");
 $("#backBtn").innerHTML = icon("back");

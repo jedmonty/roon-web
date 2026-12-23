@@ -56,6 +56,8 @@ const CHOICES = [
       get: () => onOff(AlbumColour.on), set: (v) => setAlbumColour(v === "on") },
     { id: "wide", name: "Allow wide screen layouts", note: "A large cover or photo beside the list on album and artist pages. A window that’s too narrow for it has the normal layout.", options: ON_OFF,
       get: () => onOff(wideLayouts()), set: (v) => lsSet("roonweb.wide", v) },
+    { id: "menu", name: "Menu at the left", note: "The button at its top folds it too. Phones have tabs instead.", options: [["full", "Full"], ["folded", "Icons only"]],
+      get: () => (menuFolded() ? "folded" : "full"), set: (v) => setMenuFolded(v === "folded") },
     { id: "queuedock", name: "Queue beside the page", note: "In a window at least 1800 pixels wide. The queue button in the player bar shows and hides it too.", needs: () => QueueDock.wide.matches, options: ON_OFF,
       get: () => onOff(QueueDock.on), set: (v) => setQueueOpen(v === "on") },
     { id: "zone", name: "Zone", note: "The one this browser controls", list: () => (S.zones.size ? zonesByName().map((z) => [z.zone_id, z.display_name]) : [["", "No zones"]]),

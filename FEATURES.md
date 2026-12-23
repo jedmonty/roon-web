@@ -83,3 +83,4 @@ Features marked as needing **Deep Roon** use Roon's unofficial internal protocol
 - **Small page updates**: zone and seek messages redraw only the parts that changed (the player bar, the queue, a History row whose details arrived), not the whole page.
 - **Home network only**: the connector answers only its own page, opened on your home network; other websites and requests from the internet are refused, and other sites can't show it inside their own pages (see [Who can open it](README.md#who-can-open-it)).
 - **Diagnostics**: `/api/diagnostics` on the connector shows what's working, and the sidebar warns when Deep Roon isn't.
+- **Music map data check** (the map itself is still to come): `/api/map/check` reads the whole library in the background when you click *Start reading*, and shows which artists worked together (an album or track by both, or a track on the other's album). It changes nothing in Roon.

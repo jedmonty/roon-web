@@ -242,3 +242,86 @@ test("by year: an artist is one and the same in every year, which all light up w
   assert.equal(c.text(".mm-card h2"), "Cy");
   assert.equal(M(c, "mapDotAt(mapX(0), mapY(300))"), -1, "their places by year aren't there in the other ways");
 });
+
+/* ---------- the filter ---------- */
+async function type(c, text) {
+  c.run(`(() => { const el = document.querySelector("#mapFilter"); el.value = ${JSON.stringify(text)}; el.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await c.until(() => c.run("MusicMap.text") === text);
+}
+const press = (c, k) => c.run(`document.querySelector("#mapFilter").dispatchEvent(new KeyboardEvent("keydown", { key: "${k}", bubbles: true, cancelable: true }))`);
+const found = (c) => M(c, "MusicMap.match && [...MusicMap.match].map((i) => MusicMap.data.dots[i].name)");
+
+test("the filter finds artists with their albums, albums with their artists, years and whole genres, however it's written", async (t) => {
+  const r = ready();
+  r.artists[1].name = "AC/DC"; r.albums[2].artist = "AC/DC"; r.artists[2].name = "Björk";
+  const c = await open(t, () => r);
+  await c.until(() => c.$(".mmap canvas"));
+  c.run("MAP.typed = 0");
+  const finds = async (text, names) => { await type(c, text); assert.deepEqual((found(c) || ["-"]).sort(), names, text); };
+  await finds("ann", ["Ann <b>", "First", "Second"]);
+  assert.match(c.text(".page-sub"), /^1 artist and 2 albums for “ann”$/);
+  await finds("second", ["Ann <b>", "Second"]);
+  await finds("acdc", ["AC/DC", "Third"]);
+  await finds("ac/dc third", ["AC/DC", "Third"]);
+  await finds("BJORK", ["Björk"]);
+  await finds("1990", ["Ann <b>", "First"]);
+  await finds("1980s", ["AC/DC", "Ann <b>", "Second", "Third"]);
+  assert.equal(M(c, "MusicMap.best"), -1, "a year is nobody in particular");
+  await finds("jazz", ["AC/DC"]);
+  await finds("nn", []);
+  assert.match(c.text(".page-sub"), /Nothing on the map for “nn”/);
+  await finds("a", ["-"]);
+  assert.match(c.text(".page-sub"), /with 2 lines/, "one letter is no filter yet");
+});
+
+test("what doesn't match can't be picked; Enter goes to the likeliest one, whose partners are there again", async (t) => {
+  const c = await open(t, () => ready());
+  await c.until(() => c.$(".mmap canvas"));
+  c.run('MAP.typed = 0; window.matchMedia = () => ({ matches: true, addEventListener() {} })');
+  await type(c, "ann");
+  send(c, "click", at(c, 1));
+  assert.ok(c.$(".mm-card").hidden);
+  press(c, "Enter");
+  assert.equal(c.text(".mm-card h2"), "Ann <b>");
+  assert.equal(M(c, "shownOf(MusicMap.data.dots[1])"), 1);
+  key(c, "Escape");
+  assert.equal(M(c, "shownOf(MusicMap.data.dots[1])"), 0);
+  key(c, "Escape");
+  assert.equal(M(c, "MusicMap.match"), null, "then lets go of the filter");
+  assert.equal(c.$("#mapFilter").value, "");
+  await type(c, "bob");
+  c.click('[data-action="nav"][data-id="home"]');
+  c.click('[data-action="nav"][data-id="map"]');
+  assert.equal(c.$("#mapFilter").value, "bob");
+  assert.match(c.text(".page-sub"), /for “bob”/, "still there on coming back");
+  press(c, "Escape");
+  assert.match(c.text(".page-sub"), /with 2 lines/);
+});
+
+test("in circles the filter opens the only one with something in it, and the others step back", async (t) => {
+  const c = await openYears(t);
+  c.run("MAP.typed = 0");
+  await type(c, "ann");
+  assert.ok(c.$(".mm-crumb").hidden, "in two years: all of them");
+  assert.deepEqual(M(c, "[...MusicMap.lit]").sort(), [[0, [4]], [1, [3]]]);
+  await type(c, "first");
+  assert.match(c.text(".mm-crumb"), /1990 1 artist, 1 album found/);
+  assert.equal(c.$$('.mm-crumb [data-action="map-circle"]').length, 0, "nothing found in the year before");
+  c.run("openCircle(-1); openCircles()");
+  assert.equal(M(c, `circleToOpen(...${JSON.stringify(spot(c, 0))})`), -1);
+  await type(c, "cy");
+  assert.match(c.text(".page-sub"), /Nothing in this view for “cy”/);
+  c.click('input[name="mapBy"][value="genres"]');
+  assert.match(c.text(".page-sub"), /1 artist for “cy”/);
+  assert.match(c.text(".mm-crumb"), /Folk 1 artist, 0 albums found/);
+});
+
+test("typed while the map is being made, it filters once it's there", async (t) => {
+  let n = 0;
+  const c = await open(t, () => (n++ ? ready() : { status: "building", step: "tracks", done: 1, total: 2 }));
+  c.run("MAP.poll = 60; MAP.typed = 0");
+  await type(c, "bob");
+  await c.until(() => c.$(".mmap canvas"));
+  assert.deepEqual(found(c), ["Bob", "Third"]);
+  assert.match(c.text(".page-sub"), /1 artist and 1 album for “bob”/);
+});

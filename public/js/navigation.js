@@ -57,6 +57,7 @@ async function openNav(id, opts = {}) {
   }
   if (id === "folders") return openFolders([]);
   if (id === "discover") return openDiscover(route); // discover.js
+  if (id === "map") return openMap(route); // music-map.js
   // Tracks is always the sortable table (all tracks, or favourites only);
   // Albums only switches to the favourites grid when its heart is on.
   // opts.browse forces Roon's plain list (used when Deep Roon can't help).

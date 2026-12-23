@@ -62,6 +62,7 @@ function render() {
     case "settings": renderSettings(page); break;
     case "library": renderLibraryPage(); break;
     case "discover": renderDiscover(page); break;
+    case "map": renderMap(page); break;
   }
   renderTabs();
   onScroll();

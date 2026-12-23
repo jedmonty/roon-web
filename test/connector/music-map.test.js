@@ -39,6 +39,7 @@ test("nothing on a compilation is a link, not even a duet; also one filed under 
   const project = Array.from({ length: 6 }, () => track("a", [ann], [main(bob)]));
   assert.deepEqual(found(project), [["Ann", "Bob", 0, 0, 6, 0]], "an album filed under one name and played by another isn't one");
   const duets = Array.from({ length: 6 }, (_, i) => track("a", [ann], [main(ann), main(person(`3${i}`, `D${i}`))]));
+  assert.deepEqual(found([track("a", [person("60", "Original Broadway Cast")], [main(ann), main(person("61", "Original Cast Recording"))])]), [], "nobody in particular either");
   assert.equal(found(duets).length, 6, "an artist's own album of duets isn't either");
 });
 

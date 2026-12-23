@@ -273,7 +273,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `zone-devices.json` | Each zone's connection type and model, for its icon | Relearned as zones play |
 | `artist-images.json` | Artist photo links from TheAudioDB, Wikimedia Commons and Deezer (refreshed monthly; daily if a source couldn't be reached) | Looked up again as tracks play and artist pages are opened |
 | `album-pictures.json` | Links to other pictures of the last 2,000 albums looked up, from the Cover Art Archive and TheAudioDB (refreshed every 90 days; sooner if there were none or a service couldn't be reached) | Looked up again as album pages are opened |
-| `music-map.json` | The music map's data: artists, albums, links and places | Read again from Roon at `/api/map/check` (some minutes) |
+| `music-map.json` | The music map's data: artists, albums, links and places | Made again from Roon when the map is opened (some minutes) |
 | `settings.json` | Settings shared by every browser: *Enable external sources* and *Space for saved images* | Back to on, and 100 MB |
 | `outside-images/` | Artist photos and album pictures from outside services, saved as they're shown, up to *Space for saved images* on the Settings page (100 MB at first); the ones not shown for longest go first | Fetched again as they're shown |
 | `lyrics.json` | Lyrics from LRCLIB for the last 1,000 tracks looked up (kept 180 days; a week for tracks with none) | Looked up again while lyrics are showing |

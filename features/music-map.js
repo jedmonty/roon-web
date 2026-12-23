@@ -121,7 +121,7 @@ async function load() {
 router.get("/api/map", requireCore, wrap(async (req, res) => {
   await load();
   if (!map.graph) needDeep("The music map needs");
-  if (deep.ready && Date.now() - map.at > OLD_MS && Date.now() - map.failedAt > RETRY_MS) start();
+  if (deep.ready && Date.now() - map.at > OLD_MS && (Date.now() - map.failedAt > RETRY_MS || req.query.again === "1")) start();
   const making = map.busy ? { step: map.step, done: map.done, total: map.total } : null;
   if (!map.graph) return res.json(making ? { status: "building", ...making } : { status: "error", error: map.error });
   res.json({ status: "ready", at: map.at, making, ...map.graph });

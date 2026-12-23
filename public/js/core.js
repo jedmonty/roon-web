@@ -106,6 +106,7 @@ const ICONS = {
   treemap: '<rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M12 3v18M12 12h9M16.5 12v9"/>',
   wall: '<rect x="3" y="3" width="11" height="11" rx="1.2"/><rect x="17" y="3" width="4" height="4" rx=".8"/><rect x="17" y="10" width="4" height="4" rx=".8"/><rect x="3" y="17" width="4" height="4" rx=".8"/><rect x="10" y="17" width="11" height="4" rx=".8"/>',
   across: '<rect x="3" y="4" width="5" height="7" rx="1"/><rect x="3" y="13" width="5" height="7" rx="1"/><rect x="10" y="4" width="5" height="7" rx="1"/><rect x="10" y="13" width="5" height="7" rx="1"/><polyline points="18 8.5 21 12 18 15.5"/>',
+  map: '<circle cx="6" cy="7" r="3"/><circle cx="17.5" cy="10.5" r="3.5"/><circle cx="8" cy="18" r="2.5"/><path d="M8.9 7.9l5.2 1.6M14.9 12.9L10 16.5M6.4 10l1.1 5.5"/>',
   heart: '<path d="M12 20.5s-7.5-4.6-9.2-9.3C1.6 7.9 3.8 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.4 0 5.6 3.4 4.4 6.7-1.7 4.7-9.2 9.3-9.2 9.3z"/>',
   eq: '<path d="M5 4v16M12 4v16M19 4v16"/><rect x="3" y="13" width="4" height="3" rx="1" fill="currentColor"/><rect x="10" y="7" width="4" height="3" rx="1" fill="currentColor"/><rect x="17" y="11" width="4" height="3" rx="1" fill="currentColor"/>',
 };
@@ -131,6 +132,7 @@ const NAV = [
   { id: "home", title: "Home", icon: "home" },
   { id: "discover", title: "Discover", icon: "compass" },
   { id: "genres", title: "Genres", icon: "genres", hierarchy: "genres" },
+  { id: "map", title: "Music map", icon: "map" },
   { id: "radio", title: "Live Radio", icon: "radio", hierarchy: "internet_radio", pageTitle: "Live Radio", unit: "stations" },
   { id: "history", title: "History", icon: "history" },
   { section: "My Library" },

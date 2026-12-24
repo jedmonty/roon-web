@@ -40,7 +40,7 @@ const LIB_SORTS = {
   artists: { name: "Name", albums: "Albums" },
   tracks: { title: "Track name", artist: "Artist", album: "Album", released: "Year", most_played: "Plays", last_played: "Last played" },
 };
-const mostFirst = (kind, by) => kind === "albums" && (by === "added" || by === "most_played");
+const mostFirst = (kind, by) => (kind === "albums" && by === "added") || by === "most_played" || by === "last_played";
 // The sorts that are by a name, where the A–Z button can jump to a letter.
 const BY_NAME = { albums: ["title", "artist"], artists: ["name"], tracks: ["title", "artist", "album"] };
 // Extra track columns (Tracks and History), shown left to right as the
@@ -51,7 +51,7 @@ const fullDate = (ms) => (ms ? new Date(ms).toLocaleString() : "");
 const fmtKB = (bytes) => (bytes ? `${fmtNum(Math.max(1, Math.round(bytes / 1024)))} KB` : "");
 function extraCellsHTML(t) {
   return `<span class="f-x f-year">${esc(t.year || "")}</span>
-    <span class="f-x f-plays">${fmtPlays(t.plays)}${playsBarHTML(t.plays)}</span>
+    <span class="f-x f-plays">${t.plays === 0 ? "" : fmtPlays(t.plays)}${playsBarHTML(t.plays)}</span>
     <span class="f-x f-last" title="${esc(fullDate(t.last_played))}">${esc(fmtLast(t.last_played))}</span>
     <span class="f-x f-format" title="${esc(t.format || "")}">${esc(t.format || "")}</span>`;
 }
@@ -319,18 +319,28 @@ const libArtistCardHTML = (a, i) => coverCard({
 });
 // inGroup: under its album's cover (tracks-view.js). On a phone its line then says only who, if that's not whose album it is.
 function favTrackRowHTML(t, i, inGroup) {
-  const by = inGroup === true ? (clean(t.artist || "") && clean(t.artist) !== clean(t.album_artist || t.artist) ? artistLinks(t.artist) : "") : trackLinksHTML(t.artist, t.album, t.album_artist);
+  // Under its album's heading, the artist only where it's another than the album's, and no year
+  const group = inGroup === true, guest = group && clean(t.artist || "") && clean(t.artist) !== clean(t.album_artist || t.artist);
+  const by = group ? (guest ? artistLinks(t.artist) : "") : trackLinksHTML(t.artist, t.album, t.album_artist);
+  const play = `<button class="f-play" data-action="track-play" data-i="${i}" aria-label="Play ${esc(t.title)}" title="Play">${icon("play")}</button>`;
   return `<div class="frow${isPlayingTrack(t) ? " playing" : ""}" data-fav-track="${i}" tabindex="0" role="button" aria-label="${esc(t.title)}">
     ${t.image_src ? `<img class="f-art" loading="lazy" decoding="async" src="${esc(thumb(t.image_src, 128))}" alt="">` : `<span class="f-art"></span>`}
-    <span class="f-title"><span class="f-line"><span class="f-name">${esc(t.title)}</span>${hiResBadgeHTML(t.format)}</span>${by ? `<span class="f-mobile">${by}</span>` : ""}</span>
-    <span class="f-artist">${artistLinks(t.artist || "")}</span>
+    <span class="f-title"><span class="f-line"><span class="f-name">${esc(t.title)}</span>${hiResBadgeHTML(t.format)}${group ? play : ""}</span>${by ? `<span class="f-mobile">${by}</span>` : ""}</span>
+    <span class="f-artist">${group && !guest ? "" : artistLinks(t.artist || "")}</span>
     <span class="f-album">${albumLink(t.album, t.album_artist || t.artist)}</span>
-    ${extraCellsHTML(t)}
+    ${extraCellsHTML(group ? { ...t, year: "" } : t)}
     <span class="f-x f-size">${fmtKB(t.size)}</span>
     <span class="f-len">${esc(t.length || "")}</span>
-    <button class="h-more" data-fav-more="${i}" aria-label="Actions for ${esc(t.title)}">${icon("more")}</button>
+    <button class="h-more" data-fav-more="${i}" aria-label="Actions for ${esc(t.title)}">${icon("more")}</button>${group ? "" : play}
   </div>`;
 }
+// The play button on a row's cover (or beside its name, in an album's group): just that track
+ACTIONS["track-play"] = (a) => {
+  const page = cur(), i = Number(a.dataset.i), go = (t) => { if (t) playTracks([t.key], "now", `Playing ${clean(t.title)}`); };
+  if (page.kind !== "favs") return go(listedArtistTracks(page)[i]); // artist-tracks.js
+  const t = page.items && page.items[i];
+  if (t) withKey(page, t, go);
+};
 function renderFavourites(page) {
   const nav = page.nav;
   const title = page.only ? narrowName(page.only, page.favKind) : nav.pageTitle || nav.title;

@@ -240,7 +240,7 @@ test("My Tracks columns come in the order Year, Plays, Last played, Format, Size
   t.after(c.close);
   await open(c, "tracks");
   const cls = [...c.$(".frow").children].map((e) => e.className.split(" ").pop());
-  assert.deepEqual(cls, ["f-art", "f-title", "f-artist", "f-album", "f-year", "f-plays", "f-last", "f-format", "f-size", "f-len", "h-more"]);
+  assert.deepEqual(cls, ["f-art", "f-title", "f-artist", "f-album", "f-year", "f-plays", "f-last", "f-format", "f-size", "f-len", "h-more", "f-play"]);
   assert.ok(c.$(".ftable.sized"), "with room for the size");
   const headCls = [...c.$(".fhead").children].map((e) => (e.className.split(" ").pop() || e.tagName));
   assert.deepEqual(headCls.slice(4, 10), ["f-year", "f-plays", "f-last", "f-format", "f-size", "f-len-head"]);

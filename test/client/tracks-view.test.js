@@ -615,3 +615,39 @@ test("the first time, the shelves' places are there from the start; an artist's 
   await c.until(() => c.run("!!cur().only") && c.$(".frow"));
   assert.equal(c.$$("#tShelves.waiting .tshelf").length, 0);
 });
+
+/* ---------- the rows ---------- */
+
+test("a row's play button plays just that track, without opening its menu, in the table and in an album's group", async (t) => {
+  for (const [by, where] of [["title", ".frow > .f-play"], ["album", ".fgroup .f-line > .f-play"]]) {
+    const c = await boot(t, { by });
+    assert.equal(c.$$(".f-play").length, ROWS.length);
+    assert.equal(c.$$(where).length, ROWS.length);
+    c.click(c.$$(where)[5]);
+    await c.until(() => c.callsTo("/api/favourites/play").length === 1);
+    assert.deepEqual(c.callsTo("/api/favourites/play")[0].body.keys, [ROWS[5].key]);
+    assert.equal(c.callsTo("/api/favourites/play")[0].body.mode, "now");
+    assert.equal(c.$("#popover button"), null);
+  }
+});
+
+test("a track never played has no 0; under an album's heading only another artist than the album's is named, and no year", async (t) => {
+  const c = await boot(t), rows = c.$$(".frow"), cell = (i, x) => rows[i].querySelector(x).textContent.trim();
+  assert.deepEqual([0, 1, 2, 3].map((i) => cell(i, ".f-plays")), ["", "1", "7", "150"]);
+  assert.deepEqual([0, 8, 9].map((i) => cell(i, ".f-artist")), ["", "Guest 0", "Guest 1"]);
+  assert.equal(rows.filter((x) => x.querySelector(".f-year").textContent).length, 0);
+  const plain = await boot(t, { by: "title" });
+  assert.equal(plain.$(".frow .f-artist").textContent.trim(), "Juno Park");
+  assert.equal(plain.$(".frow .f-year").textContent, "1981");
+});
+
+test("Plays and Last played start with the most and the latest; a second click reverses", async (t) => {
+  const c = await boot(t, { by: "title" });
+  for (const by of ["most_played", "last_played"]) {
+    for (const asc of ["0", "1"]) {
+      c.click(`[data-fav-sort="${by}"]`);
+      await c.until(() => c.callsTo("/api/favourites").some((q) => q.query.sort === by && q.query.asc === asc && q.query.ahead !== "0") && c.$(".frow"));
+      assert.equal(c.text(".fsort.on .fsort-arrow"), asc === "1" ? "▲" : "▼");
+    }
+  }
+});

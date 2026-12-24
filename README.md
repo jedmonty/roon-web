@@ -140,6 +140,7 @@ None of these needs a restart. The **Settings** page (the cog beside the logo) l
 | **Now Playing cover size** | Small button in the corner of the Now Playing cover | Full, 35% smaller (the title and artist text too), or moved to the player bar together with the track details (click the bar's cover to bring them back) |
 | **Photo slideshow** on Now Playing | Pause/play button between the back and next buttons above the photo credit | Running or paused (a pause holds through song changes) |
 | **Quiet mode** on Now Playing | Half-filled circle button at the top right of Now Playing | After 30 s without a click or key press the cover and text fade so the photos take over (off at first) |
+| **Up next** on Now Playing | Settings page | On (at first): what plays next is listed beside the cover, in a window more than 1100 pixels wide. Off: it's never shown there; the queue button still opens the queue |
 | **Lyrics** on Now Playing | Lyrics button at the top right of Now Playing | Shown or not (off at first). While shown, each track is looked up on LRCLIB: see [Outside services](#configuration) |
 | **Home's sections** | Button beside *Random album* on Home | Which sections show, and in what order |
 | **Favourites only** | Heart beside the title on Albums, Artists, Composers and Tracks | Everything, or only what you've hearted in Roon; each page keeps its own |

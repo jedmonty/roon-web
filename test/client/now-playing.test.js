@@ -44,6 +44,54 @@ test("Up next hides when nothing follows the playing track, and comes back when 
   assert.equal(c.$("#nowPlaying .np-side").hidden, true);
 });
 
+test("Up next can be turned off on the Settings page: it stays off with tracks queued and after a reload, and comes back when turned on", async (t) => {
+  const q = (id, title) => ({ queue_item_id: id, length: 200, image_key: null, two_line: { line1: title, line2: "Aerosmith" } });
+  const queue = (...titles) => ({ type: "queue", zone_id: "z1", items: titles.map((x, i) => q(i + 1, x)) });
+  const hidden = (c) => c.$("#nowPlaying .np-side").hidden;
+  const settings = async (c) => {
+    c.run("openSettings()");
+    await c.until(() => c.$('[data-choice="upnext"]:checked'));
+  };
+  const pick = (c, v) => {
+    const el = c.$(`[data-choice="upnext"][value="${v}"]`);
+    el.checked = true;
+    el.dispatchEvent(new c.window.Event("change", { bubbles: true }));
+  };
+  const c = await bootClient({ zones: [makeZone()] });
+  t.after(c.close);
+  await openNP(c);
+  c.push(queue("Dream On", "Walk This Way"));
+  assert.equal(hidden(c), false, "on unless turned off");
+  await settings(c);
+  assert.equal(c.$('[data-choice="upnext"]:checked').value, "on");
+  pick(c, "off");
+  const saved = c.window.localStorage.getItem("roonweb.upnext");
+  assert.equal(saved, "off");
+
+  const again = await bootClient({ zones: [makeZone()], storage: { "roonweb.upnext": saved } });
+  t.after(again.close);
+  await openNP(again);
+  assert.equal(hidden(again), true, "after a reload, also while the queue loads");
+  again.push(queue("Dream On", "Walk This Way", "Sweet Emotion"));
+  assert.equal(hidden(again), true, "with tracks queued");
+  again.push({ type: "zones", zones: [makeZone({ now_playing: { three_line: { line1: "Walk This Way", line2: "Aerosmith", line3: "Toys in the Attic" } } })] });
+  await again.until(() => again.text(".np-title") === "Walk This Way");
+  again.push(queue("Walk This Way", "Sweet Emotion", "Dream On"));
+  assert.equal(hidden(again), true, "on the next track");
+  again.click('#nowPlaying [data-action="queue"]');
+  assert.equal(again.text(".queue-count"), "2 up next", "the queue itself is as it was");
+  assert.equal(again.$$("#queueDrawer .q-list .qitem").length, 3);
+  again.click('[data-action="close-queue"]');
+
+  await settings(again);
+  assert.equal(again.$('[data-choice="upnext"]:checked').value, "off");
+  pick(again, "on");
+  if (again.$("#nowPlaying").hidden) await openNP(again);
+  assert.equal(hidden(again), false);
+  assert.deepEqual(again.$$("#npQueue .qitem .t").map((x) => x.textContent), ["Sweet Emotion", "Dream On"]);
+  assert.equal(again.window.localStorage.getItem("roonweb.upnext"), "on");
+});
+
 test("clicking the player bar's blank space closes Now Playing, like the X", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes: { "/api/transport/control": () => ({ ok: true }) } });
   t.after(c.close);

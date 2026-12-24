@@ -146,3 +146,12 @@ test("a smaller size is made from a larger one made before, without asking the C
   assert.equal(r.status, 200);
   assert.equal((await sharp(Buffer.from(await r.arrayBuffer())).metadata()).width, 256);
 });
+
+test("ahead=0: rows nobody scrolls on from don't make the connector read the next ones", async () => {
+  stubDeep(srv.deep, { ...libraryTools(), roon_tracks: (a) => ({ total: 500, rows: Array.from({ length: 100 }, (_, i) => ({ key: `t${a.offset + i}`, title: `T${a.offset + i}` })) }) });
+  srv.deep.invalidate("lib:");
+  const before = srv.deep.calls.length;
+  await get("/api/favourites?kind=tracks&all=1&sort=most_played&asc=0&ahead=0");
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(srv.deep.calls.length - before, 1);
+});

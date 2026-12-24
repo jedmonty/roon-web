@@ -186,7 +186,7 @@ const shelf = (c, id) => c.$$(`[data-shelf="${id}"] .strip-card .card-title`).ma
 
 test("shelves above the table: most played, not played lately, never played", async (t) => {
   const c = await bootLib(t);
-  await c.until(() => c.$$(".tshelf").length === 3);
+  await c.until(() => c.$$(".tshelves:not(.waiting) .tshelf").length === 3);
   assert.deepEqual(c.$$(".tshelf .tshelf-title").map((h) => h.textContent), ["Your most played", "Not played lately", "Never played"]);
   assert.deepEqual(shelf(c, "most"), LIB.slice(0, 16).map((x) => x.title), "the 16 played most, most first");
   assert.equal(c.$('[data-shelf="most"] .kicker').textContent, "30 plays");
@@ -200,7 +200,7 @@ test("shelves above the table: most played, not played lately, never played", as
 
 test("a shelf plays: all of it, one track, or the track's menu", async (t) => {
   const c = await bootLib(t);
-  await c.until(() => c.$('[data-action="tshelf-play"][data-shelf="most"]'));
+  await c.until(() => c.$('.tshelves:not(.waiting) [data-action="tshelf-play"][data-shelf="most"]'));
   c.click('[data-action="tshelf-play"][data-shelf="most"]');
   await c.until(() => c.callsTo("/api/favourites/play").length === 1);
   assert.deepEqual(c.callsTo("/api/favourites/play")[0].body.keys, LIB.slice(0, 16).map((x) => x.key));
@@ -215,7 +215,7 @@ test("a shelf plays: all of it, one track, or the track's menu", async (t) => {
 
 test("no shelves while filtering, nor when too few tracks for them", async (t) => {
   const c = await bootLib(t);
-  await c.until(() => c.$$(".tshelf").length === 3);
+  await c.until(() => c.$$(".tshelves:not(.waiting) .tshelf").length === 3);
   c.run('cur().q = "Tune"; Library.frame = null; renderFavourites(cur())');
   assert.equal(c.$("#tShelves"), null);
   const few = await bootLib(t, { rows: LIB.slice(27, 33) }); // three played, three not
@@ -498,7 +498,7 @@ test("the mosaic with no tracks says so, with none played shows them all alike; 
 
 test("a shelf folds away to its heading, and stays folded", async (t) => {
   const c = await bootLib(t);
-  await c.until(() => c.$$(".tshelf").length === 3);
+  await c.until(() => c.$$(".tshelves:not(.waiting) .tshelf").length === 3);
   const fold = (id) => c.$(`[data-action="tshelf-fold"][data-shelf="${id}"]`);
   assert.equal(fold("lately").getAttribute("aria-expanded"), "true");
   c.click(fold("lately"));
@@ -529,7 +529,8 @@ test("while the connector is still counting plays, the mosaic says so and the sh
     } },
   });
   await new Promise((r) => setTimeout(r, 150));
-  assert.equal(c.$$(".tshelf").length, 0, "no shelves yet");
+  assert.equal(c.$$(".tshelves:not(.waiting) .tshelf").length, 0, "no shelves yet");
+  assert.equal(c.$$(".tshelves.waiting .tshelf").length, 3, "only their places");
   assert.ok(c.callsTo("/api/favourites").filter((q) => q.query.sort === "most_played").length > 3, "asked again");
   sizeMosaic(c, 800, 500);
   c.click('[data-action="tracks-mosaic"]');
@@ -545,7 +546,7 @@ test("while the connector is still counting plays, the mosaic says so and the sh
   counted = true;
   await c.until(() => c.$(".lmosaic canvas"));
   c.click('[data-action="tracks-mosaic"]');
-  await c.until(() => c.$$(".tshelf").length);
+  await c.until(() => c.$$(".tshelves:not(.waiting) .tshelf").length);
   assert.match(c.text('[data-shelf="most"]'), /Tune 00/);
 });
 
@@ -577,4 +578,40 @@ test("pointing at a track in the listening mosaic pops out its album's cover, ev
   assert.notEqual(pop().querySelector("img").getAttribute("src"), src, "another's, for another");
   c.run("showMosaicTrack(cur(), -1)");
   assert.equal(pop().hidden, true, "gone with the pointer");
+});
+
+/* ---------- as it was last time (kept-lists.js) ---------- */
+
+test("Tracks opens with last time's rows and shelves; what needs a key waits, and nothing is drawn twice", async (t) => {
+  const c = await bootLib(t);
+  await c.until(() => c.$$(".tshelves:not(.waiting) .tshelf").length === 3);
+  const kept = JSON.parse(c.window.localStorage.getItem("roonweb.lastlist.tshelves"));
+  assert.equal(kept.rows[0].rows[0].key, undefined);
+  assert.equal(kept.rows[0].rows[0].plays, 30);
+  const names = c.$$(".frow .f-name").map((e) => e.textContent), shelved = shelf(c, "most"), plays = c.$$(".frow .f-plays").map((e) => e.textContent);
+  c.run("openNav('home')");
+  await c.tick(20);
+  const asked = c.callsTo("/api/favourites").length;
+  c.run("openNav('tracks')");
+  assert.deepEqual(c.$$(".frow .f-name").map((e) => e.textContent), names, "at once");
+  assert.deepEqual(c.$$(".frow .f-plays").map((e) => e.textContent), plays);
+  assert.deepEqual(shelf(c, "most"), shelved);
+  assert.deepEqual(c.callsTo("/api/favourites").slice(asked).map((q) => q.query.sort), [names.length ? "title" : ""], "the rows are asked for first");
+  const row = c.$(".frow"), card = c.$('[data-action="tshelf-quick"][data-shelf="most"][data-i="1"]');
+  c.click(card);
+  assert.equal(c.callsTo("/api/favourites/play").length, 0, "no key yet");
+  await c.until(() => c.callsTo("/api/favourites/play").length === 1);
+  assert.deepEqual(c.callsTo("/api/favourites/play")[0].body.keys, [LIB[1].key]);
+  assert.ok(row.isConnected && card.isConnected, "the same rows and shelves stay as they are");
+  assert.ok(c.callsTo("/api/favourites").filter((q) => q.query.sort === "most_played").every((q) => q.query.ahead === "0"), "nothing read ahead for the shelves");
+});
+
+test("the first time, the shelves' places are there from the start; an artist's tracks have none until they're known", async (t) => {
+  const c = await bootLib(t);
+  c.run("openNav('home'); localStorage.clear(); openNav('tracks')");
+  await c.until(() => c.$(".frow"));
+  assert.equal(c.$$("#tShelves .tshelf").length, 3);
+  c.run("localStorage.clear(); openNarrowed({ artist: 'Ann' }, 'tracks')");
+  await c.until(() => c.run("!!cur().only") && c.$(".frow"));
+  assert.equal(c.$$("#tShelves.waiting .tshelf").length, 0);
 });

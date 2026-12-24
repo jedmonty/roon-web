@@ -261,9 +261,11 @@ async function loadFavourites(page, reset) {
     if (reset || !page.items) Object.assign(page, { items: r.rows, wall: null });
     else page.items = page.items.concat(r.rows);
     page.error = null;
-    if (reset && page.favKind !== "tracks" && !page.only && !page.q && !page.start && !showing) keepList(page.favKind, String(listQuery(page)), r.total, r.rows);
+    if (reset && !page.only && !page.q && !page.start && !showing) keepList(page.favKind, String(listQuery(page)), r.total, r.rows);
+    if (reset && !showing) page.grouping = null; // (tracks-view.js: decided on the rows it starts with)
     if (showing && cur() === page) { // as it was last time: it's on the screen already
       page.loading = false;
+      fillTrackShelves(page);
       return pager.added(page, "#fSentinel", () => loadFavourites(page, false), moreBelow(page));
     }
   } catch (e) {
@@ -412,7 +414,11 @@ function favTrackEntries(page, i, most = 60) {
 }
 function showFavTrackActions(page, i, anchor, most = 60) {
   const t = page.items[i];
-  if (t) actionMenu(anchor, t.title, favTrackEntries(page, i, most));
+  if (!t) return;
+  withKey(page, t, (now) => { // (as it was last time: once its key is there, and at its place then)
+    const at = page.items.indexOf(now), row = anchor.isConnected ? anchor : view.querySelector(`[data-fav-track="${at}"]`) || view;
+    actionMenu(row, now.title, favTrackEntries(page, at, most));
+  });
 }
 
 setInterval(() => {

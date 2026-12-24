@@ -1795,6 +1795,8 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 /* ---------- Tracks: shelves above the table, and the listening mosaic (tracks-view.js) ---------- */
 .tshelves:empty { display: none; }
 .tshelves { margin-bottom: 8px; }
+.tshelves.waiting .strip-card > *:not(.art), .tshelves.waiting .shelf-nav, .tshelves.waiting .hover-play { visibility: hidden; } /* their places, until they're read */
+.tshelves.waiting .art { opacity: .5; }
 .tshelf .shelf-head { margin: 22px 0 14px; padding-bottom: 8px; }
 .tshelf .shelf-head h2 { flex: 1; min-width: 0; font: 600 22px/1.2 var(--serif); }
 .tshelf .fold-btn { width: auto; max-width: 100%; }

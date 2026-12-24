@@ -89,7 +89,7 @@ async function openNav(id, opts = {}) {
   if (LIB_SORTS[id] && !opts.browse) {
     const page = { kind: "favs", nav, favKind: id, all: !Library.favOn[id], sort: libSort(id), items: null, total: 0, start: 0, q: "" };
     S.stack = [page];
-    const had = id !== "tracks" && plainCovers(page) && keptList(id, String(listQuery(page))); // kept-lists.js
+    const had = plainCovers(page) && keptList(id, String(listQuery(page))); // kept-lists.js
     if (had) Object.assign(page, { items: had.rows, total: had.total, kept: true });
     render();
     navigated(page, route);

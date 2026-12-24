@@ -58,7 +58,7 @@ function listOf(query) {
 // The list's rows from exactly `offset` on. Deep Roon gives fixed blocks of 100 and takes an
 // offset inside one for that block's start, so after a jump to a letter this is the rest of
 // its block and the next one; asking on from there goes block by block again.
-async function rowsFrom(fetchPage, offset) {
+async function rowsFrom(fetchPage, offset, ahead = true) {
   const into = offset % 100;
   let next = offset - into + 100;
   const r = await fetchPage(next - 100), total = Number(r.total) || 0;
@@ -67,8 +67,8 @@ async function rowsFrom(fetchPage, offset) {
     rows = rows.concat((await fetchPage(next)).rows || []);
     next += 100;
   }
-  // Someone scrolling will want the next block: start on it now so it's ready.
-  if (total > next) fetchPage(next, true).catch(() => {});
+  // Someone scrolling will want the next block: start on it now so it's ready (ahead=0: nobody is).
+  if (ahead && total > next) fetchPage(next, true).catch(() => {});
   return { total, rows };
 }
 router.get("/api/favourites", wrap(async (req, res) => {
@@ -76,7 +76,7 @@ router.get("/api/favourites", wrap(async (req, res) => {
   const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
   if (req.query.refresh === "1" && offset === 0) libraryChanged(); // the heart was clicked: read the lists afresh
   needDeep(all ? "Sorting this list needs" : "Favourites need");
-  const r = await rowsFrom(fetchPage, offset);
+  const r = await rowsFrom(fetchPage, offset, req.query.ahead !== "0");
   // (albums and artists with their tracks' plays added up, for their plays mosaics)
   const rows = r.rows.map((x) => kind === "albums"
     ? { key: x.key, title: x.title, artist: x.artist, year: x.year || null, format: x.format || null, image_src: dimg(x.image), ...albumPlays(x) }

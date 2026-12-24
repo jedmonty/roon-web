@@ -1,15 +1,15 @@
 "use strict";
-// Roon Web: Albums, Artists and Composers as they were last time, at once, then brought up to date.
+// Roon Web: Albums, Artists, Composers and Tracks as they were last time, at once, then brought up to date.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
-/* The start of the Albums and Artists lists, and all of Composers (its filter box and A–Z look through all
+/* The start of the Albums, Artists and Tracks lists (and the shelves on Tracks, tracks-view.js), and all of Composers (its filter box and A–Z look through all
    of it), are kept in this browser, without the keys Roon and Deep Roon know their rows by. Opened again,
    the page shows them while the list is read (page.kept, until it's in): the same rows get their keys and
    nothing is redrawn; others are drawn in their place. What needs a key (opening a composer, playing an
    album) waits for it. Only the plain covers: the image wall and the listening mosaic lay the whole list out. */
 const KEPT_LIST = { days: 7, most: 3000 };
 const keptListName = (id) => `roonweb.lastlist.${id}`;
-const withoutKeys = (rows) => rows.map(({ key, item_key, plays, last_played, plays_by_name, ...x }) => x); // (nor the plays: the covers don't show them)
+const withoutKeys = (rows) => rows.map(({ key, item_key, plays, last_played, plays_by_name, ...x }) => (x.album === undefined ? x : { ...x, plays, last_played })); // (nor the plays, but for tracks: the covers don't show them)
 const plainCovers = (page) => !isWall(page) && !playsMosaicOn(page);
 // ask: which list it is (favourites, sorting)
 function keptList(id, ask) {
@@ -30,7 +30,7 @@ function withKey(page, row, fn) {
   if (!page || !page.kept || !row) return fn(row);
   setBusy(true);
   return Promise.resolve(page.kept).then(() => {
-    const alike = (x) => x.title === row.title && x.name === row.name && x.artist === row.artist;
+    const alike = (x) => x.title === row.title && x.name === row.name && x.artist === row.artist && x.album === row.album;
     const now = !page.kept && (page.items || []).find(alike);
     return now ? fn(now) : undefined;
   }).finally(() => setBusy(false));

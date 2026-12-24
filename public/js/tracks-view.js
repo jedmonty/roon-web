@@ -191,8 +191,8 @@ ACTIONS["tracks-shuffle"] = () => playTrackList(true);
 const SHELF = { size: 16, least: 4, lately: 90 * 864e5, top: 200, recount: 15000 } // recount: how soon to ask again while the connector is still counting plays (after it starts);
 // The list's sort and filters, apart from its own sort and place in it
 const shelvesSig = (page) => { const q = listQuery(page); q.delete("sort"); q.delete("asc"); return String(q); };
-// Rows of the list in another sort: { rows, total }
-const tracksSorted = (page, sort, asc, offset = 0) => api(`/api/favourites?${listQuery(page, { sort, asc: asc ? "1" : "0", offset })}`);
+// Rows of the list in another sort: { rows, total }. ahead: nobody scrolls on through these, so the connector needn't read the next ones
+const tracksSorted = (page, sort, asc, offset = 0) => api(`/api/favourites?${listQuery(page, { sort, asc: asc ? "1" : "0", offset, ahead: "0" })}`);
 // The SHELF.top tracks played most (also the listening mosaic's), kept on the page for its filters
 async function mostPlayed(page) {
   const sig = shelvesSig(page);
@@ -209,24 +209,29 @@ function pickShuffled(rows, n, seed) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a.slice(0, n);
 }
-// The shelves, or null while the plays aren't counted yet
+const TRACK_SHELVES = [
+  { id: "most", title: "Your most played" },
+  { id: "lately", title: "Not played lately", note: "Played often, but not in the last three months" },
+  { id: "never", title: "Never played", note: "A new pick each day" },
+];
+// The shelves, or while the plays aren't counted yet, whether they will be: { counting }
 async function readShelves(page) {
   const [most, least] = await Promise.all([mostPlayed(page), tracksSorted(page, "most_played", true).catch(() => ({ rows: [] }))]);
-  if (least.counted === false) return null;
+  if (least.counted === false) return { counting: least.counting !== false };
   const old = Date.now() - SHELF.lately;
-  return [
-    { id: "most", title: "Your most played", rows: most.slice(0, SHELF.size) },
-    { id: "lately", title: "Not played lately", note: "Played often, but not in the last three months",
-      rows: most.slice(SHELF.size).filter((t) => t.last_played && t.last_played < old).slice(0, SHELF.size) }, // (not those on the shelf above)
-    { id: "never", title: "Never played", note: "A new pick each day",
-      rows: pickShuffled((least.rows || []).filter((t) => !t.plays), SHELF.size, dayNumber()) },
-  ].filter((s) => s.rows.length >= SHELF.least);
+  const rows = {
+    most: most.slice(0, SHELF.size),
+    lately: most.slice(SHELF.size).filter((t) => t.last_played && t.last_played < old).slice(0, SHELF.size), // (not those on the shelf above)
+    never: pickShuffled((least.rows || []).filter((t) => !t.plays), SHELF.size, dayNumber()),
+  };
+  return TRACK_SHELVES.map((s) => ({ ...s, rows: rows[s.id] })).filter((s) => s.rows.length >= SHELF.least);
 }
 const showsShelves = (page) => page.favKind === "tracks" && !page.q && !page.start && !(page.items && !page.items.length);
 const trackShelvesBoxHTML = (page) => (showsShelves(page) ? `<div class="tshelves" id="tShelves" aria-label="Your listening"></div>` : "");
 // Each shelf folds away to its heading (the arrow beside its name); this browser remembers which.
 const shelfOpen = (id) => lsGet(`roonweb.tshelf.${id}`) !== "closed";
-function trackShelvesHTML(shelves) {
+// empty: their places only
+function trackShelvesHTML(shelves, empty = false) {
   return shelves.map((s) => {
     const open = shelfOpen(s.id);
     return `<section class="shelf tshelf${open ? "" : " closed"}" data-shelf="${s.id}">
@@ -239,7 +244,7 @@ function trackShelvesHTML(shelves) {
       </span>
     </div>
     <div class="strip tstrip" id="tshelf-${s.id}"${open ? "" : " hidden"}>${s.rows.map((t, i) => stripCard({
-      src: thumb(t.image_src, 256), title: clean(t.title), sub: clean(t.artist || ""),
+      src: thumb(t.image_src, 256), title: empty ? t.title : clean(t.title), sub: empty ? t.artist : clean(t.artist || ""),
       kicker: s.id === "never" ? null : `${fmtNum(t.plays)} play${t.plays === 1 ? "" : "s"}`,
       attrs: `data-action="tshelf-open" data-shelf="${s.id}" data-i="${i}"`,
       play: `data-action="tshelf-quick" data-shelf="${s.id}" data-i="${i}"`,
@@ -247,26 +252,58 @@ function trackShelvesHTML(shelves) {
   </section>`;
   }).join("");
 }
-// Fill the shelves' box: straight away when they're known for these filters, else once they're read.
-// What's in view stays still when they come in above it.
+// The shelves' places, as high as they'll be, for the whole list until it's known what goes on them
+const emptyShelvesHTML = () => trackShelvesHTML(TRACK_SHELVES.map((s) => ({ ...s, rows: Array(SHELF.size).fill({ title: "\u2007", artist: "\u2007", plays: 0 }) })), true);
+// Fill the shelves' box, so that the table under it needn't move: with what was on them last time for these
+// filters (kept-lists.js) or their empty places, and then with what's read, after the table's own rows. What's
+// in view stays still when they're of another height.
 async function fillTrackShelves(page) {
   const box = () => (cur() === page ? view.querySelector("#tShelves") : null);
   if (!box()) return;
-  const sig = shelvesSig(page);
-  if (!page.shelves || page.shelves.sig !== sig) page.shelves = { sig, read: readShelves(page).catch(() => []) };
-  const shelves = await page.shelves.read, el = box();
-  if (!el || !page.shelves || page.shelves.sig !== sig) return;
-  if (!shelves) { // not counted yet: none for now, and ask again
-    page.shelves = page.most = null;
-    setTimeout(() => fillTrackShelves(page), SHELF.recount);
+  const sig = shelvesSig(page), draw = (html, waiting) => {
+    const el = box(), was = el.offsetHeight, scrolled = view.scrollTop > 0;
+    el.classList.toggle("waiting", waiting);
+    el.inert = waiting;
+    if (patch(el, html) && scrolled) view.scrollTop += el.offsetHeight - was;
+  };
+  if (!page.shelves || page.shelves.sig !== sig) {
+    const had = keptList("tshelves", sig);
+    page.shelves = { sig, list: had && had.rows, kept: !!had, read: null };
+  }
+  const sh = page.shelves;
+  if (sh.list) draw(trackShelvesHTML(sh.list), false);
+  else if (page.all && !page.only && !sh.never) draw(emptyShelvesHTML(), true);
+  if (page.kept) return; // the rows first: loadFavourites comes back here
+  sh.read = sh.read || readShelves(page).catch(() => []);
+  const shelves = await sh.read;
+  if (page.shelves !== sh) return;
+  if (!Array.isArray(shelves)) { // not counted yet: ask again
+    sh.read = page.most = null;
+    sh.never = !shelves.counting; // they can't be, for now
+    if (sh.never && !sh.list && box()) draw("", false);
+    setTimeout(() => { if (page.shelves === sh && !sh.read) fillTrackShelves(page); }, SHELF.recount);
     return;
   }
-  page.shelves.list = shelves;
-  const was = el.offsetHeight, scrolled = view.scrollTop > 0;
-  el.innerHTML = trackShelvesHTML(shelves);
-  if (scrolled) view.scrollTop += el.offsetHeight - was;
+  sh.list = shelves;
+  sh.kept = false;
+  if (!page.only) keepList("tshelves", sig, shelves.length, shelves.map((s) => ({ ...s, rows: withoutKeys(s.rows) })));
+  if (box()) draw(trackShelvesHTML(shelves), false);
 }
 const shelfOf = (a) => { const page = cur(), s = page && page.shelves && (page.shelves.list || []).find((x) => x.id === a.dataset.shelf); return s ? s.rows : []; };
+// Do something with a shelf's tracks, once their keys are there
+async function withShelf(a, fn) {
+  const page = cur(), sh = page && page.shelves;
+  if (!sh || !sh.kept) return fn(shelfOf(a), Number(a.dataset.i));
+  const t = shelfOf(a)[Number(a.dataset.i)], id = a.dataset.shelf;
+  setBusy(true);
+  try {
+    await page.kept;
+    await sh.read;
+  } finally { setBusy(false); }
+  if (sh.kept || cur() !== page) return;
+  const rows = (sh.list.find((x) => x.id === id) || { rows: [] }).rows;
+  fn(rows, t ? rows.findIndex((x) => x.title === t.title && x.artist === t.artist && x.album === t.album) : -1);
+}
 ACTIONS["tshelf-fold"] = (a) => {
   const id = a.dataset.shelf, open = !shelfOpen(id), section = a.closest(".tshelf");
   lsSet(`roonweb.tshelf.${id}`, open ? "open" : "closed");
@@ -274,9 +311,10 @@ ACTIONS["tshelf-fold"] = (a) => {
   section.classList.toggle("closed", !open);
   section.querySelector(".tstrip").hidden = !open;
 };
-ACTIONS["tshelf-open"] = (a) => showFavTrackActions({ items: shelfOf(a) }, Number(a.dataset.i), a, SHELF.size);
-ACTIONS["tshelf-quick"] = (a) => { const t = shelfOf(a)[Number(a.dataset.i)]; if (t) playTracks([t.key], "now", `Playing ${clean(t.title)}`); };
+const isShownIn = (a) => (a.isConnected ? a : view.querySelector(`[data-action="${a.dataset.action}"][data-shelf="${a.dataset.shelf}"][data-i="${a.dataset.i}"]`) || view);
+ACTIONS["tshelf-open"] = (a) => withShelf(a, (items, i) => showFavTrackActions({ items }, i, isShownIn(a), SHELF.size));
+ACTIONS["tshelf-quick"] = (a) => withShelf(a, (rows, i) => { const t = rows[i]; if (t) playTracks([t.key], "now", `Playing ${clean(t.title)}`); });
 ACTIONS["tshelf-play"] = (a) => {
-  const rows = shelfOf(a), title = a.closest(".shelf").querySelector(".tshelf-title").textContent;
-  if (rows.length) playTracks(rows.map((t) => t.key), "now", `Playing ${title}: ${rows.length} tracks`);
+  const title = a.closest(".shelf").querySelector(".tshelf-title").textContent;
+  withShelf(a, (rows) => { if (rows.length) playTracks(rows.map((t) => t.key), "now", `Playing ${title}: ${rows.length} tracks`); });
 };

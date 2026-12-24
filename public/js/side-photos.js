@@ -27,6 +27,7 @@ const SidePhotos = {
   smallest: 130,  // pixels: no picture in a mosaic much narrower or lower
   tries: 400,     // arrangements to choose from
   several: 3,     // artists on an album's tracks: from here on it gets their photos too
+  coverEvery: 5,  // such an album's own cover, once it has more photos than fit a mosaic: every so many pictures
   each: 2,        // photos of each from outside, besides Roon's own
   timer: null,
   heldAt: -1e9,
@@ -127,6 +128,9 @@ async function findTheirPhotos(page) {
     }
   } finally { page.finding = false; }
 }
+// Is it the turn of Roon's picture? (page.since: mosaics without it since it was last seen.) Every
+// other time, but less often on an album by several artists with plenty of photos.
+const roonsTurn = (page) => !(page.photos.length > SidePhotos.most && page.photos.some((p) => p.artist)) || (page.since || 0) >= SidePhotos.coverEvery - 1;
 // Which photos to pick from: any, in random order; with an album's artists among them, whoever has been
 // seen least comes first, so that everyone gets a turn (the album's own pictures count as one of them),
 // and second photos of anyone only after a first of all.
@@ -175,7 +179,7 @@ async function nextPhoto(page, now = false) {
   const stack = view.querySelector(".side-cover-stack");
   if (cur() !== page || !stack || !sideCoverShows()) return; // showing it again starts anew
   const tiled = !!stack.querySelector(".side-cover-box:not(.off) .photo-mosaic"), company = wantsCompany();
-  const roonNext = tiled && !company; // (it's in the mosaics otherwise)
+  const roonNext = tiled && !company && roonsTurn(page); // (it's in the mosaics otherwise)
   const held = () => { // (a click on the button isn't :focus-visible)
     if (document.hidden || stack.querySelector(":focus-visible") || (tiled && stack.matches(":hover"))) SidePhotos.heldAt = performance.now();
     return performance.now() - SidePhotos.heldAt < SidePhotos.linger;
@@ -189,13 +193,14 @@ async function nextPhoto(page, now = false) {
     if (!next) { page.mosaic = null; return; } // no others that load: Roon's stays
     if (cur() !== page || !stack.isConnected) return; // the mosaic keeps for next time
     if (!now && held()) return turnAfter(page, 250);
-    if (roonNext) { page.showing = null; showPhoto(stack, next, next.naturalWidth / next.naturalHeight); }
+    if (roonNext) { page.showing = null; page.since = 0; showPhoto(stack, next, next.naturalWidth / next.naturalHeight); }
     else if (company && page.showing && suits(page.showing) && samePhotos(next, page.showing)) page.mosaic = makeMosaic(page); // there are no others: no point in shuffling them
     else {
       const all = mosaicElement(next);
       await drawn(all);
       if (cur() !== page || !stack.isConnected) return;
       page.showing = next;
+      page.since = next.tiles.some((t) => t.photo === page.roonTile) ? 0 : (page.since || 0) + 1;
       next.tiles.forEach((t) => { t.photo.seen = (t.photo.seen || 0) + 1; });
       showPhoto(stack, all, next.shape);
       page.mosaic = makeMosaic(page); // the next one, ready in time
@@ -263,8 +268,8 @@ const inRandomOrder = (list) => list.map((x) => [Math.random(), x]).sort((a, b) 
 // two or three photos that don't go together any better get a frame of another shape.
 const FRAME_GIVES = 1.12, MOST_TRIMMED = 0.15;
 const between = (low, n, high) => Math.max(low, Math.min(n, high));
-// must: a picture that's always in it, and not among the smallest. least: how narrow one may be, as a part of the whole's shorter side.
-function arrangePhotos(photos, want, { must = null, least = 0.28 } = {}) {
+// must: a picture that's always in it, and not among the smallest. fill: it's to fill the room, whatever its shape. least: how narrow one may be, as a part of the whole's shorter side.
+function arrangePhotos(photos, want, { must = null, fill = !!must, least = 0.28 } = {}) {
   if (photos.length === 1) { const shape = photos[0].width / photos[0].height; return { shape, tiles: placePhotos({ photo: photos[0], shape }) }; }
   let best = null;
   for (let i = 0; i < SidePhotos.tries; i++) {
@@ -277,7 +282,7 @@ function arrangePhotos(photos, want, { must = null, least = 0.28 } = {}) {
     const cost = 6 * Math.abs(Math.log(node.shape / want)) + 8 * Math.max(0, least - narrowest) + (must ? 3 * Math.max(0, 1.2 / count - tiles.filter((t) => t.photo === must).reduce((n, t) => n + t.w * t.h, 0)) : 0) + 2 * Math.max(0, biggest - 0.55) - 0.12 * count;
     if (!best || cost < best.cost) best = { cost, tiles, natural: node.shape };
   }
-  const gives = must ? 1 : FRAME_GIVES; // (with Roon's, it's to fill the room)
+  const gives = fill ? 1 : FRAME_GIVES;
   const near = between(want / gives, best.natural, want * gives);
   return { tiles: best.tiles, shape: between(best.natural * (1 - MOST_TRIMMED), near, best.natural / (1 - MOST_TRIMMED)) };
 }
@@ -297,7 +302,8 @@ async function makeMosaic(page) {
     const { w, h } = photoRoom(), company = wantsCompany(), shape = roon.naturalWidth / roon.naturalHeight || 1;
     const want = w > 0 && h > 0 ? w / h : shape;
     page.roonTile = page.roonTile || { im: roon, width: roon.naturalWidth, height: roon.naturalHeight, credit: "", page: null };
-    return { ...(company ? arrangePhotos([page.roonTile, ...ready], want, { must: page.roonTile, least: between(0.28, SidePhotos.smallest / Math.min(w, h), 0.6) })
+    const must = roonsTurn(page) ? page.roonTile : null;
+    return { ...(company ? arrangePhotos(must ? [must, ...ready] : ready, want, { must, fill: true, least: between(0.28, SidePhotos.smallest / Math.min(w, h), 0.6) })
       : arrangePhotos(ready, want)), want, company };
   }
   return null;

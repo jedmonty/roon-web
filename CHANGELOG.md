@@ -6,6 +6,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **The queue stays beside the page in a wide window**: from 1800 pixels wide it's a column of its own on the right instead of a panel over the page, and the page makes room for it. The queue button in the player bar, its ✕, or *Queue beside the page* on the Settings page hides it, and that's remembered. The Tracks table is up to 2000 pixels wide beside it. The queue also comes back by itself after Roon Web or the Core has restarted.
 
 ### Changed
+- **A compilation's own cover comes back less often** in the wide screen layout: every fifth picture, with mosaics of its artists between, once there are more than seven pictures.
 - **A compilation's mosaic shows its artists**: beside the track list in the wide screen layout, an album with three or more artists on its tracks has photos of all of them among the album's own pictures.
 - **The album's name under a Recent activity cover opens the album**, on Home.
 - **Recent activity's albums have a menu**, on Home: a click offers *Play Now*, *Add Next*, *Queue*, *Start Radio*, *Go to Album* and *Go to Artist* (it used to open the album), and the artist under each cover is a link.

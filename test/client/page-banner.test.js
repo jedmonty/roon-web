@@ -455,6 +455,22 @@ test("a compilation's mosaic has photos of its artists: Roon's own, then two eac
   assert.equal(btn.querySelector(".side-credit").textContent, btn.dataset.name);
 });
 
+test("a compilation with many photos shows its own cover every fifth time only, also as a part of the mosaics", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: theirRoutes([]) });
+  t.after(c.close);
+  c.run(loadPictures);
+  c.run(albumBySeveral("Various Artists", ["Ann", "Bo", "Cy", "Di"]));
+  await c.until(() => c.run("cur().photos && cur().photos.length") === 12);
+  const covers = async (n) => { let s = ""; for (let i = 0; i < n; i++) { await turn(c); s += box(c).querySelector('img[src*="/api/image/r"]') ? "C" : "m"; } return s; };
+  assert.equal(await covers(10), "mmmmCmmmmC");
+  c.run(room(500, 1200));
+  c.run("cur().mosaic = null");
+  assert.equal(await covers(10), "mmmmCmmmmC", "in a narrow space");
+  assert.ok(tiles(c).length > 1);
+  c.run("cur().photos = cur().photos.slice(0, 6); cur().mosaic = null");
+  assert.equal(await covers(2), "CC", "with few photos it's in each");
+});
+
 test("an album's artists' photos: from three artists on, and not when the large cover doesn't change", async (t) => {
   const calls = [];
   const c = await bootClient({ zones: [makeZone()], routes: theirRoutes(calls) });

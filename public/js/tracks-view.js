@@ -281,7 +281,7 @@ function trackShelvesHTML(shelves, empty = false) {
       </span>
     </div>
     <div class="strip tstrip" id="tshelf-${s.id}"${open ? "" : " hidden"}>${s.rows.map((t, i) => stripCard({
-      src: thumb(t.image_src, 256), title: empty ? t.title : clean(t.title), sub: empty ? t.artist : clean(t.artist || ""),
+      src: thumb(t.image_src, 256), title: empty ? t.title : clean(t.title), links: empty ? esc(t.artist) : artistLinks(t.artist || ""),
       kicker: s.id === "never" ? null : `${fmtNum(t.plays)} play${t.plays === 1 ? "" : "s"}`,
       attrs: `data-action="tshelf-open" data-shelf="${s.id}" data-i="${i}"`,
       play: `data-action="tshelf-quick" data-shelf="${s.id}" data-i="${i}"`,
@@ -349,7 +349,12 @@ ACTIONS["tshelf-fold"] = (a) => {
   section.querySelector(".tstrip").hidden = !open;
 };
 const isShownIn = (a) => (a.isConnected ? a : view.querySelector(`[data-action="${a.dataset.action}"][data-shelf="${a.dataset.shelf}"][data-i="${a.dataset.i}"]`) || view);
-ACTIONS["tshelf-open"] = (a) => withShelf(a, (items, i) => showFavTrackActions({ items }, i, isShownIn(a), SHELF.size));
+// Its album's page, and that of each artist it credits
+const goToEntries = (t) => [
+  ...(clean(t.album || "") ? [{ title: "Go to Album", sub: clean(t.album), icon: "album", run: () => openAlbumByName(clean(t.album), albumBy(t.album_artist || t.artist || "")) }] : []),
+  ...splitArtists(t.artist || "").filter((name) => !isVarious(name)).map((name) => ({ title: "Go to Artist", sub: name, icon: "artist", run: () => openArtistByName(name) })),
+];
+ACTIONS["tshelf-open"] = (a) => withShelf(a, (items, i) => { if (items[i]) showFavTrackActions({ items }, i, isShownIn(a), SHELF.size, goToEntries(items[i])); });
 ACTIONS["tshelf-quick"] = (a) => withShelf(a, (rows, i) => { const t = rows[i]; if (t) playTracks([t.key], "now", `Playing ${clean(t.title)}`); });
 ACTIONS["tshelf-play"] = (a) => {
   const title = a.closest(".shelf").querySelector(".tshelf-title").textContent;

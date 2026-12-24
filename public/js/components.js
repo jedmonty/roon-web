@@ -66,14 +66,15 @@ function coverCard({ src, set, round = false, title, sub, open, play, more }) {
 // A card in a sideways-scrolling strip (Home's Recent activity, a genre's
 // shelves): one button. `attrs` say what clicking does (already escaped); `play`
 // adds a play button on its cover, as on the grids' cards.
-function stripCard({ src, round = false, title, sub, kicker, attrs, play }) {
+// `links`: a line of links under the card, which can't be inside its button.
+function stripCard({ src, round = false, title, sub, kicker, attrs, play, links }) {
   const card = `<button class="strip-card${round ? " round" : ""}" ${attrs}>
     <div class="art${src ? "" : " placeholder"}">${artImg(src, { round, name: title })}</div>
     ${kicker != null ? `<div class="kicker">${esc(kicker)}</div>` : ""}
     <div class="card-title">${esc(title)}</div>
     ${sub ? `<div class="card-sub">${esc(sub)}</div>` : ""}
   </button>`;
-  return play ? `<div class="strip-cell">${card}<span class="strip-over"><button class="strip-play" ${play} aria-label="Play ${esc(title)}" title="Play">${icon("play")}</button></span></div>` : card;
+  return play ? `<div class="strip-cell">${card}<span class="strip-over"><button class="strip-play" ${play} aria-label="Play ${esc(title)}" title="Play">${icon("play")}</button></span>${links ? `<div class="card-sub strip-links">${links}</div>` : ""}</div>` : card;
 }
 
 /* ---------- infinite loading ----------

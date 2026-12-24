@@ -675,3 +675,28 @@ test("while the plays are being counted the page says so, without \"Never played
   assert.ok(c.$$(".fsec").length > 1);
   assert.equal(JSON.parse(c.window.localStorage.getItem("roonweb.lastlist.tracks")).rows[0].plays, 30, "kept with them");
 });
+
+test("from a shelf to the album or the artist: at the end of the track's menu, and by the artist under its cover", async (t) => {
+  const rows = LIB.map((x, i) => (i ? x : { ...x, artist: "Ann Lee / Bo Ray", album_artist: "Various Artists" }));
+  const c = await bootLib(t, { rows });
+  await c.until(() => c.$$(".tshelves:not(.waiting) .tshelf").length === 3);
+  c.run("window.went = []; openAlbumByName = (...a) => went.push(['album', ...a]); openArtistByName = (...a) => went.push(['artist', ...a]);");
+  const items = () => c.$$("#popover .menu-item"), open = async () => {
+    c.click('[data-action="tshelf-open"][data-shelf="most"][data-i="0"]');
+    await c.until(() => items().length);
+  };
+  await open();
+  assert.deepEqual(items().slice(-3).map((b) => b.textContent.trim()), ["Go to AlbumRecord 0", "Go to ArtistAnn Lee", "Go to ArtistBo Ray"]);
+  c.click(items().at(-3));
+  await open();
+  c.click(items().at(-1));
+  const links = c.$$('[data-shelf="most"] .strip-cell')[0].querySelectorAll(".strip-links .artist-link");
+  assert.deepEqual([...links].map((b) => b.textContent), ["Ann Lee", "Bo Ray"]);
+  assert.equal(c.$(".strip-card .artist-link"), null, "no button inside a button");
+  c.click(links[0]);
+  assert.deepEqual(JSON.parse(c.run("JSON.stringify(went)")), [["album", "Record 0", "Various Artists"], ["artist", "Bo Ray"], ["artist", "Ann Lee"]]);
+  assert.equal(items().length, 0, "the link doesn't open the menu");
+  c.click(".frow");
+  await c.until(() => items().length);
+  assert.ok(!items().some((b) => /Go to/.test(b.textContent)), "the table's rows have links of their own");
+});

@@ -430,12 +430,13 @@ function favTrackEntries(page, i, most = 60) {
     toPlaylistEntry({ key: t.key, title: t.title, artist: t.artist, album: t.album }),
   ];
 }
-function showFavTrackActions(page, i, anchor, most = 60) {
+// more: entries for the end of the menu
+function showFavTrackActions(page, i, anchor, most = 60, more = []) {
   const t = page.items[i];
   if (!t) return;
   withKey(page, t, (now) => { // (as it was last time: once its key is there, and at its place then)
     const at = page.items.indexOf(now), row = anchor.isConnected ? anchor : view.querySelector(`[data-fav-track="${at}"]`) || view;
-    actionMenu(row, now.title, favTrackEntries(page, at, most));
+    actionMenu(row, now.title, [...favTrackEntries(page, at, most), ...more]);
   });
 }
 

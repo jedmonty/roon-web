@@ -297,7 +297,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `history.js` | Fallback play history |
 | `public/` | The web app: `index.html`, `app.css` and `js/`, plain scripts that share one global scope and load in the order `index.html` lists them: `theme.js` (applies the saved light/dark choice, loaded first in the head), `shared.js` and `sort-letters.js` (rules the connector uses too), `core.js` (utilities, the shared state `S`, and the `ACTIONS` / `ON_MESSAGE` tables that each page file adds its click actions and live messages to), `windowing.js` (long lists swap rows far off screen for empty placeholders), `components.js` (cover art, cards, infinite loading, action menus, walking Roon's browse lists), the pages (each keeps its own state, e.g. `Player`, `NowPlaying`, `Home`, `Library`), and `boot.js` last. Also in `public/`: `sw.js` (the service worker: lets the page be installed and keeps cover images), `manifest.webmanifest` and `icons/`. No framework and no build step |
 | `node-roon-api-master/` | Roon's base API library (a local dependency, required), with small patches: see its `LOCAL-CHANGES.md`. The other Roon API packages are pinned to exact commits in `package.json` |
-| `deploy/` | `package.ps1`, `stamp-site.ps1`, `install-ubuntu.sh`, `roon-web.service` |
+| `deploy/` | `package.ps1`, `stamp-site.ps1`, `deploy-local.ps1` (both of those, then copies the package to the NAS), `install-ubuntu.sh`, `roon-web.service` |
 | `tools/` | `make-icons.js` makes the app icons |
 | `test/` | Automated tests (see below), with `helpers/` (a fake Roon Core, a fake Deep Roon, and the simulated browser) |
 | `FEATURES.md`, `TROUBLESHOOTING.md`, `CHANGELOG.md` | The full feature list, install tips and fixes, and what changed |

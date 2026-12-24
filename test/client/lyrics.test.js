@@ -37,6 +37,21 @@ test("nothing is looked up until the lyrics are asked for; then they show in Up 
   assert.equal(c.callsTo("/api/lyrics").length, 1, "they're still here");
 });
 
+test("with Up next turned off the lyrics still show, and it stays hidden when they go", async (t) => {
+  const c = await open(t, () => timed, { storage: { "roonweb.upnext": "off" } });
+  const item = (id, title) => ({ queue_item_id: id, length: 200, image_key: null, two_line: { line1: title, line2: "The Testers" } });
+  c.push({ type: "queue", zone_id: "z1", items: [item(1, "Small Hours"), item(2, "Daybreak")] });
+  assert.equal(c.$("#nowPlaying .np-side").hidden, true);
+  toggle(c);
+  await c.until(() => c.$$("#lyLines .ly").length === 3);
+  assert.equal(c.$("#npLyrics").hidden, false);
+  at(c, 6);
+  assert.deepEqual(lit(c), ["First made-up line"]);
+  toggle(c);
+  assert.equal(c.$("#npLyrics").hidden, true);
+  assert.equal(c.$("#nowPlaying .np-side").hidden, true);
+});
+
 test("the line being sung is lit as the music goes on, and after a seek back", async (t) => {
   const c = await open(t);
   toggle(c);

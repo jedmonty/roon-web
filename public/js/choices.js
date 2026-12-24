@@ -73,6 +73,8 @@ const CHOICES = [
   { title: "Now Playing", rows: [
     { id: "npcover", name: "Cover size", options: [["0", "Full"], ["1", "Smaller"], ["2", "In the player bar"]], get: () => String(npCoverSize()), set: (v) => setNpCoverSize(Number(v)) },
     { id: "slideshow", name: "Photo slideshow", options: [["on", "Running"], ["off", "Paused"]], get: () => onOff(NowPlaying.slideshowOn), set: () => toggleSlideshow() },
+    { id: "upnext", name: "Up next", note: "The list of what plays next, beside the cover in a window more than 1100 pixels wide. Lyrics take its place while they’re showing.", options: ON_OFF,
+      get: () => onOff(NowPlaying.upNextOn), set: (v) => setUpNext(v === "on") },
     { id: "lyrics", name: "Lyrics", note: "Looked up on LRCLIB, which is sent each track’s title, artist, album and length", needs: () => External.on, options: ON_OFF, get: () => onOff(lsGet("roonweb.lyrics") === "on"), set: (v) => setLyrics(v === "on") },
     { id: "quiet", name: "Quiet mode", note: "Dims everything but the photos after 30 seconds", options: ON_OFF, get: () => onOff(NowPlaying.quietOn), set: () => toggleQuiet() },
   ] },

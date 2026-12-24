@@ -15,6 +15,7 @@ const NowPlaying = {
   artistCredits: {}, // photo link -> its credit line ("Photo: … · CC BY-SA 4.0 · Wikimedia Commons")
   artistPages: {},   // photo link -> where it came from (Commons file page, artist page on TheAudioDB / Deezer)
   slideshowOn: lsGet("roonweb.slideshow") !== "off",
+  upNextOn: lsGet("roonweb.upnext") !== "off", // the list of what's next, beside the cover: on unless turned off
   quietOn: lsGet("roonweb.quiet") === "on", // quiet mode (the dimming after 30 s): off unless chosen
 };
 
@@ -517,10 +518,15 @@ function renderNowPlaying() {
   loadNpHeart(tl);
   renderLyrics(); // lyrics.js
   patch($("#npQueue"), queueItemsHTML(items ? items.slice(1) : null, 40));
-  // Nothing after the playing track: hide Up next rather than show an empty box
-  // (it stays while the queue is still loading).
-  el.querySelector(".np-side").hidden = !!items && items.length <= 1;
+  // Turned off, or nothing after the playing track: hide Up next rather than show an
+  // empty box (it stays while the queue is still loading).
+  el.querySelector(".np-side").hidden = !NowPlaying.upNextOn || (!!items && items.length <= 1);
   updateSlideshow();
+}
+function setUpNext(on) {
+  NowPlaying.upNextOn = on;
+  lsSet("roonweb.upnext", on ? "on" : "off");
+  renderNowPlaying();
 }
 
 // The playing track's heart: beside its title (and at the top, for when the title is in the

@@ -117,7 +117,7 @@ test("the choices are grouped by what they're about, each once", async (t) => {
     ["Artists", "fav-artists wall-artists sideways-artists sort-artists order-artists hero-artist side-artist turns-artist art-artist blind-artist"],
     ["Composers", "fav-composers wall-composers sideways-composers"],
     ["Tracks", "fav-tracks wall-tracks sort-tracks order-tracks"],
-    ["Now Playing", "npcover slideshow lyrics quiet"],
+    ["Now Playing", "npcover slideshow upnext lyrics quiet"],
     ["Home and Genres", "arrange-home genreview sideways-genre genrephotos"],
   ]);
   assert.deepEqual(c.$$(".choice-group h4").map((e) => e.textContent), ["The list of albums", "An album’s page", "The list of artists", "An artist’s page"]);

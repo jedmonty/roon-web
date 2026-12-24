@@ -25,15 +25,20 @@ function keepList(id, ask, total, rows) {
 }
 const sameRows = (a, b) => JSON.stringify(withoutKeys(a)) === JSON.stringify(withoutKeys(b));
 
-// Do something with a row, once its key is there. A row that's gone from the list by then: nothing.
+const alikeRow = (row) => (x) => x.title === row.title && x.name === row.name && x.artist === row.artist && x.album === row.album;
+const goneFromList = (row) => toast(`“${clean(row.title || row.name || "")}” isn’t in the list any more`);
+// Do something with a row, once its key is there. (A menu's row can be one shown as it was last time, while
+// the list has come in since the menu opened.)
 function withKey(page, row, fn) {
-  if (!page || !page.kept || !row) return fn(row);
+  if (!page || !row || (!page.kept && (row.key !== undefined || row.item_key !== undefined))) return fn(row);
+  const go = () => {
+    const now = !page.kept && page.items && page.items.find(alikeRow(row));
+    if (now) return fn(now);
+    if (!page.kept && page.items && page.items.length) goneFromList(row);
+  };
+  if (!page.kept) return go();
   setBusy(true);
-  return Promise.resolve(page.kept).then(() => {
-    const alike = (x) => x.title === row.title && x.name === row.name && x.artist === row.artist && x.album === row.album;
-    const now = !page.kept && (page.items || []).find(alike);
-    return now ? fn(now) : undefined;
-  }).finally(() => setBusy(false));
+  return Promise.resolve(page.kept).then(go).finally(() => setBusy(false));
 }
 
 /* Composers: Roon's own list. */

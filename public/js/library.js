@@ -403,41 +403,49 @@ function renderFavourites(page) {
 const playFavourites = (body, done) => playVia("/api/favourites/play", body, (r) => toast(done, r.undo));
 const playTracks = (keys, mode, done) => playFavourites({ kind: "tracks", keys, mode }, done); // in this order
 function showFavAlbumActions(page, i, anchor) {
-  if (page.items[i]) withKey(page, page.items[i], (al) => albumMenu(anchor.isConnected ? anchor : view.querySelector(`[data-fav-more="${page.items.indexOf(al)}"]`) || view, al));
+  const al = page.items[i];
+  if (al) albumMenu(anchor, al, (go) => withKey(page, al, go));
 }
 // The … on an album's cover ({ key, title, artist }). Deep Roon plays it by its key; it has no
 // radio for an album, so that goes through Roon's own list (home.js).
-function albumMenu(anchor, al) {
-  actionMenu(anchor, al.title, albumEntries(al));
+// ready: calls back with the album once its key is there (kept-lists.js): the menu itself opens at once.
+function albumMenu(anchor, al, ready) {
+  actionMenu(anchor, al.title, albumEntries(al, ready));
 }
 // (also the listening mosaic's album card)
-const albumEntries = (al) => [
-  ...playModes(al.title, (mode, done) => playFavourites({ kind: "album", key: al.key, mode }, done)),
+const albumEntries = (al, ready = (go) => go(al)) => [
+  ...playModes(al.title, (mode, done) => ready((x) => playFavourites({ kind: "album", key: x.key, mode }, done))),
   { title: "Start Radio", run: () => startAlbumRadio(al.title, clean(al.artist || "")) },
 ];
 // most: how many tracks Play From Here goes on for.
 // What can be done with track i of a list: play it, play from it (with up to `most` after it), add
 // it next, queue it, add it to a playlist. For actionMenu, and the listening mosaic's track card.
-function favTrackEntries(page, i, most = 60) {
-  const t = page.items[i];
+// ready: calls back with the tracks and its place among them, once their keys are there. Only what's
+// picked waits for that: the menu opens at once.
+function favTrackEntries(page, i, most = 60, ready = null) {
+  const items = page.items, t = items[i];
   if (!t) return [];
-  const later = page.items.slice(i, i + most).map((x) => x.key);
-  const [now, ...adding] = playModes(t.title, (mode, done) => playTracks([t.key], mode, done));
+  const when = ready || ((go) => go(items, i));
+  const [now, ...adding] = playModes(t.title, (mode, done) => when((rows, k) => playTracks([rows[k].key], mode, done)));
   return [
     now,
-    ...(later.length > 1 ? [{ title: "Play From Here", icon: "playlist", run: () => playTracks(later, "now", `Playing from ${t.title}, ${later.length - 1} more queued`) }] : []),
+    ...(Math.min(most, items.length - i) > 1 ? [{ title: "Play From Here", icon: "playlist", run: () => when((rows, k) => {
+      const keys = rows.slice(k, k + most).map((x) => x.key);
+      return playTracks(keys, "now", `Playing from ${t.title}, ${keys.length - 1} more queued`);
+    }) }] : []),
     ...adding,
-    toPlaylistEntry({ key: t.key, title: t.title, artist: t.artist, album: t.album }),
+    { ...toPlaylistEntry(t), run: (menu) => when((rows, k) => { const { key, title, artist, album } = rows[k]; return toPlaylistEntry({ key, title, artist, album }).run(menu); }) },
   ];
 }
-// more: entries for the end of the menu
-function showFavTrackActions(page, i, anchor, most = 60, more = []) {
+// more: entries for the end of the menu. ready: as in favTrackEntries; else for the page's own rows
+function showFavTrackActions(page, i, anchor, most = 60, more = [], ready = null) {
   const t = page.items[i];
   if (!t) return;
-  withKey(page, t, (now) => { // (as it was last time: once its key is there, and at its place then)
-    const at = page.items.indexOf(now), row = anchor.isConnected ? anchor : view.querySelector(`[data-fav-track="${at}"]`) || view;
-    actionMenu(row, now.title, [...favTrackEntries(page, at, most), ...more]);
+  const own = (go) => withKey(page, t, (now) => {
+    const k = (page.items || []).indexOf(now);
+    return k < 0 ? go([now], 0) : go(page.items, k); // (on its own when the list is another one by now)
   });
+  actionMenu(anchor, t.title, [...favTrackEntries(page, i, most, ready || own), ...more]);
 }
 
 setInterval(() => {

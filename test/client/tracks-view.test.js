@@ -700,3 +700,46 @@ test("from a shelf to the album or the artist: at the end of the track's menu, a
   await c.until(() => items().length);
   assert.ok(!items().some((b) => /Go to/.test(b.textContent)), "the table's rows have links of their own");
 });
+
+test("on a page shown as it was last time a menu opens at once; what's picked waits for its key, but not for the plays to be counted", async (t) => {
+  let hold = null, counted = true;
+  const c = await bootLib(t, { routes: { "GET /api/favourites": async (req) => {
+    if (hold) await hold.done;
+    const { sort, asc } = req.query, out = LIB.map((x) => ({ ...x, key: hold ? `new-${x.key}` : x.key, ...(counted ? {} : { plays: null, last_played: null }) }));
+    if (sort === "most_played" && asc === "1") out.reverse();
+    const at = Number(req.query.offset || 0);
+    return { total: out.length, rows: out.slice(at, at + 100), counted, counting: !counted };
+  } } });
+  await c.until(() => c.$$(".tshelves:not(.waiting) .tshelf").length === 3);
+  const items = () => c.$$("#popover .menu-item"), item = (n) => items().find((b) => b.textContent.startsWith(n)), played = () => c.callsTo("/api/favourites/play").map((q) => q.body.keys);
+  const again = async () => {
+    c.run("openNav('home')");
+    await c.tick(20);
+    hold = {};
+    hold.done = new Promise((r) => { hold.go = r; });
+    c.run("openNav('tracks')");
+  };
+  counted = false;
+  await again();
+  c.click('[data-action="tshelf-open"][data-shelf="most"][data-i="1"]');
+  assert.ok(item("Go to Album"), "open straight away");
+  c.click(item("Play Now"));
+  await c.tick(20);
+  assert.equal(played().length, 0, "no key yet");
+  hold.go();
+  await c.until(() => played().length === 1);
+  assert.deepEqual(played()[0], ["new-k1"]);
+  c.click('[data-action="tshelf-play"][data-shelf="most"]');
+  await c.until(() => played().length === 2);
+  assert.equal(played()[1].length, 16);
+
+  // A row's: opened before the list is in, picked after
+  await again();
+  c.click(c.$$(".frow")[2]);
+  assert.ok(item("Play From Here"), "open straight away");
+  hold.go();
+  await c.until(() => !c.run("!!cur().kept"));
+  c.click(item("Play From Here"));
+  await c.until(() => played().length === 3);
+  assert.deepEqual(played()[2].slice(0, 2), ["new-k2", "new-k3"]);
+});

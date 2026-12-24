@@ -234,9 +234,9 @@ const tracksSorted = (page, sort, asc, offset = 0) => api(`/api/favourites?${lis
 async function mostPlayed(page) {
   const sig = shelvesSig(page);
   if (!page.most || page.most.sig !== sig) {
-    const read = Promise.all([0, 100].map((at) => tracksSorted(page, "most_played", false, at).catch(() => ({ rows: [] }))))
-      .then((parts) => parts.flatMap((p) => p.rows || []).filter((t) => t.plays > 0).sort((a, b) => b.plays - a.plays));
-    page.most = { sig, read };
+    const most = page.most = { sig, all: [] }; // all: also those without a count yet
+    most.read = Promise.all([0, 100].map((at) => tracksSorted(page, "most_played", false, at).catch(() => ({ rows: [] }))))
+      .then((parts) => (most.all = parts.flatMap((p) => p.rows || [])).filter((t) => t.plays > 0).sort((a, b) => b.plays - a.plays));
   }
   return page.most.read;
 }
@@ -251,10 +251,11 @@ const TRACK_SHELVES = [
   { id: "lately", title: "Not played lately", note: "Played often, but not in the last three months" },
   { id: "never", title: "Never played", note: "A new pick each day" },
 ];
-// The shelves, or while the plays aren't counted yet, whether they will be: { counting }
+// The shelves, or while the plays aren't counted yet, whether they will be: { counting, rows: the tracks read }
 async function readShelves(page) {
-  const [most, least] = await Promise.all([mostPlayed(page), tracksSorted(page, "most_played", true).catch(() => ({ rows: [] }))]);
-  if (least.counted === false) return { counting: least.counting !== false };
+  const reading = mostPlayed(page), read = page.most;
+  const [most, least] = await Promise.all([reading, tracksSorted(page, "most_played", true).catch(() => ({ rows: [] }))]);
+  if (least.counted === false) return { counting: least.counting !== false, rows: [...read.all, ...(least.rows || [])] };
   const old = Date.now() - SHELF.lately;
   const rows = {
     most: most.slice(0, SHELF.size),
@@ -316,6 +317,8 @@ async function fillTrackShelves(page) {
   if (page.shelves !== sh) return;
   if (!Array.isArray(shelves)) { // not counted yet: ask again
     sh.read = page.most = null;
+    if (sh.kept) giveKeys(sh.list, shelves.rows);
+    sh.keyed = true;
     sh.never = !shelves.counting; // they can't be, for now
     if (sh.never && !sh.list && box()) draw("", false);
     setTimeout(() => { if (page.shelves === sh && !sh.read) fillTrackShelves(page); }, SHELF.recount);
@@ -326,20 +329,29 @@ async function fillTrackShelves(page) {
   if (!page.only) keepList("tshelves", sig, shelves.length, shelves.map((s) => ({ ...s, rows: withoutKeys(s.rows) })));
   if (box()) draw(trackShelvesHTML(shelves), false);
 }
-const shelfOf = (a) => { const page = cur(), s = page && page.shelves && (page.shelves.list || []).find((x) => x.id === a.dataset.shelf); return s ? s.rows : []; };
-// Do something with a shelf's tracks, once their keys are there
-async function withShelf(a, fn) {
-  const page = cur(), sh = page && page.shelves;
-  if (!sh || !sh.kept) return fn(shelfOf(a), Number(a.dataset.i));
-  const t = shelfOf(a)[Number(a.dataset.i)], id = a.dataset.shelf;
-  setBusy(true);
-  try {
-    await page.kept;
-    await sh.read;
-  } finally { setBusy(false); }
-  if (sh.kept || cur() !== page) return;
-  const rows = (sh.list.find((x) => x.id === id) || { rows: [] }).rows;
-  fn(rows, t ? rows.findIndex((x) => x.title === t.title && x.artist === t.artist && x.album === t.album) : -1);
+// Shelves as they were last time, while the plays aren't counted yet: their tracks can be played all the
+// same, those that are among the ones read
+function giveKeys(shelves, rows) {
+  const name = (t) => JSON.stringify([t.title, t.artist, t.album]), keys = new Map(rows.map((t) => [name(t), t.key]));
+  for (const s of shelves) for (const t of s.rows) t.key = keys.get(name(t));
+}
+const shelfRows = (page, id) => { const s = page && page.shelves && (page.shelves.list || []).find((x) => x.id === id); return s ? s.rows : []; };
+const shelfOf = (a) => shelfRows(cur(), a.dataset.shelf);
+// Do something with a shelf's tracks (fn(rows, i)), once their keys are there. t: the one it's about
+async function withShelf(page, id, t, fn) {
+  const sh = page.shelves;
+  if (sh.kept && !sh.keyed) { // as it was last time: until it's been read
+    setBusy(true);
+    try {
+      await page.kept;
+      await sh.read;
+    } finally { setBusy(false); }
+    if (cur() !== page) return;
+  }
+  const rows = shelfRows(page, id).filter((x) => x.key !== undefined), i = t ? rows.findIndex(alikeRow(t)) : 0;
+  if (i >= 0 && rows.length) return fn(rows, i);
+  if (t && t.key !== undefined) return fn([t], 0); // (another shelf by now)
+  if (t) goneFromList(t);
 }
 ACTIONS["tshelf-fold"] = (a) => {
   const id = a.dataset.shelf, open = !shelfOpen(id), section = a.closest(".tshelf");
@@ -348,15 +360,20 @@ ACTIONS["tshelf-fold"] = (a) => {
   section.classList.toggle("closed", !open);
   section.querySelector(".tstrip").hidden = !open;
 };
-const isShownIn = (a) => (a.isConnected ? a : view.querySelector(`[data-action="${a.dataset.action}"][data-shelf="${a.dataset.shelf}"][data-i="${a.dataset.i}"]`) || view);
 // Its album's page, and that of each artist it credits
 const goToEntries = (t) => [
   ...(clean(t.album || "") ? [{ title: "Go to Album", sub: clean(t.album), icon: "album", run: () => openAlbumByName(clean(t.album), albumBy(t.album_artist || t.artist || "")) }] : []),
   ...splitArtists(t.artist || "").filter((name) => !isVarious(name)).map((name) => ({ title: "Go to Artist", sub: name, icon: "artist", run: () => openArtistByName(name) })),
 ];
-ACTIONS["tshelf-open"] = (a) => withShelf(a, (items, i) => { if (items[i]) showFavTrackActions({ items }, i, isShownIn(a), SHELF.size, goToEntries(items[i])); });
-ACTIONS["tshelf-quick"] = (a) => withShelf(a, (rows, i) => { const t = rows[i]; if (t) playTracks([t.key], "now", `Playing ${clean(t.title)}`); });
+ACTIONS["tshelf-open"] = (a) => {
+  const page = cur(), id = a.dataset.shelf, items = shelfOf(a), i = Number(a.dataset.i), t = items[i];
+  if (t) showFavTrackActions({ items }, i, a, SHELF.size, goToEntries(t), (go) => withShelf(page, id, t, go));
+};
+ACTIONS["tshelf-quick"] = (a) => {
+  const t = shelfOf(a)[Number(a.dataset.i)];
+  if (t) withShelf(cur(), a.dataset.shelf, t, (rows, i) => playTracks([rows[i].key], "now", `Playing ${clean(t.title)}`));
+};
 ACTIONS["tshelf-play"] = (a) => {
   const title = a.closest(".shelf").querySelector(".tshelf-title").textContent;
-  withShelf(a, (rows) => { if (rows.length) playTracks(rows.map((t) => t.key), "now", `Playing ${title}: ${rows.length} tracks`); });
+  withShelf(cur(), a.dataset.shelf, null, (rows) => playTracks(rows.map((t) => t.key), "now", `Playing ${title}: ${rows.length} tracks`));
 };

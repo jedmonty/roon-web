@@ -263,7 +263,7 @@ function renderActivity() {
       ${stripNavHTML("activity-scroll")}
     </div>
     <div class="strip" id="activityStrip">${items.length ? items.map((a, i) => stripCard({
-      src: thumb(a.image_src, 320), title: a.title, links: artistLinks(a.artist || ""),
+      src: thumb(a.image_src, 320), title: a.title, titleAttrs: albumAttrs(a.title, a.artist || ""), links: artistLinks(a.artist || ""),
       kicker: tab === "played" ? (timeAgo(a.at) ? `Played ${timeAgo(a.at)}` : "") : [a.year, a.format].filter(Boolean).join(" · "),
       attrs: `data-action="activity-open" data-i="${i}"`,
       play: a.key ? `data-action="play-album" data-key="${esc(a.key)}" data-title="${esc(a.title)}"` : "",

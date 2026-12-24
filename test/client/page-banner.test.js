@@ -422,6 +422,57 @@ test("an album's large cover takes turns with a mosaic of its other pictures", a
   assert.match(box(c).querySelector("img").getAttribute("src"), /^\/api\/image\/r\?/);
 });
 
+// An album with these artists on its tracks
+const albumBySeveral = (by, artists) => `S.stack = [{ kind: "home" }, makePage({ list: { title: "Night Songs", subtitle: ${JSON.stringify(by)}, count: ${artists.length}, level: 3, image_key: "r" },
+  items: ${JSON.stringify(artists.map((a, i) => ({ title: `${i + 1}. Song`, subtitle: a, hint: "action_list", item_key: `t${i}` })))} }, { hierarchy: "browse" })]; render();`;
+const theirRoutes = (calls) => ({ ...routes,
+  "/api/deep/artist-photos": (req) => { const names = req.all("name"); calls.push(names); return { artists: names.map((name) => (name === "Nobody" ? { name, found: false, image_src: null } : { name, found: true, image_src: `/api/dimage/${name.toLowerCase()}` })) }; },
+  "/api/artist-images/largest": (req) => ({ photos: [1, 2, 3].map((n) => ({ url: `https://p/${req.query.name}${n}.jpg`, credit: "Deezer", page: "https://p/about", width: 900, height: 900 })) }) });
+
+test("a compilation's mosaic has photos of its artists: Roon's own, then two each from outside, and everyone gets a turn", async (t) => {
+  const calls = [];
+  const c = await bootClient({ zones: [makeZone()], routes: { ...theirRoutes(calls), "/api/album-images": () => ({ photos: [{ url: "https://p/back.jpg", credit: "Back", page: null, width: 900, height: 900 }] }) } });
+  t.after(c.close);
+  c.run(loadPictures);
+  const all = ["Ann", "Bo", "Cy", "Di", "Ed", "Flo", "Gus", "Hal", "Ida", "Jo"];
+  c.run(albumBySeveral("Various Artists", [...all, "Ann / Bo", "Nobody"]));
+  await c.until(() => c.run("cur().photos && cur().photos.length") === 1 + all.length * 3);
+  assert.deepEqual(calls.map((x) => x.length), [6, 5], "each once, a few at a time");
+  assert.equal(calls[0][0], "Ann", "those on most tracks first");
+  assert.deepEqual(asksFor(c).map((x) => x.query.name || new URL(x.path, "http://x").searchParams.get("name")).sort(), all, "not one Roon doesn't know");
+  const seen = new Set();
+  for (let i = 0; i < 12 && seen.size < all.length; i++) {
+    await turn(c);
+    const here = c.run("cur().showing && cur().showing.tiles.map((x) => x.photo.artist || '').join()");
+    if (here) { const who = here.split(","); assert.equal(new Set(who).size, who.length, "no one twice in a mosaic"); who.forEach((n) => n && seen.add(n)); }
+  }
+  assert.deepEqual([...seen].sort(), all);
+  c.run("cur().photos = cur().photos.filter((p) => p.roon); cur().mosaic = null");
+  await turn(c);
+  if (!tiles(c).length && !c.$(".side-cover-box:not(.off) .photo-mosaic")) await turn(c);
+  const btn = c.$(".side-cover-box:not(.off) .photo-mosaic button");
+  assert.equal(btn.dataset.action, "open-artist");
+  assert.equal(btn.querySelector(".side-credit").textContent, btn.dataset.name);
+});
+
+test("an album's artists' photos: from three artists on, and not when the large cover doesn't change", async (t) => {
+  const calls = [];
+  const c = await bootClient({ zones: [makeZone()], routes: theirRoutes(calls) });
+  t.after(c.close);
+  c.run(loadPictures);
+  c.run(albumBySeveral("Ann", ["Ann", "Ann / Bo", "Ann"]));
+  await settle(60);
+  c.run("SidePhotos.on = { artist: true, album: false }");
+  c.run(albumBySeveral("Ann", ["Ann", "Ann / Bo", "Ann / Cy"]));
+  await settle(60);
+  assert.deepEqual(calls, []);
+  c.run("SidePhotos.on = { artist: true, album: true }");
+  c.run(albumBySeveral("Ann", ["Ann", "Ann / Bo", "Ann / Cy"]));
+  await c.until(() => calls.length);
+  assert.deepEqual(calls, [["Ann", "Bo", "Cy"]]);
+  await c.until(() => c.run("!!cur().mosaic"), "a mosaic without any pictures of the album itself");
+});
+
 // jsdom has no layout: the room beside the list is given
 const room = (w, h) => `photoRoom = () => ({ w: ${w}, h: ${h} }); document.querySelector(".page").style.setProperty("--shape", "1"); document.querySelector(".side-cover-box img").dispatchEvent(new Event("load"));`;
 const hasRoon = (c) => tiles(c).some((a) => /^\/api\/image\/b\?w=1500/.test(a.querySelector("img").getAttribute("src")));

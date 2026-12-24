@@ -77,7 +77,7 @@ async function bootClient(o = {}) {
     const u = new URL(url, w.location.href);
     const method = (opts.method || "GET").toUpperCase();
     const body = opts.body ? JSON.parse(opts.body) : undefined;
-    const req = { method, host: u.host, path: u.pathname, query: Object.fromEntries(u.searchParams), body, headers: opts.headers || {} };
+    const req = { method, host: u.host, path: u.pathname, query: Object.fromEntries(u.searchParams), all: (name) => u.searchParams.getAll(name), body, headers: opts.headers || {} };
     calls.push(req);
     const handler = routes[`${method} ${u.pathname}`] || routes[u.pathname]
       || Object.entries(routes).find(([k]) => k.endsWith("*") && `${method} ${u.pathname}`.startsWith(k.slice(0, -1)))?.[1];

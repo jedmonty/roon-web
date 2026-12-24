@@ -18,8 +18,9 @@ const isAbout = (r, artist) => !!r.matched && same(r.matched.artist || "", artis
 // and tracks and gives 30 in all, so the right one can be missing: when none is
 // an exact match, it's asked once more for that kind only. `nearly` is a looser
 // match to settle for when neither search has an exact one.
-async function findHit(kind, query, exact, nearly = () => false) {
-  const search = async (args) => ((await deep.call("roon_search", { query, ...args })).rows || []).filter((r) => r.kind === kind);
+// `low`: in the background lane, for what no one is waiting for.
+async function findHit(kind, query, exact, nearly = () => false, { low = false } = {}) {
+  const search = async (args) => ((await (low ? deep.callLow : deep.call).call(deep, "roon_search", { query, ...args })).rows || []).filter((r) => r.kind === kind);
   const first = await search({});
   const hit = first.find(exact);
   if (hit) return hit;
@@ -65,6 +66,23 @@ router.get("/api/deep/artist", wrap(async (req, res) => {
   res.json(await artistInfo(name));
 }));
 
+// Roon's own photos of some artists (?name=…&name=…), for the mosaic of an album by several: `found` is
+// false for one Roon doesn't know, and left out when it couldn't be asked.
+const artistPhoto = (name) => deep.cached(`artistphoto:${name.toLowerCase()}`, 86400000, async () => {
+  const hit = await findHit("artist", name, (r) => same(r.name, name), undefined, { low: true });
+  return { found: !!hit, image_src: hit ? dimg(hit.image) : null };
+}, { background: true });
+router.get("/api/deep/artist-photos", wrap(async (req, res) => {
+  const names = [].concat(req.query.name || []).map((n) => String(n).slice(0, 300).trim()).filter(Boolean).slice(0, 10);
+  const artists = [];
+  for (const name of names) {
+    let got = {};
+    if (deep.ready) try { got = await artistPhoto(name); } catch { /* not known */ }
+    artists.push({ name, ...got });
+  }
+  res.json({ artists });
+}));
+
 router.get("/api/deep/album", wrap(async (req, res) => {
   const title = asked(req, "title");
   const artist = asked(req, "artist");
@@ -84,7 +102,7 @@ router.get("/api/deep/album", wrap(async (req, res) => {
     let tracks = [];
     try {
       const al = await deep.call("roon_album", { key: hit.key });
-      tracks = (al.tracks || []).map((t) => ({ key: t.key || null, disc: t.disc || 1, n: t.n == null ? null : t.n, title: t.title, length: t.length || null }));
+      tracks = (al.tracks || []).map((t) => ({ key: t.key || null, disc: t.disc || 1, n: t.n == null ? null : t.n, title: t.title, artist: t.track_artist || null, length: t.length || null }));
     } catch { /* no track details: the columns stay empty */ }
     return {
       found: true,

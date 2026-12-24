@@ -4,7 +4,7 @@
 // a mosaic of others, about the size and shape of Roon's, and back again; each mosaic is a
 // new pick. The connector finds and measures them: for an artist, photos from the sources Now
 // Playing's slideshow uses; for an album, scans of its editions (other covers, the back, discs,
-// posters, some of the booklet).
+// posters, some of the booklet), and for one by several artists (a compilation) photos of each of them too.
 // The 10 seconds count from when a picture appears. One that isn't ready by then comes as
 // soon as it is, and still gets its full time.
 // Where Roon's picture alone would leave much of the height empty (a narrow side, or a wide photo:
@@ -26,6 +26,8 @@ const SidePhotos = {
   enough: 2 / 3,  // of the height: less than this and Roon's picture gets company
   smallest: 130,  // pixels: no picture in a mosaic much narrower or lower
   tries: 400,     // arrangements to choose from
+  several: 3,     // artists on an album's tracks: from here on it gets their photos too
+  each: 2,        // photos of each from outside, besides Roon's own
   timer: null,
   heldAt: -1e9,
 };
@@ -54,6 +56,7 @@ async function rotatePhotos(page) {
   const kind = sideKind(page);
   if (!mayTurn(page)) return;
   if (!view.querySelector(".side-cover-box:not(.off) .photo-mosaic")) page.showing = null; // (drawn anew)
+  if (kind === "album") findTheirPhotos(page); // they join the others as they're found
   if (page.photos === null) return;
   if (page.photos) page.quick = true;
   else {
@@ -69,8 +72,8 @@ async function rotatePhotos(page) {
       await new Promise((done) => setTimeout(done, SidePhotos.after[kind]));
       if (cur() === page) await ask("");
     }
-    page.photos = found && found.filter((p) => p.url);
-    if (!found || cur() !== page) return;
+    page.photos = found ? [...found.filter((p) => p.url), ...(page.photos || [])] : page.photos || undefined; // (its artists' may be there already)
+    if (!page.photos || cur() !== page) return;
   }
   if (!page.photos.length) return;
   if (!page.mosaic) page.mosaic = makeMosaic(page);
@@ -78,6 +81,67 @@ async function rotatePhotos(page) {
   await appeared(box);
   if (cur() === page && box.isConnected) turnAfter(page, page.quick && wantsCompany() && !page.showing ? 0 : box.shownAt + SidePhotos.every - performance.now());
 }
+/* ---------- photos of everyone on an album by several artists ---------- */
+
+// Who's on the album: the artists of its tracks, those on most of them first
+function artistsOnAlbum(page) {
+  const count = new Map(), names = new Map();
+  const add = (text) => splitArtists(text || "").forEach((n) => {
+    const k = n.toLowerCase();
+    if (!isVarious(n)) { names.set(k, names.get(k) || n); count.set(k, (count.get(k) || 0) + 1); }
+  });
+  page.items.forEach((it) => { if (TRACK_NUM.test(clean(it.title))) add(it.subtitle); });
+  ((page.deep && page.deep.tracks) || []).forEach((t) => add(t.artist)); // also those of rows not loaded yet
+  if (names.size < SidePhotos.several && !isVarious(page.list.subtitle || "")) return [];
+  return [...names.keys()].sort((a, b) => count.get(b) - count.get(a)).map((k) => names.get(k));
+}
+// Roon's own photo of each first (a few artists at a time), then more from outside, an artist at a time.
+// Only while the page is open with its large picture showing: it goes on where it was on coming back.
+async function findTheirPhotos(page) {
+  if (page.finding || !artistsOnAlbum(page).length) return;
+  page.finding = true;
+  const asked = page.askedOf = page.askedOf || new Set(), more = page.moreOf = page.moreOf || [];
+  const join = (photos) => {
+    if (!photos.length) return;
+    const few = (page.photos || []).filter((p) => p.artist).length < SidePhotos.most;
+    page.photos = [...(page.photos || []), ...photos];
+    if (few) page.mosaic = null; // the next one was got ready without them
+    if (cur() === page && !page.mosaic) rotatePhotos(page);
+  };
+  try {
+    await new Promise((done) => setTimeout(done, SidePhotos.after.album));
+    while (mayTurn(page)) {
+      const names = artistsOnAlbum(page).filter((n) => !asked.has(n)).slice(0, 6);
+      if (names.length) {
+        names.forEach((n) => asked.add(n));
+        let rows = names.map((name) => ({ name }));
+        try { rows = (await api(`/api/deep/artist-photos?${new URLSearchParams(names.map((n) => ["name", n]))}`)).artists; } catch { /* from outside, then */ }
+        more.push(...rows.filter((r) => r.found !== false)); // a name Roon doesn't know may be a part of one
+        join(rows.filter((r) => r.image_src).map((r) => ({ url: thumb(r.image_src, 1280), artist: r.name, credit: r.name, roon: true })));
+      } else if (more.length) {
+        const { name, image_src } = more.shift();
+        let found = [];
+        try { found = (await api(`/api/artist-images/largest?${new URLSearchParams({ name, key: (image_src || "").split("/").pop() })}`)).photos || []; } catch { /* without */ }
+        join(found.filter((p) => p.url).slice(0, SidePhotos.each).map((p) => ({ ...p, artist: name, credit: [name, p.credit].filter(Boolean).join(" · ") })));
+      } else break;
+    }
+  } finally { page.finding = false; }
+}
+// Which photos to pick from: any, in random order; with an album's artists among them, whoever has been
+// seen least comes first, so that everyone gets a turn (the album's own pictures count as one of them),
+// and second photos of anyone only after a first of all.
+function pickPhotos(photos) {
+  const mixed = inRandomOrder(photos);
+  if (!photos.some((p) => p.artist)) return mixed;
+  const seen = new Map(), had = new Map();
+  photos.forEach((p) => seen.set(p.artist, (seen.get(p.artist) || 0) + (p.seen || 0)));
+  return mixed.sort((a, b) => (a.seen || 0) - (b.seen || 0)).map((photo) => {
+    const nth = had.get(photo.artist) || 0;
+    had.set(photo.artist, nth + 1);
+    return { photo, nth, seen: seen.get(photo.artist) };
+  }).sort((a, b) => a.nth - b.nth || a.seen - b.seen).map((x) => x.photo);
+}
+
 function turnAfter(page, ms, now) {
   clearTimeout(SidePhotos.timer);
   SidePhotos.timer = setTimeout(() => nextPhoto(page, now), Math.max(0, ms));
@@ -132,6 +196,7 @@ async function nextPhoto(page, now = false) {
       await drawn(all);
       if (cur() !== page || !stack.isConnected) return;
       page.showing = next;
+      next.tiles.forEach((t) => { t.photo.seen = (t.photo.seen || 0) + 1; });
       showPhoto(stack, all, next.shape);
       page.mosaic = makeMosaic(page); // the next one, ready in time
     }
@@ -224,7 +289,7 @@ async function makeMosaic(page) {
   const roon = page.roonPhoto;
   if (!roon) return null; // nothing to take turns with
   while (page.photos.length) {
-    const some = inRandomOrder(page.photos).slice(0, SidePhotos.most + 1);
+    const some = pickPhotos(page.photos).slice(0, SidePhotos.most + 1);
     await enoughLoaded(some);
     page.photos = page.photos.filter((p) => !p.dead);
     const ready = some.filter((p) => p.im);
@@ -265,10 +330,11 @@ function mosaicElement({ tiles }) {
   all.className = `photo-mosaic${tiles.length === 1 ? " one" : ""}`;
   const pct = (n) => `${(n * 100).toFixed(3)}%`;
   for (const { photo, x, y, w, h } of tiles) {
-    const a = document.createElement("a");
+    const a = document.createElement(photo.roon ? "button" : "a");
     Object.assign(a.style, { left: pct(x), top: pct(y), width: pct(w), height: pct(h) });
     const credit = [photo.credit, photo.im.naturalWidth && `${photo.im.naturalWidth}×${photo.im.naturalHeight}`].filter(Boolean).join(" · ");
     a.title = credit;
+    if (photo.roon) { a.dataset.action = "open-artist"; a.dataset.name = photo.artist; a.title = `Go to ${photo.artist}`; } // Roon's photo of one of an album's artists
     if (/^https:\/\//.test(photo.page || "")) { a.href = photo.page; a.target = "_blank"; a.rel = "noopener noreferrer"; a.setAttribute("aria-label", `${credit}: open the original`); }
     a.append(photo.im.cloneNode()); // a copy: the mosaic before may still be fading out with it
     if (photo.credit) a.insertAdjacentHTML("beforeend", `<span class="side-credit"><span>${esc(photo.credit)}</span>${a.href ? icon("external") : ""}</span>`);

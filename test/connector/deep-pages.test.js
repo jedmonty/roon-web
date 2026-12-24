@@ -7,7 +7,7 @@ const { startServer, stopServer, stubDeep, api, srv } = require("../helpers/serv
 
 let env;
 const tools = {
-  roon_search: () => ({ rows: [{ kind: "album", key: "a1", title: "Rumours", artist: "Fleetwood Mac", year: 1977 }] }),
+  roon_search: (a) => ({ rows: a.query === "Nina Vale" ? [{ kind: "artist", name: "Nina Vale Trio", image: "p0" }, { kind: "artist", name: "Nina Vale", image: "p1" }] : [{ kind: "album", key: "a1", title: "Rumours", artist: "Fleetwood Mac", year: 1977 }] }),
   roon_review: () => { throw new Error("no review"); },
   roon_album: (a) => ({ tracks: a.key === "a1" ? [
     { key: "t1", n: 1, title: "Second Hand News", length: "2:43" },
@@ -235,4 +235,11 @@ test("a biography and a review are asked for and given whole, however long", asy
   const album = (await api(env.base, "/api/deep/album?title=Long%20Album&artist=Long%20Story")).body;
   assert.equal(album.review.text, long);
   assert.deepEqual(asked, [{ key: "77" }, { key: "78" }]);
+});
+
+test("photos of an album's artists: Roon's own, and which names Roon doesn't know", async () => {
+  const r = (await api(env.base, "/api/deep/artist-photos?name=Nina%20Vale&name=Nobody")).body;
+  assert.deepEqual(r.artists, [{ name: "Nina Vale", found: true, image_src: "/api/dimage/p1" }, { name: "Nobody", found: false, image_src: null }]);
+  assert.deepEqual((await api(env.base, "/api/deep/artist-photos?name=Nina%20Vale")).body.artists.length, 1, "a single name");
+  assert.deepEqual((await api(env.base, "/api/deep/artist-photos")).body.artists, []);
 });

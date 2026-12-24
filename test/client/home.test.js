@@ -40,11 +40,11 @@ test("Recent activity switches between Played and Added", async (t) => {
   t.after(c.close);
   await c.until(() => !c.$("#activitySec").hidden && c.$(".strip-card"));
   assert.equal(c.text(".panel-tabs .ptab.on"), "Played");
-  assert.equal(c.text(".strip-card .card-title"), "Rumours");
+  assert.equal(c.text("#activityStrip .title-link"), "Rumours");
   assert.match(c.text(".strip-card .kicker"), /^Played /);
   c.click('[data-action="activity-tab"][data-tab="added"]');
   assert.equal(c.text(".panel-tabs .ptab.on"), "Added");
-  assert.equal(c.text(".strip-card .card-title"), "Hounds of Love");
+  assert.equal(c.text("#activityStrip .title-link"), "Hounds of Love");
   assert.equal(c.text(".strip-card .kicker"), "1985 · FLAC 44/16");
   // The menu is for the album of the tab that shows
   c.click(".strip-card");

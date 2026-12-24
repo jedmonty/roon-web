@@ -651,3 +651,27 @@ test("Plays and Last played start with the most and the latest; a second click r
     }
   }
 });
+
+test("while the plays are being counted the page says so, without \"Never played\"; they fill in by themselves once counted", async (t) => {
+  let state = { counted: false, counting: true };
+  const c = await bootLib(t, {
+    setup: "SHELF.recount = 40", storage: { "roonweb.sort.tracks": '{"by":"most_played","asc":false}' },
+    routes: { "GET /api/favourites": (req) => {
+      const out = LIB.map((x) => (state.counted ? x : { ...x, plays: null, last_played: null })), at = Number(req.query.offset || 0);
+      return { total: out.length, rows: out.slice(at, at + 25), ...state };
+    } },
+  });
+  assert.match(c.text(".page-sub"), /40 tracks · counting your plays…/);
+  assert.equal(c.$$(".fsec").length, 0);
+  assert.equal(c.$(".frow .f-plays").textContent, "");
+  c.run("loadFavourites(cur(), false)"); // scrolled on: both blocks are counted later
+  await c.until(() => c.$$(".frow").length === 40);
+  state = { counted: false, counting: false, count_error: "history is down" };
+  await c.until(() => /couldn’t count your plays: history is down/.test(c.text(".page-sub")));
+  state = { counted: true };
+  await c.until(() => c.$(".frow .f-plays").textContent === "30");
+  assert.equal(c.text(".page-sub").trim(), "40 tracks");
+  assert.equal(c.$$(".frow .f-plays")[28].textContent, "2");
+  assert.ok(c.$$(".fsec").length > 1);
+  assert.equal(JSON.parse(c.window.localStorage.getItem("roonweb.lastlist.tracks")).rows[0].plays, 30, "kept with them");
+});

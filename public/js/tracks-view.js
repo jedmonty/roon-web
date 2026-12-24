@@ -70,8 +70,8 @@ function playedWhen(ms, now = new Date()) {
 }
 const TRACK_SECTION = {
   released: (t) => (t.year ? String(t.year) : "No year"),
-  last_played: (t) => playedWhen(t.last_played),
-  most_played: (t) => playsBand(t.plays),
+  last_played: (t) => (t.plays == null ? null : playedWhen(t.last_played)), // (not counted yet: no heading)
+  most_played: (t) => (t.plays == null ? null : playsBand(t.plays)),
 };
 // For each row, the heading that starts there (or null): where its letter, year, time or plays differ
 // from the rows before it. By name, which letter a title is under is worked out from the titles
@@ -166,6 +166,43 @@ function markPlayingTracks() {
     const name = r.querySelector(".f-name"), album = r.querySelector(".f-album");
     r.classList.toggle("playing", !!(np && name && isPlayingTrack({ title: name.textContent, album: album ? album.textContent : "" }, np)));
   });
+}
+
+/* ---------- plays not counted yet ----------
+   After it starts, the connector reads Roon's whole play history before it knows any plays; Roon sorts by
+   them all the same. Until then the page says so (page.uncounted), and the columns fill in once it's done. */
+
+const uncountedText = (page) => (!page.uncounted ? "" : page.uncounted.error ? ` · couldn’t count your plays: ${page.uncounted.error}` : " · counting your plays…");
+function waitForPlays(page) {
+  if (!page.uncounted || page.recount) return;
+  page.recount = setTimeout(async () => {
+    const gen = page.gen || 0;
+    try {
+      if (cur() === page && page.items && !page.loading && !page.kept) await countRows(page);
+    } catch { /* asked again */ }
+    page.recount = null;
+    if (cur() !== page) return; // (drawn when they're back, and waited for again)
+    if (page.uncounted || gen !== (page.gen || 0)) return waitForPlays(page);
+    keepScroll(() => renderFavourites(page));
+  }, SHELF.recount);
+}
+// Read the rows shown again, for their plays
+async function countRows(page) {
+  const gen = page.gen || 0, now = new Map();
+  for (let at = 0; at < page.items.length;) {
+    const r = await api(`/api/favourites?${listQuery(page, { offset: page.start + at, ahead: "0" })}`);
+    if (gen !== (page.gen || 0) || cur() !== page) return;
+    if (r.counted === false) {
+      page.uncounted = { error: r.counting === false ? r.count_error : null };
+      return sayListed(page);
+    }
+    if (!r.rows.length) break;
+    for (const x of r.rows) now.set(x.key, x);
+    at += r.rows.length;
+  }
+  for (const t of page.items) { const x = now.get(t.key); if (x) Object.assign(t, { plays: x.plays, last_played: x.last_played, year: x.year }); }
+  page.uncounted = null;
+  if (!page.only && !page.q && !page.start) keepList("tracks", String(listQuery(page)), page.total, page.items.slice(0, 100));
 }
 
 /* ---------- Play and Shuffle ---------- */

@@ -258,6 +258,7 @@ async function loadFavourites(page, reset) {
     const showing = page.kept && r.total === page.total && sameRows(r.rows, page.items);
     page.kept = null;
     page.total = r.total;
+    if (page.favKind === "tracks") page.uncounted = r.counted === false ? { error: r.counting === false ? r.count_error : null } : page.uncounted && !reset ? page.uncounted : null;
     if (reset || !page.items) Object.assign(page, { items: r.rows, wall: null });
     else page.items = page.items.concat(r.rows);
     page.error = null;
@@ -265,6 +266,8 @@ async function loadFavourites(page, reset) {
     if (reset && !showing) page.grouping = null; // (tracks-view.js: decided on the rows it starts with)
     if (showing && cur() === page) { // as it was last time: it's on the screen already
       page.loading = false;
+      sayListed(page);
+      waitForPlays(page);
       fillTrackShelves(page);
       return pager.added(page, "#fSentinel", () => loadFavourites(page, false), moreBelow(page));
     }
@@ -341,13 +344,17 @@ ACTIONS["track-play"] = (a) => {
   const t = page.items && page.items[i];
   if (t) withKey(page, t, go);
 };
+// Under the title: how many there are (and on Tracks, that their plays aren't counted yet)
+function sayListed(page) {
+  const unit = { albums: "album", artists: "artist", tracks: "track" }[page.favKind], what = page.all ? unit : `favourite ${unit}`, el = view.querySelector(".page-sub");
+  if (el) el.textContent = page.items ? `${fmtNum(page.total)} ${what}${page.total === 1 ? "" : "s"}${page.q ? ` matching “${page.q}”` : ""}${uncountedText(page)}` : page.all ? "" : "Favourites";
+}
 function renderFavourites(page) {
   const nav = page.nav;
   const title = page.only ? narrowName(page.only, page.favKind) : nav.pageTitle || nav.title;
   setTitle(title);
   const items = page.items;
   const unit = { albums: "album", artists: "artist", tracks: "track" }[page.favKind];
-  const what = page.all ? unit : `favourite ${unit}`;
   // Sort buttons: the table's column headers on Tracks (Length doesn't
   // sort), a bar of the same buttons above the grid on Albums / Artists.
   const names = LIB_SORTS[page.favKind] || {};
@@ -381,13 +388,14 @@ function renderFavourites(page) {
     Library.frame = { page, el: view.firstElementChild };
   }
   const frame = Library.frame.el, bodyEl = frame.querySelector(".fav-body");
-  frame.querySelector(".page-sub").textContent = items ? `${fmtNum(page.total)} ${what}${page.total === 1 ? "" : "s"}${page.q ? ` matching “${page.q}”` : ""}` : page.all ? "" : "Favourites";
+  sayListed(page);
   keepFocus(bodyEl, () => { bodyEl.innerHTML = body + (items && moreBelow(page) && !across && !playsMosaicOn(page) ? sentinelHTML("fSentinel") : ""); });
   fitStrip();
   if (view.querySelector(".wall")) drawWall(page);
   else if (view.querySelector(".ftable")) { windowing.watch(view.querySelector(".ftable")); fitTrackHead(); }
   else watchCards();
   if (view.querySelector(".lmosaic")) drawPlaysMosaic(page);
+  waitForPlays(page);
   fillTrackShelves(page);
   pager.watch(page, "#fSentinel", () => loadFavourites(page, false));
   pagerBefore.watch(page, "#fEarlier", () => loadEarlier(page));

@@ -204,7 +204,7 @@ test("My Tracks is a table: Track name, Artist, Album sort; Length doesn't", asy
   const c = await bootClient({ server: env.base, zones: [makeZone()] });
   t.after(c.close);
   await open(c, "tracks");
-  assert.equal(c.text(".page-sub"), "4 tracks");
+  assert.equal(c.text(".page-sub"), "4 tracks · counting your plays…");
   const head = c.$(".ftable .fhead");
   assert.deepEqual([...head.querySelectorAll("[data-fav-sort]")].map((b) => b.dataset.favSort),
     ["title", "artist", "album", "released", "most_played", "last_played"]);
@@ -266,7 +266,7 @@ test("the heart on My Tracks shows only favourite tracks", async (t) => {
   t.after(c.close);
   await open(c, "tracks");
   c.click(".fav-toggle");
-  await c.until(() => c.text(".page-sub") === "2 favourite tracks");
+  await c.until(() => c.text(".page-sub") === "2 favourite tracks · counting your plays…");
   assert.deepEqual(titles(c, ".frow .f-name"), ["Dreams", "Running Up That Hill"]);
   assert.equal(c.window.localStorage.getItem("roonweb.fav.tracks"), "on");
 });

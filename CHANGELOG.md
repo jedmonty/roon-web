@@ -91,6 +91,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **Auto radio button**: beside the volume control in the player bar. It turns Roon's "keep playing similar music when the queue ends" on or off for the zone, shows its state, and the queue says *Auto playing* instead of *Nothing up next* while it's on.
 
 ### Fixed
+- **The Plays column on Tracks fills in by itself after a restart.** Until Roon's play history had been read it was blank, and stayed so until the page was opened again, with every track under *Never played* when sorted by plays. The page now says it's counting, or why it can't.
 - **The artists on the Tracks page's shelves can be read in light mode**: they were white on white.
 - **Genre pills, and anything else clicked on a page still loading its pictures, answer at once.** The first genre picked after a restart (and once a day) waited while every genre in Roon was read; that's now kept on disk and read in the background. And covers still being fetched could take up all the browser's connections: they now make way for a click, and photos from outside services load two at a time.
 - **Deep Roon 0.5.22 would not have started**: that version arranges its code differently, and Roon Web's additions, put in as before, left it a program that couldn't run, while the log said all was well. They now fit both versions, are checked before anything is written (if the result couldn't run, Deep Roon is left as it was), and a test starts the installed Deep Roon with them and checks that every tool Roon Web uses is there.

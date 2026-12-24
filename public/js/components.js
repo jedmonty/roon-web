@@ -74,7 +74,8 @@ function stripCard({ src, round = false, title, sub, kicker, attrs, play, links 
     <div class="card-title">${esc(title)}</div>
     ${sub ? `<div class="card-sub">${esc(sub)}</div>` : ""}
   </button>`;
-  return play ? `<div class="strip-cell">${card}<span class="strip-over"><button class="strip-play" ${play} aria-label="Play ${esc(title)}" title="Play">${icon("play")}</button></span>${links ? `<div class="card-sub strip-links">${links}</div>` : ""}</div>` : card;
+  if (!play && !links) return card;
+  return `<div class="strip-cell">${card}${play ? `<span class="strip-over"><button class="strip-play" ${play} aria-label="Play ${esc(title)}" title="Play">${icon("play")}</button></span>` : ""}${links ? `<div class="card-sub strip-links">${links}</div>` : ""}</div>`;
 }
 
 /* ---------- infinite loading ----------

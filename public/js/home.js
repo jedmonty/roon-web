@@ -249,28 +249,33 @@ function loadStats(attempt = 1) {
   }).catch(again);
 }
 
+const activityAlbums = () => (Home.shelves && Home.shelves[(Home.activityTab || "played") === "played" ? "played" : "added"]) || [];
 function renderActivity() {
   const el = $("#activity");
   const sec = $("#activitySec");
   const sh = Home.shelves;
   if (!el || !sec || !sh || !sh.available) return;
-  const tab = Home.activityTab || "played";
-  const items = (tab === "played" ? sh.played : sh.added) || [];
+  const tab = Home.activityTab || "played", items = activityAlbums();
   sec.hidden = false;
   const drawn = patch(el, `<div class="panel-tabs">
       <button class="ptab${tab === "played" ? " on" : ""}" data-action="activity-tab" data-tab="played">Played</button>
       <button class="ptab${tab === "added" ? " on" : ""}" data-action="activity-tab" data-tab="added">Added</button>
       ${stripNavHTML("activity-scroll")}
     </div>
-    <div class="strip" id="activityStrip">${items.length ? items.map((a) => stripCard({
-      src: thumb(a.image_src, 320), title: a.title, sub: a.artist || "",
+    <div class="strip" id="activityStrip">${items.length ? items.map((a, i) => stripCard({
+      src: thumb(a.image_src, 320), title: a.title, links: artistLinks(a.artist || ""),
       kicker: tab === "played" ? (timeAgo(a.at) ? `Played ${timeAgo(a.at)}` : "") : [a.year, a.format].filter(Boolean).join(" · "),
-      attrs: `data-action="open-album" data-title="${esc(a.title)}" data-artist="${esc(a.artist || "")}"`,
+      attrs: `data-action="activity-open" data-i="${i}"`,
       play: a.key ? `data-action="play-album" data-key="${esc(a.key)}" data-title="${esc(a.title)}"` : "",
     })).join("") : `<p>Nothing yet.</p>`}
     </div>`);
   if (drawn) $("#activityStrip").style.setProperty("--count", Math.max(1, items.length)); // fewer than fit share the row (app.css)
 }
+// An album's menu there: play it, or go to it or its artist
+ACTIONS["activity-open"] = (a) => {
+  const al = activityAlbums()[Number(a.dataset.i)];
+  if (al) albumMenu(a, al, null, goToEntries({ album: al.title, artist: al.artist })); // library.js, tracks-view.js
+};
 
 // A mosaic like Roon's home screen: rows mixing square and wide tiles. How
 // many tiles show and which are wide depends on the width (see .home-gfy in
@@ -351,8 +356,9 @@ async function findByName(session, kind, title, artist, { exact = false } = {}) 
   return r;
 }
 
-// Start Roon's radio from an album known only by name (Albums, from Deep Roon).
-async function startAlbumRadio(title, artist) {
+// Play an album known only by its name through Roon's own list: Start Radio, which Deep Roon hasn't got, and
+// for one without a key of Deep Roon's (played, but not in the library) the other ways too.
+async function playAlbumByName(title, artist, action) {
   if (!S.zoneId) return toast("Pick a zone first");
   const session = lookupSession();
   setBusy(true);
@@ -360,9 +366,9 @@ async function startAlbumRadio(title, artist) {
     const r = await findByName(session, "albums", title, artist, { exact: true });
     const play = (r.items || []).find((i) => i.hint === "action_list" && PLAY_GROUP.test(i.title));
     if (!play) throw new Error("not found");
-    const res = await api("/api/quickplay", { ...bbase("search"), session, item_key: play.item_key, action: "Start Radio" });
-    feedback(res, `Start Radio: ${clean(title)}`);
-  } catch (e) { toast(e.message === "not found" ? `Couldn’t find “${clean(title)}” in Roon to start its radio` : e.message); }
+    const res = await api("/api/quickplay", { ...bbase("search"), session, item_key: play.item_key, action });
+    feedback(res, `${action}: ${clean(title)}`);
+  } catch (e) { toast(e.message === "not found" ? `Couldn’t find “${clean(title)}” in Roon${action === "Start Radio" ? " to start its radio" : ""}` : e.message); }
   finally { setBusy(false); }
 }
 

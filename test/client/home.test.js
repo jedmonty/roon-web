@@ -46,9 +46,11 @@ test("Recent activity switches between Played and Added", async (t) => {
   assert.equal(c.text(".panel-tabs .ptab.on"), "Added");
   assert.equal(c.text(".strip-card .card-title"), "Hounds of Love");
   assert.equal(c.text(".strip-card .kicker"), "1985 · FLAC 44/16");
-  // Cards open the album by name (as if picked from the Albums list)
-  assert.equal(c.$(".strip-card").dataset.action, "open-album");
-  assert.equal(c.$(".strip-card").dataset.artist, "Kate Bush");
+  // The menu is for the album of the tab that shows
+  c.click(".strip-card");
+  await c.until(() => c.$("#popover .menu-item"));
+  assert.equal(c.text("#popover .pop-title"), "Hounds of Love");
+  assert.equal(c.text(".strip-links .artist-link"), "Kate Bush");
 });
 
 test("a play only getting further doesn't make Home re-fetch Recent activity; a new track does", async (t) => {

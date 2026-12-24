@@ -120,7 +120,7 @@ test("no mixes, no section; one that's gone says so and today's are read again",
   await c.until(() => c.text("#toast") === "That mix isn’t there any more" && c.callsTo("/api/mixes").length === 2);
 });
 
-test("Recent activity: a play button on albums Roon can play by their key; the cover still opens the album", async (t) => {
+test("Recent activity: a play button on albums Roon can play by their key; the cover gives a menu", async (t) => {
   const c = await home(t);
   await c.until(() => c.$$("#activityStrip .strip-card").length === 2);
   assert.equal(c.$$("#activityStrip .strip-play").length, 1);
@@ -140,4 +140,27 @@ test("Random album opens one, and plays nothing", async (t) => {
   d.click('[data-action="random-album"]');
   await d.until(() => /needs Deep Roon/.test(d.text("#toast")));
   assert.equal(d.$('[data-action="random-album"]').disabled, false);
+});
+
+test("Recent activity: an album's menu plays it, or goes to it or its artist; one Deep Roon has no key for plays by its name", async (t) => {
+  const c = await home(t);
+  await c.until(() => c.$$("#activityStrip .strip-card").length === 2);
+  c.run("window.went = []; for (const f of ['openAlbumByName', 'openArtistByName', 'playAlbumByName']) window[f] = (...a) => went.push([f, ...a]);");
+  const items = () => c.$$("#popover .menu-item"), pick = async (n, title) => {
+    c.click(c.$$("#activityStrip .strip-card")[n]);
+    await c.until(() => items().length);
+    const names = items().map((b) => b.querySelector("span").firstChild.textContent);
+    c.click(items()[names.indexOf(title)]);
+    return names;
+  };
+  assert.deepEqual(await pick(0, "Queue"), ["Play Now", "Add Next", "Queue", "Start Radio", "Go to Album", "Go to Artist"]);
+  await c.until(() => c.callsTo("/api/favourites/play").length === 1);
+  assert.deepEqual(c.callsTo("/api/favourites/play")[0].body, { zone_id: "z1", kind: "album", key: "101", mode: "queue" });
+  await pick(0, "Go to Album");
+  await pick(0, "Go to Artist");
+  assert.deepEqual(await pick(1, "Play Now"), ["Play Now", "Add Next", "Queue", "Start Radio", "Go to Album", "Go to Artist"]);
+  c.click(c.$$("#activityStrip .strip-links .artist-link")[1]);
+  assert.deepEqual(JSON.parse(c.run("JSON.stringify(went)")), [["openAlbumByName", "Rumours", "Fleetwood Mac"], ["openArtistByName", "Fleetwood Mac"],
+    ["playAlbumByName", "Streamed Once", "Someone", "Play Now"], ["openArtistByName", "Someone"]]);
+  assert.equal(c.callsTo("/api/favourites/play").length, 1, "never without a key");
 });

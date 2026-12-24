@@ -409,13 +409,15 @@ function showFavAlbumActions(page, i, anchor) {
 // The … on an album's cover ({ key, title, artist }). Deep Roon plays it by its key; it has no
 // radio for an album, so that goes through Roon's own list (home.js).
 // ready: calls back with the album once its key is there (kept-lists.js): the menu itself opens at once.
-function albumMenu(anchor, al, ready) {
-  actionMenu(anchor, al.title, albumEntries(al, ready));
+// more: entries for the end of the menu
+function albumMenu(anchor, al, ready = null, more = []) {
+  actionMenu(anchor, al.title, [...albumEntries(al, ready || undefined), ...more]);
 }
 // (also the listening mosaic's album card)
 const albumEntries = (al, ready = (go) => go(al)) => [
-  ...playModes(al.title, (mode, done) => ready((x) => playFavourites({ kind: "album", key: x.key, mode }, done))),
-  { title: "Start Radio", run: () => startAlbumRadio(al.title, clean(al.artist || "")) },
+  ...(al.key === null ? ["Play Now", "Add Next", "Queue"].map((title) => ({ title, run: () => playAlbumByName(al.title, clean(al.artist || ""), title) })) // Deep Roon hasn't got it
+    : playModes(al.title, (mode, done) => ready((x) => playFavourites({ kind: "album", key: x.key, mode }, done)))),
+  { title: "Start Radio", run: () => playAlbumByName(al.title, clean(al.artist || ""), "Start Radio") },
 ];
 // most: how many tracks Play From Here goes on for.
 // What can be done with track i of a list: play it, play from it (with up to `most` after it), add

@@ -6,6 +6,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **The queue stays beside the page in a wide window**: from 1800 pixels wide it's a column of its own on the right instead of a panel over the page, and the page makes room for it. The queue button in the player bar, its ✕, or *Queue beside the page* on the Settings page hides it, and that's remembered. The Tracks table is up to 2000 pixels wide beside it. The queue also comes back by itself after Roon Web or the Core has restarted.
 
 ### Changed
+- **Recent activity's albums have a menu**, on Home: a click offers *Play Now*, *Add Next*, *Queue*, *Start Radio*, *Go to Album* and *Go to Artist* (it used to open the album), and the artist under each cover is a link.
 - **From a shelf on Tracks to the album or artist**: a track's menu there ends with *Go to Album* and *Go to Artist*, and the artist under each cover is a link.
 - **Tracks: play a track straight from the table**, with the button on its cover when you point at its row (also on an artist's tracks). *Plays* and *Last played* start with the most and the latest, a track never played has no *0*, album names get more room, and in the album groups the artist and year aren't repeated on every row.
 - **Tracks opens as it was last time too**, its shelves included, and is then brought up to date. The shelves have their place from the start, so the table no longer jumps down when they come in, and filling them no longer makes the connector read tracks nobody asked for.

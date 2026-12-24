@@ -214,3 +214,43 @@ test("the artists a play credits: split as the site splits them, and as written"
   assert.deepEqual(srv.artistsOf("Tyler, the Creator"), ["tyler, the creator", "tyler", "the creator"], "the whole name counts too");
   assert.deepEqual(srv.artistsOf(""), []);
 });
+
+test("the counts are kept on disk: after a restart they're there at once, and only the newest day is read", async (t) => {
+  const fs = require("node:fs"), path = require("node:path"), file = path.join(process.env.ROONWEB_DATA_DIR, "play-counts.json");
+  const forget = () => { reset(); srv.playStats.read = false; srv.playStats.core = null; srv.albumYears.clear(); };
+  const was = srv.state.core;
+  t.after(() => { srv.state.core = was; forget(); });
+  forget();
+  stubDeep(srv.deep, libraryTools());
+  srv.state.core = { core_id: "core-1", display_name: "Test" };
+  await srv.refreshTrackExtras();
+  srv.countsFile.flush();
+  const dreams = { ...srv.playStats.byKey.get("301") }, maps = srv.PLAY_MAPS.map((m) => [...srv.playStats[m]]);
+
+  forget();
+  assert.equal(srv.loadCounts(), true);
+  assert.deepEqual(srv.PLAY_MAPS.map((m) => [...srv.playStats[m]]), maps);
+  assert.equal(srv.albumYears.get("103"), 1985);
+  const r = (await api(env.base, "/api/favourites?kind=tracks&all=1&sort=title&asc=1")).body;
+  assert.equal(r.counted, true);
+  assert.equal(r.rows.find((x) => x.key === "301").plays, dreams.plays);
+  assert.equal(srv.playStats.read, false, "still to be topped up");
+  srv.deep.calls.length = 0;
+  await srv.refreshTrackExtras();
+  assert.deepEqual(srv.deep.calls.filter((c) => c.tool === "roon_history").map((c) => !!c.args.since), [true]);
+  assert.deepEqual(srv.playStats.byKey.get("301"), dreams, "nothing counted twice");
+  assert.equal(srv.playStats.read, true);
+
+  // Another Core has other plays: all of them are read
+  srv.state.core = { core_id: "core-2", display_name: "Other" };
+  srv.deep.calls.length = 0;
+  await srv.refreshTrackExtras();
+  assert.equal(srv.deep.calls[0].args.since, undefined);
+
+  // A damaged file is as good as none
+  srv.countsFile.flush();
+  fs.writeFileSync(file, '{"v":1,"built":5');
+  forget();
+  assert.equal(srv.loadCounts(), false);
+  assert.equal(srv.playStats.built, 0);
+});

@@ -281,6 +281,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `settings.json` | Settings shared by every browser: *Enable external sources* and *Space for saved images* | Back to on, and 100 MB |
 | `outside-images/` | Artist photos and album pictures from outside services, saved as they're shown, up to *Space for saved images* on the Settings page (100 MB at first); the ones not shown for longest go first | Fetched again as they're shown |
 | `lyrics.json` | Lyrics from LRCLIB for the last 1,000 tracks looked up (kept 180 days; a week for tracks with none) | Looked up again while lyrics are showing |
+| `play-counts.json` | How often and when each track, album and artist was last played, counted from Roon's history (counted afresh every 6 hours) | Counted again; *Plays* and *Last played* are blank until then |
 | `album-cache.json` | Album details for History's length, year and format columns, and each track's performer on compilations (kept 30 days; entries saved before performers were kept are looked up again) | Looked up again as History rows appear |
 | `thumbs/` | Small WebP copies of Deep Roon covers for lists and grids (a few KB each; JPEG ones from older versions are removed at start-up) | Made again as covers are shown |
 | `~/.config/deep-roon-mcp` (`/var/lib/roon-web/.config/…` for the service; `%APPDATA%\deep-roon-mcp` on Windows) | Deep Roon's pairing | Enable Deep Roon MCP in Roon again |

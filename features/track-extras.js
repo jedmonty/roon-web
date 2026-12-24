@@ -4,20 +4,22 @@
    year, how often a track was played or when it was last played. The
    connector works those out:
    - play counts and last-played times from Roon's whole play history (read
-     500 at a time, rebuilt every 6 hours, topped up every 10 minutes). Every
+     500 at a time, rebuilt every 6 hours, topped up every 10 minutes, and
+     kept in play-counts.json, so a restart only reads the newest). Every
      play counts, however short: that's what Roon's own "most played" order
      uses, so the numbers agree with sorting by Plays;
    - years from the library's album list (refreshed with the play counts);
    - for History rows, length and format from each album's details, fetched
      once per album and kept for 30 days in album-cache.json. */
 
+const fs = require("fs");
 const path = require("path");
 const express = require("express");
 const deep = require("../deeproon");
-const { DATA_DIR } = require("../lib/context");
+const { DATA_DIR, state } = require("../lib/context");
 const { wrap } = require("../lib/http");
 const { parseRoonTime, dimg } = require("../lib/text");
-const { jsonStore } = require("../lib/json-store");
+const { jsonStore, fileSaver } = require("../lib/json-store");
 
 const router = express.Router();
 
@@ -36,9 +38,32 @@ const albumYears = new Map(); // album_key -> year
 const playStats = {
   byKey: new Map(), byName: new Map(), byTitle: new Map(), byAlbum: new Map(), byAlbumName: new Map(), byArtist: new Map(),
   tail: [], tailDay: null, built: 0, busy: null, error: null,
+  read: false, // whether Roon's history has been read since the start (else the counts are those kept on disk)
+  core: null, // whose plays they are
 };
 const PLAY_MAPS = ["byKey", "byName", "byTitle", "byAlbum", "byAlbumName", "byArtist"];
 const STARTED = Date.now();
+// The counts and the album years on disk. Reading Roon's whole history takes a while: without this every
+// restart would leave Plays and Last played blank until it's done.
+const COUNTS_FILE = path.join(DATA_DIR, "play-counts.json"), COUNTS_VERSION = 1;
+function countsText() {
+  const { built, tailDay, tail, core } = playStats;
+  const maps = Object.fromEntries(PLAY_MAPS.map((m) => [m, [...playStats[m]].map(([k, s]) => [k, s.plays, s.last])]));
+  return JSON.stringify({ v: COUNTS_VERSION, built, core, tailDay, tail, maps, years: [...albumYears] });
+}
+const countsFile = fileSaver(COUNTS_FILE, countsText, 5000);
+// False when there's no such file, or not a whole one
+function loadCounts() {
+  let kept;
+  try { kept = JSON.parse(fs.readFileSync(COUNTS_FILE, "utf8")); } catch { return false; }
+  if (!kept || kept.v !== COUNTS_VERSION || !(kept.built > 0) || !kept.tailDay || !Array.isArray(kept.tail)) return false;
+  if (!kept.maps || !Array.isArray(kept.years) || !PLAY_MAPS.every((m) => Array.isArray(kept.maps[m]))) return false;
+  for (const m of PLAY_MAPS) playStats[m] = new Map(kept.maps[m].map(([k, plays, last]) => [k, { plays, last }]));
+  Object.assign(playStats, { built: kept.built, core: kept.core || null, tailDay: kept.tailDay, tail: kept.tail });
+  for (const [k, year] of kept.years) albumYears.set(k, year);
+  return true;
+}
+loadCounts();
 const DEEP_GRACE = 3 * 60000; // how long Deep Roon may take to get going before it's said to be the trouble
 // A play by what was played rather than Roon's key for the track: title, artist and album. For plays
 // Roon's key no longer finds (one from before the library was imported again, or without a key), but
@@ -111,7 +136,8 @@ function refreshTrackExtras() {
     return playStats.busy;
   }
   if (playStats.busy) return playStats.busy;
-  const full = !playStats.built || Date.now() - playStats.built > 6 * 3600000;
+  const core = (state.core && state.core.core_id) || playStats.core;
+  const full = !playStats.built || core !== playStats.core || Date.now() - playStats.built > 6 * 3600000;
   playStats.busy = (async () => {
     const t0 = Date.now();
     if (full) {
@@ -119,13 +145,19 @@ function refreshTrackExtras() {
       for (const m of PLAY_MAPS) playStats[m] = new Map();
       addPlays(plays);
       setTail(plays);
-      playStats.built = Date.now();
-      playStats.error = null;
+      Object.assign(playStats, { built: Date.now(), error: null, read: true, core });
+      countsFile.save();
       await readAlbumYears().catch((e) => console.warn(`[extras] album years: ${e.message}`));
+      countsFile.save(); // with the years
       console.log(`[extras] ${plays.length} plays, ${playStats.byKey.size} tracks, ${albumYears.size} album years in ${Math.round((Date.now() - t0) / 1000)} s`);
     } else {
       const fresh = await readPlays(playStats.tailDay || localDay(Date.now()));
-      if (fresh.length) { addPlays(playStats.tail, -1); addPlays(fresh); setTail(fresh); }
+      if (fresh.length) {
+        const more = fresh.length !== playStats.tail.length;
+        addPlays(playStats.tail, -1); addPlays(fresh); setTail(fresh);
+        if (more) countsFile.save();
+      }
+      playStats.read = true;
     }
   })().catch((e) => {
     console.warn(`[extras] ${e.message}`);
@@ -232,4 +264,4 @@ router.post("/api/track-extras", wrap(async (req, res) => {
   });
 }));
 
-module.exports = { router, trackExtras, trackRow, albumPlays, artistPlays, artistsOf, PLAY_MAPS, countState, longFormat, addPlays, setTail, playStats, albumYears, albumCache, refreshTrackExtras };
+module.exports = { router, trackExtras, trackRow, albumPlays, artistPlays, artistsOf, PLAY_MAPS, countState, longFormat, addPlays, setTail, playStats, albumYears, albumCache, refreshTrackExtras, countsFile, loadCounts };

@@ -185,9 +185,9 @@ function startServer() {
     deep.checkForOldInstance(); // one left on a local port by an older version: say so
     roon.start_discovery();
     images.pruneThumbs().catch(() => {});
-    // Every 10 minutes; until the first count is done (Deep Roon still starting, say), every 30 s
+    // Every 10 minutes; until Roon's history has been read once (Deep Roon still starting, say), every 30 s
     // (and the composers' plays, once the plays have been counted afresh)
-    setTimeout(function tick() { Promise.resolve(extras.refreshTrackExtras()).then(composerPlays.readComposers, () => {}); setTimeout(tick, extras.playStats.built ? 10 * 60000 : 30000).unref(); }, 20000).unref();
+    setTimeout(function tick() { Promise.resolve(extras.refreshTrackExtras()).then(composerPlays.readComposers, () => {}); setTimeout(tick, extras.playStats.read ? 10 * 60000 : 30000).unref(); }, 20000).unref();
     // Where each genre sits in Roon's browser, before someone picks one (then once a day)
     setTimeout(function tick() { if (state.browse) genres.getGenreTree().catch(() => {}); setTimeout(tick, 10 * 60000).unref(); }, 15000).unref();
     console.log(`Roon Web listening on ${PUBLIC_URL}`);
@@ -200,7 +200,7 @@ if (require.main === module) startServer();
 module.exports = {
   app, server, wss, state, deep, history, broadcast, roon, pairing, startServer,
   trackExtras: extras.trackExtras, longFormat: extras.longFormat, addPlays: extras.addPlays, setTail: extras.setTail,
-  playStats: extras.playStats, albumYears: extras.albumYears, albumCache: extras.albumCache, artistsOf: extras.artistsOf, PLAY_MAPS: extras.PLAY_MAPS,
+  playStats: extras.playStats, countsFile: extras.countsFile, loadCounts: extras.loadCounts, albumYears: extras.albumYears, albumCache: extras.albumCache, artistsOf: extras.artistsOf, PLAY_MAPS: extras.PLAY_MAPS,
   refreshTrackExtras: extras.refreshTrackExtras, composerTracks: composerPlays.composerTracks, readComposers: composerPlays.readComposers, dspView: transport.dspView,
   restoreAndReload, inSession, HISTORY_NOTIFY, genreImages: genres.genreImages, QUEUE: live.QUEUE,
 };

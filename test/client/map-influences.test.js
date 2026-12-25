@@ -7,9 +7,9 @@ const { bootClient, makeZone } = require("../helpers/client");
 const artist = (key, name, x, y) => ({ key, name, image: null, albums: 1, genre: 0, size: 14, x, y });
 const map = { status: "ready", at: 5, making: null, genres: [{ name: "Folk", albums: 3 }], albums: [], links: [],
   artists: [artist("1", "Ann", 0, 0), artist("2", "Bob", 200, 0), artist("3", "Cy", 0, 150)] };
-async function open(t, influences) {
+async function open(t, influences, answer = () => structuredClone(map)) {
   const asked = [];
-  const c = await bootClient({ zones: [makeZone()], routes: { "/api/map": () => structuredClone(map), "/api/map/influences": (r) => { asked.push(r.query.have); return influences(asked.length); } } });
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/map": answer, "/api/map/influences": (r) => { asked.push(r.query.have); return influences(asked.length); } } });
   t.after(c.close);
   c.run(`(() => { const was = Element.prototype.getBoundingClientRect; Element.prototype.getBoundingClientRect = function () {
     return this.matches(".mmap, .mmap > canvas") ? { width: 800, height: 500, left: 0, top: 0, right: 800, bottom: 500, x: 0, y: 0 } : was.call(this); }; MapSway.poll = 20; })()`);
@@ -57,6 +57,32 @@ test("the button hides the lines, not the lists, and is remembered; by year ther
 test("none read and none coming: no button", async (t) => {
   const { c } = await open(t, () => ({ at: 5, version: "a", reading: null, links: [], outside: {} }));
   assert.ok(c.$(".mm-sway").hidden);
+});
+
+const withFred = { ...map, at: 6, artists: [...map.artists, { ...artist("4", "Fred", 0, 30), albums: 0, size: 8, member: true }, { ...artist("5", "Both", 100, 0), albums: 0, size: 8, member: true }],
+  links: [[3, 0], [4, 0], [4, 1]].map(([a, b]) => ({ a, b, member: true, album: 0, track: 0, guest: 0, feature: 0, example: null })) };
+test("a newer map with band members takes over; in one band only they're there from closer by, chosen or found", async (t) => {
+  let n = 0;
+  const { c } = await open(t, () => ({ at: n > 1 ? 6 : 5, version: `v${n}`, reading: null, soon: n < 2, links: [], outside: {} }), () => (n++ ? withFred : structuredClone(map)));
+  c.run("MapSway.poll = 20");
+  n = 2;
+  c.run("loadMap(cur())");
+  await c.until(() => c.run("MusicMap.data.members") === 2);
+  assert.match(c.text(".page-sub"), /^3 artists and 0 albums, with 0 lines .* · 2 band members$/);
+  const seen = () => JSON.parse(c.run("JSON.stringify([3, 4].map((i) => Math.round(shownOf(MusicMap.data.dots[i]))))"));
+  c.run("MusicMap.z.k = .4");
+  assert.deepEqual(seen(), [0, 1], "one in two bands connects them");
+  c.run("moveMap({ k: 2, x: 0, y: 0 })");
+  assert.deepEqual(seen(), [1, 1]);
+  c.run("filterMap('fred'); MusicMap.z.k = .4");
+  assert.deepEqual(seen(), [1, 0]);
+  c.run("filterMap(''); pickMapDot(0); MusicMap.z.k = .4");
+  assert.deepEqual(seen(), [1, 1]);
+  assert.deepEqual([c.text(".mm-list h3"), ...c.$$(".mm-row b").map((x) => x.textContent)], ["Members", "Fred", "Both"]);
+  assert.match(c.$$(".mm-row small")[0].textContent, /^member of Ann · Folk$/);
+  assert.match(c.$$(".mm-row small")[1].textContent, /^member of Ann and 1 more/);
+  c.click(c.$$(".mm-row")[1]);
+  assert.deepEqual([c.text(".mm-list h3"), ...c.$$(".mm-row b").map((x) => x.textContent)], ["Member of", "Ann", "Bob"]);
 });
 
 test("an artist's page: similar artists, influences and the influenced take turns in one row", async (t) => {

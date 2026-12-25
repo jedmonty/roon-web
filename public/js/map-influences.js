@@ -23,7 +23,8 @@ async function loadInfluences(page) {
   const at = MusicMap.data.at;
   let r;
   try { r = await api(`/api/map/influences?have=${MapSway.at === at ? encodeURIComponent(MapSway.version) : ""}`); } catch { return; } // (the map does without)
-  if (cur() !== page || !MusicMap.data || MusicMap.data.at !== at || r.at !== at) return;
+  if (cur() !== page || !MusicMap.data || MusicMap.data.at !== at || !r.at) return;
+  if (r.at !== at) { if (r.at > at) loadMap(page); return; } // (another map since: with the bands' members)
   MapSway.reading = r.reading || null;
   if (r.links) {
     const of = new Map(), its = (i) => of.get(i) || of.set(i, { by: [], to: [] }).get(i);
@@ -34,7 +35,7 @@ async function loadInfluences(page) {
   }
   showSwayButton();
   showMapSub();
-  if (MapSway.reading) MapSway.timer = setTimeout(() => { if (cur() === page) loadInfluences(page); }, MapSway.poll);
+  if (MapSway.reading || r.soon) MapSway.timer = setTimeout(() => { if (cur() === page) loadInfluences(page); }, MapSway.poll);
 }
 function swayChanged() {
   MusicMap.beside = besideOf(MusicMap.sel);
@@ -57,7 +58,7 @@ function showSwayButton() {
 function swaySub() {
   const { lines, reading } = MapSway, n = MusicMap.data && MapSway.at === MusicMap.data.at ? lines.length : 0;
   if (byYear() || !MapSway.on) return "";
-  return (n ? ` · ${countOf(n, "influence")}` : "") + (reading ? ` · reading influences, ${fmtNum(reading.done)} of ${fmtNum(reading.total)} artists` : "");
+  return (n ? ` · ${countOf(n, "influence")}` : "") + (reading ? ` · reading influences and members, ${fmtNum(reading.done)} of ${fmtNum(reading.total)} artists` : "");
 }
 // In an artist's card
 function swayCardHTML(i) {

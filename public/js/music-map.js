@@ -20,6 +20,7 @@ const MAP = {
   close: 1.2,             // how far in, at least, for going to one
   near: 6,                // pixels beside a dot that still count as on it
   typed: 220, letters: 2, // ms after the last key before it filters, and the fewest letters it does it for
+  member: [4, 6],         // pixels: the radius from which a band's member is there without being asked for, and is there fully
   trace: .09,             // how much of what doesn't match is still seen
   poll: 2500,             // ms between questions while the connector is making the map
   opens: { genres: [1.7, 2.6], years: [2.2, 3.2] }, // zoomed in this many times all circles begin to open, and have
@@ -55,9 +56,10 @@ function readMap(r) {
   r.albums.forEach((al, i) => al.by.forEach((a) => line(a, r.artists.length + i, null)));
   for (const l of r.links) line(l.a, l.b, l);
   const ranked = dots.map((_, i) => i).slice(0, r.artists.length).sort((a, b) => dots[b].albums - dots[a].albums || dots[b].lines.length - dots[a].lines.length);
+  for (const d of dots) d.minor = !!d.member && d.lines.length < 2; // (in one band only: seen closer by)
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const d of dots) { x0 = Math.min(x0, d.x - d.r); x1 = Math.max(x1, d.x + d.r); y0 = Math.min(y0, d.y - d.r); y1 = Math.max(y1, d.y + d.r); }
-  return { at: r.at, dots, lines, genres: r.genres, artists: r.artists.length, albums: r.albums.length, links: r.links.length, ranked, box: { x0, y0, x1, y1 }, ways: mapWays(r, dots, ranked, lines) };
+  return { at: r.at, dots, lines, genres: r.genres, artists: r.artists.length, albums: r.albums.length, links: r.links.filter((l) => !l.member).length, members: r.artists.filter((a) => a.member).length, ranked, box: { x0, y0, x1, y1 }, ways: mapWays(r, dots, ranked, lines) };
 }
 // What each way has of its own: its circles, its lines, its artists by rank, and where every dot is: [x, y, circle],
 // nothing for one that isn't in it. By year an artist is in several places: a dot for each, after all the others, that
@@ -115,7 +117,13 @@ function placeMap() {
 const boxOf = (list) => list.reduce((b, { x, y, r }) => ({ x0: Math.min(b.x0, x - r), y0: Math.min(b.y0, y - r), x1: Math.max(b.x1, x + r), y1: Math.max(b.y1, y + r) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
 // How far the circle a dot is in is open (1: there are none; 0: the dot isn't there this way)
 const mainOf = (d) => (MusicMap.data.circles[d.in] || { main: -1 }).main;
-const openOf = (d) => (d.off ? 0 : inCircles() ? MusicMap.shown[mainOf(d)] || 0 : 1);
+const openOf = (d) => (d.off ? 0 : (inCircles() ? MusicMap.shown[mainOf(d)] || 0 : 1) * closeOf(d));
+// A member of one band only is there from closer by, beside what's chosen, or when the filter finds them
+function closeOf(d) {
+  const M = MusicMap, [from, to] = MAP.member;
+  if (!d.minor || M.beside.has(d.id) || (M.match && foundIt(d))) return 1;
+  return Math.max(0, Math.min(1, (d.r * (M.z ? M.z.k : 0) - from) / (to - from)));
+}
 // (an artist's place in a year is found by their albums of that year)
 const foundIt = (d) => (d.own ? d.own.some((i) => MusicMap.match.has(i)) : MusicMap.match.has(d.id));
 const onMapNow = (d) => !MusicMap.match || foundIt(d) || MusicMap.beside.has(d.id);
@@ -236,7 +244,7 @@ function openMap(route) {
   view.scrollTop = 0;
   navigated(cur(), route);
 }
-const mapSub = (d) => byYear() ? `${countOf(d.albums, "album")} from ${countOf(d.circles.filter((c) => c.year !== null).length, "year")}. Click one to look inside` : byGenre() ? `${fmtNum(d.artists)} artists and ${fmtNum(d.albums)} albums in ${countOf(d.circles.filter((c) => !c.sub && c.genre >= 0).length, "genre")}. Click one to look inside` : `${fmtNum(d.artists)} artists and ${fmtNum(d.albums)} albums, with ${fmtNum(d.links)} lines between artists who worked together`;
+const mapSub = (d) => byYear() ? `${countOf(d.albums, "album")} from ${countOf(d.circles.filter((c) => c.year !== null).length, "year")}. Click one to look inside` : byGenre() ? `${fmtNum(d.artists - d.members)} artists and ${fmtNum(d.albums)} albums in ${countOf(d.circles.filter((c) => !c.sub && c.genre >= 0).length, "genre")}. Click one to look inside` : `${fmtNum(d.artists - d.members)} artists and ${fmtNum(d.albums)} albums, with ${fmtNum(d.links)} lines between artists who worked together${d.members ? ` · ${countOf(d.members, "band member")}` : ""}`;
 function renderMap(page) {
   setTitle("Music map");
   view.innerHTML = `<div class="page full map-page"><div class="home-head"><h1 class="page-title">Music map</h1>
@@ -463,8 +471,8 @@ function drawMap() {
     ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.globalAlpha = alpha;
     ctx.stroke();
   };
-  const onlyGuest = (l) => !(l.album || l.track || l.guest), wide = Math.max(.6, Math.min(2, k * 1.2));
-  const looks = [[(x) => !x.l, faint, .55], [(x) => x.l && onlyGuest(x.l), accent, .16], [(x) => x.l && !onlyGuest(x.l), accent, .4]];
+  const isMember = (l) => !!l.member, onlyGuest = (l) => !(l.album || l.track || l.guest), wide = Math.max(.6, Math.min(2, k * 1.2));
+  const looks = [[(x) => !x.l || isMember(x.l), faint, .55], [(x) => x.l && !isMember(x.l) && onlyGuest(x.l), accent, .16], [(x) => x.l && !isMember(x.l) && !onlyGuest(x.l), accent, .4]];
   drawSway(ctx, stroke, { at, back, wide }); // (map-influences.js)
   for (const [is, colour, alpha] of looks) stroke(lines.filter(is), colour, wide, alpha * back);
   if (at >= 0) for (const [is, colour, alpha] of looks) stroke(linesOf(at).filter(is), colour, wide + .8, Math.min(1, alpha * 2), !byYear());
@@ -516,7 +524,9 @@ function drawMap() {
     if (d.album ? r * 1.8 < MAP.title && i !== at : r < MAP.name && !must && named >= MAP.names) return;
     ctx.font = d.album ? fonts.album : fonts.artist;
     const label = fitLines(ctx, d.name || "", d.album ? Math.max(90, r * 2) : 170, 1)[0] || "", w = ctx.measureText(label).width;
-    const x = mapX(d.x), y = mapY(d.y) + (d.album ? r * .9 : r) + (chosenOf(i) === M.sel ? 7 : 4), q = [x - w / 2 - 4, y - 1, x + w / 2 + 4, y + 16];
+    const x = mapX(d.x), gap = chosenOf(i) === M.sel ? 7 : 4;
+    const above = d.member && bandsOf(d).some((b) => dots[b].y - d.y > dots[b].r / 2 && Math.hypot(dots[b].x - d.x, dots[b].y - d.y) < 90); // (a member's name isn't put on their band)
+    const y = mapY(d.y) + (above ? -r - gap - 14 : (d.album ? r * .9 : r) + gap), q = [x - w / 2 - 4, y - 1, x + w / 2 + 4, y + 16];
     if (placed.some((p) => p[0] < q[2] && p[2] > q[0] && p[1] < q[3] && p[3] > q[1])) return;
     placed.push(q);
     if (!d.album) named++;
@@ -813,11 +823,15 @@ function circleToOpen(px, py) {
   return c && (c.sub ? 2 * c.r * M.z.k < .75 * Math.min(M.w, M.h) : (M.shown[i] || 0) < .5 || (M.open >= 0 && M.open !== i)) ? i : -1;
 }
 const countOf = (n, what) => `${fmtNum(n)} ${what}${n === 1 ? "" : "s"}`;
+// The bands an artist is in, and a band's members
+const bandsOf = (d) => d.lines.filter((x) => x.l && x.l.member && x.l.a === d.id).map((x) => x.l.b);
+const membersOf = (d) => d.lines.filter((x) => x.l && x.l.member && x.l.b === d.id).map((x) => x.l.a);
 function mapDotSub(d) {
   const genre = (MusicMap.data.genres[d.genre] || {}).name || "";
   if (d.album) return [d.artist, d.year].filter(Boolean).join(" · ");
-  const partners = d.lines.filter((x) => x.l).length, influenced = swayOf(d.id).to.length;
-  return [d.albums ? countOf(d.albums, "album") : "No album of their own here", partners ? `worked with ${fmtNum(partners)}` : "", influenced ? `influenced ${fmtNum(influenced)}` : "", genre].filter(Boolean).join(" · ");
+  const partners = d.lines.filter((x) => x.l && !x.l.member).length, influenced = swayOf(d.id).to.length;
+  const bands = bandsOf(d).map((n) => MusicMap.data.dots[n].name), band = bands.length ? `member of ${bands[0]}${bands.length > 1 ? ` and ${fmtNum(bands.length - 1)} more` : ""}` : "";
+  return [d.albums ? countOf(d.albums, "album") : band ? "" : "No album of their own here", band, partners ? `worked with ${fmtNum(partners)}` : "", influenced ? `influenced ${fmtNum(influenced)}` : "", genre].filter(Boolean).join(" · ");
 }
 
 /* ---------- what's chosen ---------- */
@@ -871,7 +885,7 @@ function showMapCard() {
   el.hidden = !d;
   if (!d) { el.innerHTML = ""; return; }
   const other = (l) => (l.a === i ? l.b : l.a), force = ({ l }) => l.album * 3 + l.track + l.guest + l.feature / 2;
-  const partners = d.lines.filter((x) => x.l).sort((a, b) => force(b) - force(a)), own = d.lines.filter((x) => !x.l).map(other);
+  const partners = d.lines.filter((x) => x.l && !x.l.member).sort((a, b) => force(b) - force(a)), own = d.lines.filter((x) => !x.l).map(other);
   const pic = d.src ? `<img data-optional alt="" src="${esc(thumb(d.src, 256))}">` : d.album ? icon("album") : esc(initials(d.name));
   const albums = own.sort((a, b) => (M.data.dots[a].year || 9999) - (M.data.dots[b].year || 9999));
   el.innerHTML = `<div class="mm-top"><span class="mm-pic big${d.album ? "" : " round"}">${pic}</span>
@@ -879,6 +893,7 @@ function showMapCard() {
       <button class="icon-btn" data-action="map-close" aria-label="Close" title="Close">${icon("close")}</button></div>
     <div class="mm-acts">${d.album ? `<button class="chip" data-action="map-play">${icon("play")}<span>Play</span></button>` : ""}<button class="chip" data-action="map-open">Open ${d.album ? "album" : "artist"}</button>${d.album ? "" : swayJumpsHTML(i)}</div>
     <div class="mm-list">
+      ${d.album ? "" : [["Member of", bandsOf(d)], ["Members", membersOf(d)]].filter(([, list]) => list.length).map(([title, list]) => `<h3>${title}</h3>${list.map((n) => mapPersonHTML(n, mapDotSub(M.data.dots[n]))).join("")}`).join("")}
       ${partners.length ? `<h3>Worked with</h3>${partners.slice(0, MAP.partners).map((x) => mapPersonHTML(other(x), whyLinked(x.l))).join("")}${partners.length > MAP.partners ? `<p>and ${fmtNum(partners.length - MAP.partners)} more</p>` : ""}` : ""}
       ${d.album ? "" : swayCardHTML(i)}
       ${own.length ? `<h3>${d.album ? "By" : "Albums"}</h3>${(d.album ? own : albums).map((n) => mapPersonHTML(n, d.album ? mapDotSub(M.data.dots[n]) : String(M.data.dots[n].year || ""))).join("")}` : ""}

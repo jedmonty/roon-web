@@ -16,6 +16,7 @@ const { trackReader, strength, severalNames } = require("../lib/collaborations")
 const { makeGraph } = require("../lib/map-graph");
 const { addGenres } = require("../lib/map-genres");
 const { addYears } = require("../lib/map-years");
+const { addMembers } = require("../lib/map-members");
 const { getGenreTree } = require("./genres");
 const sway = require("../lib/influences");
 
@@ -25,7 +26,7 @@ const SAVED = path.join(DATA_DIR, "music-map.json");
 const FORM = 1; // of the file: one from another version of Roon Web is read again
 const OLD_MS = 24 * 3600000; // a map older than this is made again when it's next asked for
 const RETRY_MS = 10 * 60000; // after a failure, no sooner than this by itself
-const map = { busy: null, step: "", done: 0, total: 0, startedAt: 0, failedAt: 0, error: null, report: null, graph: null, at: 0, loading: null };
+const map = { busy: null, step: "", done: 0, total: 0, startedAt: 0, failedAt: 0, error: null, report: null, graph: null, at: 0, loading: null, joining: null, joinedAt: 0 };
 
 // Every row of one of Deep Roon's lists, once each, as keep(row) makes it. `took`: what it cost.
 async function readAll(tool, args, step, keep = (x) => x) {
@@ -56,7 +57,7 @@ function summary({ albums, artists, tracks, graph, pairs, credited, seconds }) {
   const ranked = [...pairs].sort((x, y) => strength(y) - strength(x) || x.a.name.localeCompare(y.a.name, "en"));
   // A spread through the rest, the same each time
   const rest = ranked.slice(25), every = Math.max(1, Math.floor(rest.length / 25));
-  const years = graph.albums.map((a) => a.year).filter(Boolean).sort((a, b) => a - b), { artists: dots, albums: covers } = graph;
+  const years = graph.albums.map((a) => a.year).filter(Boolean).sort((a, b) => a - b), { albums: covers } = graph, dots = graph.artists.filter((a) => !a.member);
   const count = (list, f) => list.filter(f).length;
   return {
     albums: {
@@ -67,7 +68,7 @@ function summary({ albums, artists, tracks, graph, pairs, credited, seconds }) {
     artists: { total: artists.total, read: artists.rows.length, shown: dots.length, with_albums: count(dots, (a) => a.albums), linked: partners.size, with_photo: count(dots, (a) => a.image), joined: count(dots, (a) => severalNames(a.name)) },
     tracks: { total: tracks.total, read: tracks.rows.length, with_credits: credited },
     genres: graph.genres.map((g) => [g.name, g.albums]),
-    links: { total: pairs.length, both_with_albums: count(graph.links, (l) => dots[l.a].albums && dots[l.b].albums), by_kind: kinds },
+    links: { total: pairs.length, both_with_albums: count(graph.links, (l) => !l.member && dots[l.a].albums && dots[l.b].albums), by_kind: kinds },
     most_partners: [...partners].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en")).slice(0, 15),
     strongest: ranked.slice(0, 25).map(shown),
     others: rest.filter((_, i) => i % every === 0).slice(0, 25).map(shown),
@@ -100,6 +101,9 @@ function start() {
       albums: albums.rows, artists: artists.rows, tracks: tracks.rows, people: reader.people, classical: new Set(composers.rows),
       genrePath: (g) => (tree[g.toLowerCase()] || {}).path || null,
     });
+    await sway.load();
+    await addMembers(graph, known);
+    graph.read = sway.state.version;
     await addGenres(graph);
     await addYears(graph);
     const report = { deep_roon: require("deep-roon-mcp/package.json").version, ...summary({ albums, artists, tracks, graph, pairs, credited, seconds: Math.round((Date.now() - t0) / 1000) }) };
@@ -111,6 +115,27 @@ function start() {
     console.warn(`[map] ${e.message}`);
   }).finally(() => { map.busy = null; });
   return map.busy;
+}
+
+const known = (key) => sway.state.artists.get(key);
+// The bands' members read since the map was made (or last got them) are put on it: at the end of the reading, and
+// now and then during it. Everyone else stays where they are; by genre the circles make room.
+const MEMBERS_MS = 10 * 60000;
+const due = () => map.graph && !map.busy && map.graph.read !== sway.state.version && (!sway.state.reading || Date.now() - map.joinedAt > MEMBERS_MS);
+function join() {
+  if (map.joining || !due()) return map.joining;
+  map.joinedAt = Date.now();
+  map.joining = (async () => {
+    const was = map.graph, read = sway.state.version, copy = (list) => list.map((x) => ({ ...x })), list = (g) => JSON.stringify([g.artists.slice(g.base.artists).map((a) => [a.key, a.image]), g.links.slice(g.base.links)]);
+    const graph = await addMembers({ ...was, artists: copy(was.artists), albums: copy(was.albums) }, known);
+    if (was.base ? list(graph) === list(was) : graph.artists.length === graph.base.artists && graph.links.length === graph.base.links) { was.read = read; return; }
+    await addGenres(graph);
+    await addYears(graph);
+    if (map.graph !== was) return; // (a new one was made meanwhile)
+    Object.assign(map, { graph: Object.assign(graph, { read }), at: map.at + 1 }); // (another map to the page, as old as it was)
+    await save();
+  })().catch((e) => console.warn(`[map] members: ${e.message}`)).finally(() => { map.joining = null; });
+  return map.joining;
 }
 
 const save = () => writeWhole(SAVED, JSON.stringify({ form: FORM, at: map.at, graph: map.graph, report: map.report })).catch((e) => console.warn(`[map] couldn't save it: ${e.message}`));
@@ -135,8 +160,9 @@ router.get("/api/map/influences", requireCore, wrap(async (req, res) => {
   await Promise.all([load(), sway.load()]);
   if (!map.graph) return res.json({ at: 0, reading: null });
   sway.read(map.graph.artists, () => map.busy);
+  join();
   const { links, outside, version } = sway.influences(map.graph.artists), v = `${map.at}-${version}`;
-  res.json({ at: map.at, version: v, reading: sway.state.reading ? { done: sway.state.done, total: sway.state.total } : null, ...(req.query.have === v ? {} : { links, outside }) });
+  res.json({ at: map.at, version: v, reading: sway.state.reading ? { done: sway.state.done, total: sway.state.total } : null, soon: !!map.joining, ...(req.query.have === v ? {} : { links, outside }) });
 }));
 
 router.get("/api/map", requireCore, wrap(async (req, res) => {
@@ -159,7 +185,10 @@ const pairTable = (list) => table(["Artist", "Artist", "Albums by both", "Tracks
 
 function influencesHTML() {
   const { links, read, some } = sway.influences(map.graph.artists), { reading, done, total } = sway.state;
-  return `<h2>Influences between artists: ${num(links.length)}</h2>
+  const members = map.graph.artists.filter((a) => a.member).length, joins = map.graph.links.filter((l) => l.member);
+  return `<h2>Band members: ${num(new Set(joins.map((l) => l.a)).size)}</h2>
+    <p>In ${num(new Set(joins.map((l) => l.b)).size)} bands; ${num(members)} of them are on the map only as a member.</p>
+    <h2>Influences between artists: ${num(links.length)}</h2>
     <p>Of ${num(read)} artists read, Roon has influences for ${num(some)}. ${reading ? `Still reading: ${num(done)} of ${num(total)}.` : "They’re read one artist at a time once the map has been opened."}</p>`;
 }
 function reportHTML(r) {

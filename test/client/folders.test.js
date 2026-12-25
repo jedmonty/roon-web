@@ -65,6 +65,21 @@ test("while the connector reads the library the page shows its progress and asks
   await c.until(() => c.$$(".rows .row").length === 2, 5000);
 });
 
+test("Rescan has Roon look through the music folders, says how far it is, and what it found", async (t) => {
+  let asks = 0;
+  const can = { ...TOP, can_rescan: true };
+  const c = await bootClient({ zones: [makeZone()], routes: { "/api/folders/rescan": () => { asks = 1; return { ok: true }; }, "/api/folders": () =>
+    (!asks ? can : ++asks < 3 ? { ...can, rescan: { running: true, files: 1200 } } : { ...can, rescan: { running: false, files: 0, added: 12, offline: ["NAS"], scanned: 1 } }) } });
+  t.after(c.close);
+  c.click('[data-action="nav"][data-id="folders"]');
+  await c.until(() => c.$(".folder-rescan"));
+  c.click(".folder-rescan");
+  await c.until(() => /scanning your music folders… 1,200 files so far/.test(c.text(".folder-progress")));
+  assert.ok(c.$(".folder-rescan").disabled);
+  await c.until(() => /12 more files\. Not connected, so not scanned: NAS\./.test(c.text("#toast")), 8000);
+  assert.ok(!c.$(".folder-rescan").disabled);
+});
+
 /* ---------- menus, addresses and failures ---------- */
 
 const menu = (c) => c.$$("#popover .menu-item > span").map((s) => s.textContent);

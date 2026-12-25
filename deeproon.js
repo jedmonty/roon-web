@@ -12,8 +12,10 @@
 // still only calls the tools in ALLOWED below, so it never changes the library or
 // Listen Later. It writes three things, each only when asked to by a click: a heart
 // on an album, artist, composer or track (roon_favorite), a station added to My Live Radio or
-// taken out (roon_radio_favorite), and a track added to one of your playlists (roon_playlist_add_tracks). Deep Roon's playlist editing is on for that
-// one; its tools that remove, reorder or rename are refused here.
+// taken out (roon_radio_favorite), and a track added to one of your playlists
+// (roon_playlist_add_tracks). Deep Roon's playlist editing is on for that one; its tools that
+// remove, reorder or rename are refused here. It can also have Roon scan your music folders
+// again (roon_rescan), as Roon's own Settings can.
 //
 // No network port. Deep Roon used to listen on 127.0.0.1:3101, where it
 // answers anyone without a password, with every one of its tools, the
@@ -40,6 +42,7 @@ const ALLOWED = new Set([
   "roon_play", "roon_play_tracks", // playing favourite albums/tracks by their deep-roon key
   "roon_album", // album details: year, and track lengths/formats for History rows and album pages
   "roon_track_files", // where each library track's file is, for the Folders page
+  "roon_rescan", // Roon looks through your music folders again (the Folders page)
   "roon_favorite", // the heart on an album, artist or composer page, and on the playing track (a write to the library)
   "roon_playlist", // a playlist's tracks (album, length) for the playlist page; read-only
   "roon_playlists", "roon_playlist_snapshot", "roon_playlist_add_tracks", // Add to playlist (features/playlists.js)
@@ -55,7 +58,9 @@ const ENABLED = !turnedOff("DEEP_ROON");
 // history) can take a while on a big one; everything else answers in a second
 // or two. Calls go one at a time, so a hung call holds up all the others:
 // it's given up on as soon as it's clearly stuck.
-const SLOW_TOOLS = new Set(["roon_history", "roon_library", "roon_tracks", "roon_artists", "roon_focus", "roon_search", "roon_play_tracks"]);
+const SLOW_TOOLS = new Set(["roon_history", "roon_library", "roon_tracks", "roon_artists", "roon_focus", "roon_search", "roon_play_tracks", "roon_rescan"]);
+// Mostly waiting, for up to 20 seconds, while Deep Roon answers others: these don't take a turn, so nothing waits for them.
+const ASIDE = new Set(["roon_rescan"]);
 const timeoutFor = (tool) => (SLOW_TOOLS.has(tool) ? 120000 : 30000);
 
 class DeepRoon {
@@ -263,6 +268,7 @@ class DeepRoon {
   // calls someone is waiting on (a page) go first; background work (counting
   // plays, album lookups, fetching ahead) runs only when nothing else waits.
   call(tool, args = {}, opts = {}) {
+    if (ASIDE.has(tool)) return this._call(tool, args);
     const job = { tool, args, background: !!opts.background };
     const promise = new Promise((resolve, reject) => { job.resolve = resolve; job.reject = reject; });
     promise.job = job; // so cached() can move it ahead when a page turns out to need it

@@ -110,7 +110,8 @@ test("a patch that would leave Deep Roon broken isn't written", () => {
   const { patchDeepRoon } = require("../../lib/deep-roon-patch");
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "roonweb-patch-")), "broken.js");
   const from = path.join(path.dirname(require.resolve("deep-roon-mcp/package.json")), "dist", "deep-roon-mcp.js");
-  const text = `${fs.readFileSync(from, "utf8")}\n}\n`;
+  // (without one of the additions, if npm put them in: there has to be something to do)
+  const text = `${fs.readFileSync(from, "utf8").replace(/^.*r\.popularity = .*roon-web patch.*\n/m, "")}\n}\n`;
   fs.writeFileSync(file, text);
   assert.match(patchDeepRoon(file), /^failed: /);
   assert.equal(fs.readFileSync(file, "utf8"), text);

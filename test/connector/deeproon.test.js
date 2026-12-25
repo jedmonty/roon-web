@@ -72,6 +72,17 @@ test("calls run one at a time, in order", async () => {
   } finally { ep.restore(); }
 });
 
+test("a rescan of the music folders, which takes a while, holds up nothing else", async () => {
+  let done;
+  const ep = fakeEndpoint((name) => (name === "roon_rescan" ? new Promise((r) => { done = () => r({ folders: [] }); }) : { ok: true }));
+  try {
+    const scan = deep.call("roon_rescan");
+    assert.deepEqual(await deep.call("roon_dsp", {}), { ok: true });
+    done();
+    assert.deepEqual(await scan, { folders: [] });
+  } finally { ep.restore(); }
+});
+
 test("a page's calls go ahead of background work, still one at a time", async () => {
   const order = [];
   const ep = fakeEndpoint(async (name, a) => { order.push(a.id); await new Promise((r) => setTimeout(r, 15)); return {}; });

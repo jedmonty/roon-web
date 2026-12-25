@@ -43,14 +43,25 @@ async function loadFolders(page, { refresh } = {}) {
     page.error = null;
     if (r.status === "ready") {
       if (page.refreshing && !r.refreshing && r.refresh_failed) toast(`Couldn’t read the library again: ${r.refresh_failed}`);
-      page.data = r; page.status = null; page.refreshing = !!r.refreshing;
-      if (r.refreshing) setTimeout(() => { if (cur() === page) loadFolders(page); }, FOLDER_POLL_MS);
+      const scanning = !!(r.rescan && r.rescan.running);
+      if (page.rescanning && !scanning) toast(rescanSaid(r.rescan));
+      page.data = r; page.status = null; page.refreshing = !!r.refreshing; page.rescanning = scanning;
+      if (r.refreshing || scanning) setTimeout(() => { if (cur() === page) loadFolders(page); }, FOLDER_POLL_MS);
     } else { page.status = r; setTimeout(() => { if (cur() === page && !page.data) loadFolders(page); }, FOLDER_POLL_MS); }
   } catch (e) {
     if (!S.stack.includes(page)) return;
     page.error = e.message;
   } finally { page.loading = false; }
   if (cur() === page) renderFolders(page);
+}
+
+// How Roon's scan of the music folders went
+function rescanSaid({ added = 0, offline = [], scanned, error } = {}) {
+  if (error) return `Roon couldn’t scan your music folders: ${error}`;
+  const away = offline.length ? ` Not connected, so not scanned: ${offline.join(", ")}.` : "";
+  if (!scanned) return away.trim() || "Roon has no music folders to scan.";
+  const n = Math.abs(added);
+  return `Roon scanned your music folders: ${added ? `${fmtNum(n)} ${added > 0 ? "more" : "fewer"} file${n === 1 ? "" : "s"}.` : "as many files as before."}${away}`;
 }
 
 const folderTitle = (page) => (page.path.length ? page.path[page.path.length - 1] : "Folders");
@@ -92,9 +103,10 @@ function renderFolders(page) {
     : "";
   view.innerHTML = `<div class="page wide">
     <div class="title-row"><h1 class="page-title">${esc(folderTitle(page))}</h1>
-      <button class="fav-toggle refresh-btn${page.refreshing ? " spinning" : ""}" data-action="folder-refresh" aria-label="Refresh the folders" title="${page.refreshing ? "Reading your library…" : `Read the library again${d && d.built_at ? ` (last read ${new Date(d.built_at).toLocaleString()})` : ""}`}" ${page.refreshing ? "disabled" : ""}>${icon("refresh")}</button></div>
+      <button class="fav-toggle refresh-btn${page.refreshing ? " spinning" : ""}" data-action="folder-refresh" aria-label="Refresh the folders" title="${page.refreshing ? "Reading your library…" : `Read the library again${d && d.built_at ? ` (last read ${new Date(d.built_at).toLocaleString()})` : ""}`}" ${page.refreshing ? "disabled" : ""}>${icon("refresh")}</button>
+      ${!page.path.length && d && d.can_rescan ? `<button class="chip folder-rescan" data-action="folder-rescan" title="Have Roon look through your music folders for files that are new, changed or gone" ${page.rescanning || page.refreshing ? "disabled" : ""}>Rescan music folders</button>` : ""}</div>
     ${folderCrumbsHTML(page)}
-    <p class="page-sub">${d ? `${fmtNum(d.count)} track${d.count === 1 ? "" : "s"}` : ""}${page.refreshing ? ` · <span class="folder-progress">Refreshing… ${refreshPercent(d)}</span>` : ""}</p>
+    <p class="page-sub">${d ? `${fmtNum(d.count)} track${d.count === 1 ? "" : "s"}` : ""}${page.rescanning ? ` · <span class="folder-progress">Roon is scanning your music folders…${d && d.rescan && d.rescan.files ? ` ${fmtNum(d.rescan.files)} files so far` : ""}</span>` : page.refreshing ? ` · <span class="folder-progress">Refreshing… ${refreshPercent(d)}</span>` : ""}</p>
     ${play}
     ${body}
   </div>`;
@@ -117,6 +129,14 @@ function folderTrackMenu(a) {
 }
 const folderAt = (a) => { const page = cur(); return page && page.data ? { page, f: page.data.folders[Number(a.dataset.i)] } : {}; };
 Object.assign(ACTIONS, {
+  "folder-rescan": async () => {
+    const page = cur();
+    if (!page || page.kind !== "folders" || page.rescanning || page.refreshing) return;
+    page.rescanning = true;
+    renderFolders(page);
+    try { await api("/api/folders/rescan", {}); } catch (e) { page.rescanning = false; toast(e.message); if (cur() === page) renderFolders(page); return; }
+    loadFolders(page);
+  },
   "folder-refresh": () => { const page = cur(); if (page && page.kind === "folders" && !page.refreshing && !page.loading) { page.refreshing = true; renderFolders(page); loadFolders(page, { refresh: true }); } },
   "folder-open": (a) => { const { page, f } = folderAt(a); if (f) openFolders([...page.path, f.name]); },
   "folder-more": (a) => { const { page, f } = folderAt(a); if (f) folderMenu(a, f.name, { path: [...page.path, f.name] }); },

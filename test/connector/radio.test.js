@@ -83,7 +83,7 @@ test("Deep Roon, with Roon Web's addition, sends Roon the filters", () => {
   const { patchDeepRoon } = require("../../lib/deep-roon-patch");
   const copy = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "roonweb-radio-")), "deep-roon-mcp.js");
   fs.copyFileSync(path.join(path.dirname(require.resolve("deep-roon-mcp/package.json")), "dist", "deep-roon-mcp.js"), copy);
-  assert.match(patchDeepRoon(copy), /radio filters patched/);
+  assert.match(patchDeepRoon(copy), /radio filters patched|^already$/); // (already: installed with npm, which puts it in)
   const code = fs.readFileSync(copy, "utf8");
   assert.match(code, /limit: n, \.\.\.more \}\) => run\(\(\) => radio\(category, genre, n \?\? 40, more\)\)/);
   class BinaryWriter { constructor() { this.b = []; } add(x) { this.b.push(x); return this; } toBuffer() { return this.b.flat(); } }

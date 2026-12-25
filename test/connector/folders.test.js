@@ -6,7 +6,7 @@ const path = require("path");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { startServer, stopServer, stubDeep, api, srv } = require("../helpers/server");
-const { index } = require("../../features/folders");
+const { index, scan } = require("../../features/folders");
 
 const FILES = {
   1: "/music/Rock/Fleetwood Mac/Rumours/02 Dreams.flac",
@@ -137,4 +137,29 @@ test("without Deep Roon the page says so", async () => {
   const r = await folders([]);
   assert.equal(r.status, 503);
   srv.deep.ready = true;
+});
+
+test("a rescan follows each music folder until it's done, never starting one over, then reads the library again", async () => {
+  scan.settleMs = 0;
+  let reads = 0, nas = 0;
+  stubDeep(srv.deep, { ...tools, roon_tracks: (a) => { reads++; return tools.roon_tracks(a); }, roon_rescan: ({ folder }) => {
+    if (!folder) return { folders: [{ folder: "Music", path: "/music", status: "done", music_files: 13, music_files_before: 10 }, { folder: "NAS", status: "scanning", scanned_so_far: 50, music_files: 100, music_files_before: 100 },
+      { folder: "USB", status: "offline" }] };
+    return { folders: [++nas < 3 ? { folder: "NAS", status: "scanning", scanned_so_far: 80, music_files: 101, music_files_before: 101 } : { folder: "NAS", status: "done", music_files: 104, music_files_before: 101 }] };
+  } });
+  assert.equal((await call("/api/folders/rescan", {})).status, 200);
+  for (let i = 0; i < 100 && (scan.running || index.promise); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(srv.deep.calls.filter((c) => c.tool === "roon_rescan").map((c) => c.args.folder), [undefined, "NAS", "NAS", "NAS"]);
+  assert.ok(reads > 0, "the tree is made again");
+  const { body } = await folders([]);
+  assert.equal(body.can_rescan, true);
+  assert.deepEqual(body.rescan, { running: false, files: 0, added: 7, offline: ["USB"], scanned: 2 });
+
+  stubDeep(srv.deep, { ...tools, roon_rescan: () => { throw new Error("Roon refused the rescan"); } });
+  await call("/api/folders/rescan", {});
+  for (let i = 0; i < 100 && scan.running; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.match((await folders([])).body.rescan.error, /refused/);
+  stubDeep(srv.deep, tools);
+  assert.equal((await call("/api/folders/rescan", {})).status, 503, "a Deep Roon without it");
+  assert.equal((await folders([])).body.can_rescan, false);
 });

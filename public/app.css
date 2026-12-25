@@ -1201,6 +1201,9 @@ button.sr-name { text-align: left; }
 .split-btn { display: none; } /* (shown in a window with room for the split view) */
 .title-row .refresh-btn { margin-top: 0; }
 .refresh-btn:disabled { cursor: default; }
+.row[data-action="folder-open"] { grid-template-columns: 28px minmax(0, 1fr) auto auto; }
+.folder-rescan { min-height: 36px; border-radius: 18px; border-color: var(--line); opacity: 1; font-size: 14px; }
+.folder-rescan:disabled { opacity: .5; pointer-events: none; }
 .refresh-btn.spinning svg { animation: spin 1s linear infinite; }.hero-titlerow .fav-toggle { color: rgba(255,255,255,.75); }
 .hero-titlerow .fav-toggle.on { color: var(--accent); }
 .hero-text .hero-kicker + .hero-titlerow + .hero-sub, .hero-titlerow + .hero-sub { margin-top: 8px; }

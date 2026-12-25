@@ -7,6 +7,7 @@
 // memory and saved to DATA_DIR/folders-tree.json, so a restart serves it at once
 // instead of reading the whole library again. It is rebuilt only when the page's
 // Refresh button asks (?refresh=1); the old tree keeps being served meanwhile.
+// Rescan first has Roon itself look through the music folders for what's new.
 
 const fs = require("fs");
 const path = require("path");
@@ -140,6 +141,44 @@ function ensure(rebuild = false) {
   }).finally(() => { index.promise = null; });
 }
 
+/* ---------- having Roon scan the music folders ---------- */
+
+// `files`: seen so far. `result`: how the last one went: { added, offline: [names], error }
+const scan = { running: false, files: 0, result: null, settleMs: 5000, mostMs: 2 * 3600000 };
+async function rescan() {
+  const rows = new Map(), end = Date.now() + scan.mostMs; // each music folder, by the name to ask for it with
+  const take = (r) => {
+    for (const f of r.folders || []) {
+      const id = f.path || f.folder, was = rows.get(id);
+      rows.set(id, { ...f, first: was ? was.first : f.music_files_before });
+    }
+    scan.files = [...rows.values()].reduce((n, f) => n + (f.scanned_so_far || 0), 0);
+  };
+  take(await deep.call("roon_rescan", {}));
+  // Deep Roon waits 20 seconds and says which aren't done. Only those are asked about again, all at once:
+  // asking about one that's done would start it over.
+  for (;;) {
+    const busy = [...rows].filter(([, f]) => f.status === "scanning").map(([id]) => id);
+    if (!busy.length) break;
+    if (Date.now() > end) throw new Error("Roon is still scanning. Refresh this page when it’s done.");
+    for (const r of await Promise.all(busy.map((folder) => deep.call("roon_rescan", { folder })))) take(r);
+  }
+  const all = [...rows.values()], on = all.filter((f) => f.status !== "offline");
+  if (on.length) await new Promise((r) => setTimeout(r, scan.settleMs)); // Roon adds what it found a moment later
+  return { added: on.reduce((n, f) => n + (f.music_files || 0) - (f.first || 0), 0), offline: all.filter((f) => f.status === "offline").map((f) => f.folder), scanned: on.length };
+}
+router.post("/api/folders/rescan", wrap(async (req, res) => {
+  needDeep("Scanning your music folders needs", deep.ready && deep.has("roon_rescan"));
+  if (!scan.running) {
+    Object.assign(scan, { running: true, files: 0, result: null });
+    rescan().then((r) => { scan.result = r; if (r.scanned) ensure(true); }, (e) => {
+      console.warn(`[folders] the rescan failed: ${e.message}`);
+      scan.result = { error: e.message };
+    }).finally(() => { scan.running = false; });
+  }
+  res.json({ ok: true });
+}));
+
 function pathFrom(q) {
   if (q === undefined || q === "") return [];
   let p;
@@ -181,6 +220,7 @@ router.get("/api/folders", wrap(async (req, res) => {
   const node = nodeAt(path);
   if (!node) return res.status(404).json({ error: "That folder isn’t there any more" });
   res.json({
+    can_rescan: deep.has("roon_rescan"), rescan: { running: scan.running, files: scan.files, ...scan.result },
     status: "ready", built_at: index.builtAt, refreshing: !!index.promise, refresh_failed: index.error, ...(index.promise ? { done: index.done, total: index.total } : {}), path, count: node.count,
     folders: subfolders(node).map((d) => ({ name: d.name, tracks: d.count })),
     tracks: node.tracks.slice().sort(byFile).map(publicTrack),
@@ -207,4 +247,4 @@ router.post("/api/folders/play", requireCore, wrap(async (req, res) => {
   res.json(await undoable(zone.zone_id, run, { replacing: mode === "now" }));
 }));
 
-module.exports = { router, index };
+module.exports = { router, index, scan };

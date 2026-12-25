@@ -6,6 +6,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **The queue stays beside the page in a wide window**: from 1800 pixels wide it's a column of its own on the right instead of a panel over the page, and the page makes room for it. The queue button in the player bar, its ✕, or *Queue beside the page* on the Settings page hides it, and that's remembered. The Tracks table is up to 2000 pixels wide beside it. The queue also comes back by itself after Roon Web or the Core has restarted.
 
 ### Changed
+- **Deep Roon 0.5.23**, the newest; run `npm install` when you update Roon Web.
 - **A compilation's own cover comes back less often** in the wide screen layout: every fifth picture, with mosaics of its artists between, once there are more than seven pictures.
 - **A compilation's mosaic shows its artists**: beside the track list in the wide screen layout, an album with three or more artists on its tracks has photos of all of them among the album's own pictures.
 - **The album's name under a Recent activity cover opens the album**, on Home.
@@ -35,6 +36,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **After A–Z, the list scrolls back as well as on**: what comes before the letter loads by itself as you scroll up (or left, scrolling across), with what you're looking at kept still, instead of waiting behind a *Show earlier* button. The letter's covers still start a row of their own.
 
 ### Added
+- **Rescan music folders**, on Folders: has Roon look through your own music folders for files that are new, changed or gone (its *Force rescan*), follows it until it's done, says how many files it found, and reads the folders again. Needs Deep Roon.
 - **Live Radio has all of Roon's stations**, not only yours: *My stations*, *Categories* (each with a page of its own, and the categories in it), *Local stations* within 25 to 500 km, and *Popular stations*. Pick a language or *Ad-free only*, or filter the page by name or place. A click plays, and the heart adds a station to My stations or takes it out. Needs Deep Roon, with a small addition Roon Web makes to it; without, it's the list of your own stations as before.
 - **Timeline**, a new page in the menu: what any day or week of listening was made of, by genre, artist, album and composer, side by side, each to open or play. A dot or bar in Home's *Recent listening* opens it on that day or week.
 - **Recent listening** on Home, below Recent activity: the time you listened in the last four weeks, by week and by day. *Arrange Home* moves or hides it.
@@ -100,6 +102,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **Auto radio button**: beside the volume control in the player bar. It turns Roon's "keep playing similar music when the queue ends" on or off for the zone, shows its state, and the queue says *Auto playing* instead of *Nothing up next* while it's on.
 
 ### Fixed
+- **Folders: a folder's arrow is at the end of its row** again, not on a line of its own, so twice as many folders fit.
 - **Plays stays right between full counts on a server whose clock isn't on UTC.** The top-up every 10 minutes lost the plays from just after midnight on a clock ahead of UTC (British Summer Time, say), and counted the evening before again and again on one behind it, until the next full count within 6 hours.
 - **Plays and Last played are there straight after a restart.** The counts are now kept on disk; only the plays since are read. Before, Roon's whole history was read again each time, with the columns, the shelves and the listening mosaics waiting for it.
 - **A track's or album's menu opens at once** on a page shown as it was last time (Tracks, its shelves, Albums). It waited until the list had been read again, and on a shelf until the plays had been counted after a restart. Now only what's picked waits, and never for the count.

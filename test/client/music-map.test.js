@@ -329,3 +329,38 @@ test("typed while the map is being made, it filters once it's there", async (t) 
   assert.deepEqual(found(c), ["Bob", "Third"]);
   assert.match(c.text(".page-sub"), /1 artist and 1 album for “bob”/);
 });
+
+test("back and forward go along what's been chosen; choosing something else starts a new way on", async (t) => {
+  let now = ready();
+  const c = await open(t, () => now);
+  await c.until(() => c.$(".mmap canvas"));
+  const step = (by) => c.$(`[data-action="map-trail"][data-by="${by}"]`), title = () => c.text(".mm-card h2"), off = () => [-1, 1].map((by) => step(by).getAttribute("aria-disabled"));
+  assert.ok(c.$(".mm-trail").hidden, "nothing chosen yet");
+  c.run("pickMapDot(0)");
+  assert.ok(!c.$(".mm-trail").hidden);
+  assert.deepEqual(off(), ["true", "true"]);
+  c.run("pickMapDot(1); pickMapDot(1); pickMapDot(3)"); // (the same again is no step)
+  assert.equal(step(-1).title, "Back to Bob");
+  c.click(step(-1));
+  assert.equal(title(), "Bob");
+  assert.equal(step(1).title, "Forward to First");
+  c.click(step(-1));
+  assert.equal(title(), "Ann <b>");
+  assert.deepEqual(off(), ["true", "false"]);
+  c.click(step(-1));
+  assert.equal(title(), "Ann <b>", "no further back");
+  c.click(step(1));
+  c.click('[data-action="map-close"]');
+  assert.equal(step(-1).title, "Back to Bob", "closed: back to it");
+  c.click(step(-1));
+  assert.equal(title(), "Bob");
+  c.run("pickMapDot(2)");
+  assert.deepEqual(off(), ["false", "true"], "another way on");
+  // A newer map, without Bob and with everyone elsewhere in the list: still the same ones
+  now = ready({ at: 6, artists: [artist("3", "Cy", 0, 150, { albums: 0 }), artist("1", "Ann <b>", 0, 0)], albums: [], links: [] });
+  await c.run("loadMap(cur())");
+  assert.equal(title(), "Cy");
+  assert.equal(step(-1).title, "Back to Ann <b>");
+  c.click(step(-1));
+  assert.equal(title(), "Ann <b>");
+});

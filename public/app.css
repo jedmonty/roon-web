@@ -2141,6 +2141,13 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 .mm-lines .influences i { background: light-dark(#b07a00, #c99018); }
 .mm-lines [aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
 .mm-lines [aria-pressed="false"] i { background: none; box-shadow: inset 0 0 0 1px var(--faint); }
+.mm-trail { position: absolute; left: 0; top: 0; z-index: 4; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--raise) 90%, transparent); box-shadow: var(--shadow); }
+.mm-trail[hidden] { display: none; }
+.mm-trail button { display: grid; place-items: center; width: 40px; height: 36px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); cursor: pointer; }
+.mm-trail button svg { width: 20px; height: 20px; }
+.mm-trail button:hover:not([aria-disabled="true"]) { background: var(--card); }
+.mm-trail button[aria-disabled="true"] { opacity: .35; cursor: default; }
+.mm-trail:not([hidden]) ~ .mm-crumb { left: 98px; padding-left: 10px; border-radius: 0 0 var(--r-big) var(--r-big); }
 .mm-crumb { position: absolute; left: 0; top: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 6px 10px 6px 0; border-radius: 0 0 var(--r-big) 0; background: var(--bg); }
 .mm-crumb .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; border-radius: 18px; border-color: var(--line); opacity: 1; }
 .mm-crumb .chip svg { width: 16px; height: 16px; }

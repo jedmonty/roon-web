@@ -21,6 +21,7 @@ const MAP = {
   near: 6,                // pixels beside a dot that still count as on it
   typed: 220, letters: 2, // ms after the last key before it filters, and the fewest letters it does it for
   member: [4, 6],         // pixels: the radius from which a band's member is there without being asked for, and is there fully
+  trail: 100,             // the most steps back that are kept
   trace: .09,             // how much of what doesn't match is still seen
   poll: 2500,             // ms between questions while the connector is making the map
   opens: { genres: [1.7, 2.6], years: [2.2, 3.2] }, // zoomed in this many times all circles begin to open, and have
@@ -42,6 +43,7 @@ const MusicMap = {
   lit: null, whose: null,    // …the circles with some of them: circle -> its albums that match, and -> how many artists
   beside: new Set(),         // what's chosen and what it's connected to, there whatever the filter
   w: 0, h: 0, sel: -1,
+  trail: [], step: -1,       // what's been chosen, one after the other: { key, album }, and which of them was last
   pics: new Map(), queue: [], busy: 0, watch: null, anim: 0, queued: false, dragged: -1e9,
 };
 const mapCanvas = () => { const p = cur(); return p && p.kind === "map" ? view.querySelector(".mmap > canvas") : null; };
@@ -325,6 +327,7 @@ function drawMapPage(page) {
   if (!d.dots.length) { el.innerHTML = `<div class="empty"><p>Nothing in your library to show yet.</p></div>`; return; }
   const named = d.genres.slice(0, 3);
   el.innerHTML = `<canvas class="k-genre" tabindex="0" data-action="map-pick" role="img" aria-label="A map of your artists, their albums and who worked with whom. Arrow keys move it, plus and minus zoom, 0 shows all of it, Enter picks what’s in the middle, Escape lets go of it."></canvas>
+    <div class="mm-trail" role="group" aria-label="What you’ve looked at" hidden><button data-action="map-trail" data-by="-1">${icon("back")}</button><button data-action="map-trail" data-by="1">${icon("chevron")}</button></div>
     <div class="mm-crumb" hidden></div><div class="mm-legend"${byGenre() ? " hidden" : ""} aria-label="Colours">${named.map((g, i) => `<span><i class="g${i}"></i>${esc(g.name)}</span>`).join("")}${d.genres.length > 3 ? `<span><i></i>Other genres</span>` : ""}</div>
     <div class="lm-card mm-tip" hidden></div><div class="mm-card" hidden></div>
     ${mapLinesHTML()}
@@ -334,6 +337,7 @@ function drawMapPage(page) {
   watchMap(el);
   sizeMap();
   showMapCard();
+  showMapTrail();
   showMapCrumb();
   showMapLines();
   if (byGenre()) loadMapGenrePhotos(page);
@@ -868,10 +872,47 @@ function mapDotSub(d) {
 /* ---------- what's chosen ---------- */
 
 const besideOf = (i) => new Set(i < 0 ? [] : [i, ...[...MusicMap.data.dots[i].lines.filter(lineShown), ...swayLines(i)].map((l) => (l.a === i ? l.b : l.a))]);
+// The way back along what's been chosen, and forward again. Choosing something else from there starts a new way on
+const isStep = (d, s) => !!d && !!s && d.key === s.key && !!d.album === s.album;
+function keepStep(d) {
+  const M = MusicMap;
+  if (isStep(d, M.trail[M.step])) return;
+  M.trail = [...M.trail.slice(0, M.step + 1), { key: d.key, album: !!d.album }].slice(-MAP.trail);
+  M.step = M.trail.length - 1;
+}
+// Where a step back (-1) or forward (1) leads: { step, i }, or null. With nothing chosen, back is to what was last;
+// what isn't on the map any more is passed over
+function stepTo(by) {
+  const { trail, step, sel, data } = MusicMap;
+  for (let n = by < 0 && sel < 0 ? step : step + by; trail[n]; n += by) {
+    const i = data.dots.findIndex((d) => isStep(d, trail[n]));
+    if (i >= 0) return { step: n, i };
+  }
+  return null;
+}
+function showMapTrail() {
+  const el = view.querySelector(".mm-trail");
+  if (!el) return;
+  el.hidden = !MusicMap.trail.length;
+  for (const b of el.children) {
+    const to = stepTo(Number(b.dataset.by)), way = b.dataset.by < 0 ? "Back" : "Forward";
+    b.setAttribute("aria-disabled", !to);
+    b.title = to ? `${way} to ${MusicMap.data.dots[to.i].name}` : way;
+    b.setAttribute("aria-label", b.title);
+  }
+}
+ACTIONS["map-trail"] = (b) => {
+  const to = stepTo(Number(b.dataset.by));
+  if (!to) return;
+  MusicMap.step = to.step;
+  pickMapDot(to.i, true);
+};
 // go: move there, so that it and what it's connected to fill the window
 function pickMapDot(i, go = false) {
   const M = MusicMap, d = M.data.dots[i];
   M.sel = d ? i : -1;
+  if (d) keepStep(d);
+  showMapTrail();
   M.beside = besideOf(M.sel);
   if (d && byGenre() && shownOf(d) < 1) { M.open = mainOf(d); showMapCrumb(); }
   showMapCard();

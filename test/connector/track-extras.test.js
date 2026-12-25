@@ -72,9 +72,31 @@ test("the full rebuild reads all of Roon's history (500 at a time) and the album
   srv.deep.calls.length = 0;
   await srv.refreshTrackExtras();
   assert.deepEqual(srv.deep.calls.map((c) => c.tool), ["roon_history"]);
-  assert.equal(srv.deep.calls[0].args.since, "2026-11-13");
+  assert.equal(srv.deep.calls[0].args.since, "2026-11-12", "from the day before (see playsFrom)");
   assert.equal(srv.playStats.byKey.get("301").plays, 2, "same count after a quiet top-up");
 });
+
+// Deep Roon takes `since` for the start of that day in UTC
+for (const [zone, where] of [["Europe/Berlin", "ahead of"], ["America/New_York", "behind"], ["Australia/Sydney", "far ahead of"], ["UTC", "on"]]) {
+  test(`top-ups keep the counts right on a clock ${where} UTC, for plays at any hour`, async (t) => {
+    const was = process.env.TZ;
+    process.env.TZ = zone;
+    t.after(() => { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; reset(); });
+    reset();
+    const all = [P("2026-11-13 21:00", "T", "1"), P("2026-11-13 09:00", "T", "1"), P("2026-11-13 00:20", "T", "1"), P("2026-11-12 23:40", "T", "1"), P("2026-11-12 20:00", "T", "1")];
+    stubDeep(srv.deep, { ...libraryTools(), roon_history: (a) => ({ plays: all.filter((p) => !a.since || new Date(p.at.replace(" ", "T")) >= new Date(Date.parse(a.since))).slice(a.offset, a.offset + a.limit) }) });
+    const count = () => srv.playStats.byKey.get("1").plays;
+    await srv.refreshTrackExtras();
+    assert.equal(count(), 5);
+    await srv.refreshTrackExtras();
+    await srv.refreshTrackExtras();
+    assert.equal(count(), 5, "quiet top-ups change nothing");
+    all.unshift(P("2026-11-14 00:10", "T", "1"));
+    await srv.refreshTrackExtras();
+    await srv.refreshTrackExtras();
+    assert.equal(count(), 6, "a play just after midnight");
+  });
+}
 
 test("album formats are spelt out like track formats", () => {
   assert.equal(srv.longFormat("FLAC 44/16"), "FLAC 44.1kHz 16bit");

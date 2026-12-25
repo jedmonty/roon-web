@@ -95,6 +95,12 @@ async function readPlays(since) {
   }
   return out;
 }
+// The plays from the start of a day (by the connector's clock). Deep Roon takes a date for the start of that day
+// in UTC, which is hours earlier or later than here: the day before is asked for too, and what's from before left out.
+async function playsFrom(day) {
+  const [y, m, d] = day.split("-").map(Number);
+  return (await readPlays(localDay(new Date(y, m - 1, d - 1)))).filter((p) => localDay(parseRoonTime(p.at) || 0) >= day);
+}
 function addPlays(plays, sign = 1) {
   for (const p of plays) {
     const at = parseRoonTime(p.at) || 0;
@@ -151,7 +157,7 @@ function refreshTrackExtras() {
       countsFile.save(); // with the years
       console.log(`[extras] ${plays.length} plays, ${playStats.byKey.size} tracks, ${albumYears.size} album years in ${Math.round((Date.now() - t0) / 1000)} s`);
     } else {
-      const fresh = await readPlays(playStats.tailDay || localDay(Date.now()));
+      const fresh = await playsFrom(playStats.tailDay || localDay(Date.now()));
       if (fresh.length) {
         const more = fresh.length !== playStats.tail.length;
         addPlays(playStats.tail, -1); addPlays(fresh); setTail(fresh);

@@ -98,6 +98,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **Auto radio button**: beside the volume control in the player bar. It turns Roon's "keep playing similar music when the queue ends" on or off for the zone, shows its state, and the queue says *Auto playing* instead of *Nothing up next* while it's on.
 
 ### Fixed
+- **Plays stays right between full counts on a server whose clock isn't on UTC.** The top-up every 10 minutes lost the plays from just after midnight on a clock ahead of UTC (British Summer Time, say), and counted the evening before again and again on one behind it, until the next full count within 6 hours.
 - **Plays and Last played are there straight after a restart.** The counts are now kept on disk; only the plays since are read. Before, Roon's whole history was read again each time, with the columns, the shelves and the listening mosaics waiting for it.
 - **A track's or album's menu opens at once** on a page shown as it was last time (Tracks, its shelves, Albums). It waited until the list had been read again, and on a shelf until the plays had been counted after a restart. Now only what's picked waits, and never for the count.
 - **The Plays column on Tracks fills in by itself after a restart.** Until Roon's play history had been read it was blank, and stayed so until the page was opened again, with every track under *Never played* when sorted by plays. The page now says it's counting, or why it can't.

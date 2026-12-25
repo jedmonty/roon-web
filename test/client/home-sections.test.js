@@ -177,7 +177,7 @@ test("Recent listening: the time in all, a bar for each week and a dot for each 
   assert.equal(c.$("#listeningSec").hidden, false);
   assert.equal(c.text(".ls-all b"), "19h 15m");
   const rows = c.$$(".ls-weeks tbody tr");
-  assert.deepEqual(rows.map((r) => r.querySelector("th span span").textContent), ["1h 19m", "2h 50m", "3h 51m", "11h 15m"]);
+  assert.deepEqual(rows.map((r) => r.querySelector("th .ls-week span").textContent), ["1h 19m", "2h 50m", "3h 51m", "11h 15m"]);
   assert.equal(rows[3].querySelector("th i").getAttribute("style"), "--f:1.0000");
   assert.deepEqual(rows.map((r) => r.querySelectorAll(".ls-day").length), [7, 7, 7, 5], "none for days still to come");
   assert.equal(rows[0].querySelectorAll(".ls-day.none").length, 4);

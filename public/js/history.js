@@ -32,6 +32,7 @@ ON_MESSAGE.history = (msg) => {
     }
     if (page && page.kind === "home" && homeShows("listening")) loadListening(true);
   }
+  if (page && page.kind === "timeline" && !msg.progress) timelinePlayed(page); // timeline.js
   if (page && page.kind === "history" && (!msg.progress || page.source === "local")) {
     if (S.pop) page.stale = true; // reloaded once its menu closes
     else loadHistory(page, true);

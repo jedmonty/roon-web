@@ -42,6 +42,7 @@ const fmtNum = (n) => (n == null ? "—" : Number(n).toLocaleString());
 
 const ICONS = {
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  timeline: '<path d="M3.5 20.5h17M6 17v-4M10 17V6M14 17v-7M18 17V9"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6.8V12l3.4 3.4"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.1 5.5-5.5 2.1 2.1-5.5z"/>',
   genres: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 3v4h6V3"/><circle cx="12" cy="14" r="3"/>',
@@ -137,6 +138,7 @@ const NAV = [
   { id: "map", title: "Music map", icon: "map" },
   { id: "radio", title: "Live Radio", icon: "radio", hierarchy: "internet_radio", pageTitle: "Live Radio", unit: "stations" },
   { id: "history", title: "History", icon: "history" },
+  { id: "timeline", title: "Timeline", icon: "timeline" },
   { section: "My Library" },
   { id: "albums", title: "Albums", icon: "album", hierarchy: "albums", pageTitle: "Albums", unit: "albums" },
   { id: "artists", title: "Artists", icon: "artist", hierarchy: "artists", pageTitle: "Artists", unit: "artists" },

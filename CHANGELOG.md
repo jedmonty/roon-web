@@ -35,6 +35,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **After A–Z, the list scrolls back as well as on**: what comes before the letter loads by itself as you scroll up (or left, scrolling across), with what you're looking at kept still, instead of waiting behind a *Show earlier* button. The letter's covers still start a row of their own.
 
 ### Added
+- **Timeline**, a new page in the menu: what any day or week of listening was made of, by genre, artist, album and composer, side by side, each to open or play. A dot or bar in Home's *Recent listening* opens it on that day or week.
 - **Recent listening** on Home, below Recent activity: the time you listened in the last four weeks, by week and by day. *Arrange Home* moves or hides it.
 - **Now Playing without *Up next***: *Up next* on the Settings page turns the list beside the cover off, and on again. The queue itself and the lyrics work as before. On at first, and remembered in each browser.
 - **More pictures where the large one would leave space empty**: in the split view, when Roon's picture would take less than two thirds of the height (a narrow side, or a wide photo), it's shown together with other pictures of the album or artist, in a mosaic that fills the space. If the connector has them already it shows straight away; else Roon's picture is by itself while they're looked up. The mosaics that take turns with Roon's picture fill the space better too, and never go beyond the height of a single large picture. Dragging the bar fits them again.

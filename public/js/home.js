@@ -83,6 +83,7 @@ function render() {
     case "library": renderLibraryPage(); break;
     case "discover": renderDiscover(page); break;
     case "map": renderMap(page); break;
+    case "timeline": renderTimeline(page); break;
   }
   renderTabs();
   onScroll();
@@ -365,17 +366,31 @@ async function findByName(session, kind, title, artist, { exact = false } = {}) 
 
 // Play an album known only by its name through Roon's own list: Start Radio, which Deep Roon hasn't got, and
 // for one without a key of Deep Roon's (played, but not in the library) the other ways too.
-async function playAlbumByName(title, artist, action) {
+function playAlbumByName(title, artist, action) {
+  return playPage("search", (session) => findByName(session, "albums", title, artist, { exact: true }), title, action);
+}
+// An artist or composer (kind: "artists", "composers") or a genre: the first way Roon offers to play one, which is
+// Shuffle for a person.
+function playPersonByName(kind, name) { return playPage("search", (session) => findByName(session, kind, name), name); }
+function playGenreByName(name) {
+  return playPage("genres", async (session) => {
+    const { path } = await api(`/api/genre-path?name=${enc(name)}`);
+    if (!path) throw new Error("not found");
+    return api("/api/browse", { ...bbase("genres"), session, path });
+  }, name);
+}
+// Play what a page of Roon's is about: find(session) opens the page
+async function playPage(hierarchy, find, name, action) {
   if (!S.zoneId) return toast("Pick a zone first");
   const session = lookupSession();
   setBusy(true);
   try {
-    const r = await findByName(session, "albums", title, artist, { exact: true });
+    const r = await find(session);
     const play = (r.items || []).find((i) => i.hint === "action_list" && PLAY_GROUP.test(i.title));
     if (!play) throw new Error("not found");
-    const res = await api("/api/quickplay", { ...bbase("search"), session, item_key: play.item_key, action });
-    feedback(res, `${action}: ${clean(title)}`);
-  } catch (e) { toast(e.message === "not found" ? `Couldn’t find “${clean(title)}” in Roon${action === "Start Radio" ? " to start its radio" : ""}` : e.message); }
+    const res = await api("/api/quickplay", { ...bbase(hierarchy), session, item_key: play.item_key, ...(action ? { action } : {}) });
+    feedback(res, `${action ? `${action}:` : "Playing"} ${clean(name)}`);
+  } catch (e) { toast(e.message === "not found" ? `Couldn’t find “${clean(name)}” in Roon${action === "Start Radio" ? " to start its radio" : ""}` : e.message); }
   finally { setBusy(false); }
 }
 

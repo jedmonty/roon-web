@@ -24,7 +24,7 @@ test("they come in while being read; the card lists both ways, and leads on", as
   await c.until(() => c.run("MapSway.lines.length") === 2);
   assert.equal(asked[1], "a", "it says what it has");
   assert.match(c.text(".page-sub"), /· 2 influences$/);
-  assert.ok(!c.$(".mm-sway").hidden && !c.$(".mm-key-sway").hidden);
+  assert.ok(!c.$(".mm-lines .influences").hidden);
   c.run("pickMapDot(0)");
   assert.deepEqual(c.$$(".mm-list h3").map((h) => h.textContent), ["Influenced by", "Influenced"]);
   assert.deepEqual(c.$$(".mm-row b").map((h) => h.textContent), ["Cy", "Bob"]);
@@ -40,23 +40,22 @@ test("they come in while being read; the card lists both ways, and leads on", as
 test("the button hides the lines, not the lists, and is remembered; by year there are none", async (t) => {
   const { c, asked } = await open(t, () => ALL);
   await c.until(() => c.run("MapSway.lines.length") === 2);
-  c.click(".mm-sway");
-  assert.equal(c.$(".mm-sway").getAttribute("aria-pressed"), "false");
-  assert.ok(c.$(".mm-key-sway").hidden);
+  c.click(".mm-lines .influences");
+  assert.equal(c.$(".mm-lines .influences").getAttribute("aria-pressed"), "false");
   assert.doesNotMatch(c.text(".page-sub"), /influence/);
   assert.equal(c.run('lsGet("roonweb.map.influences")'), "off");
   c.run("pickMapDot(0)");
   assert.equal(c.run("MusicMap.beside.size"), 1);
   assert.equal(c.$$(".mm-row").length, 2);
-  c.click(".mm-sway");
+  c.click(".mm-lines .influences");
   c.run('setMapBy("years")');
-  assert.ok(c.$(".mm-sway").hidden);
+  assert.ok(c.$(".mm-lines").hidden);
   assert.equal(asked.length, 1, "nothing left to read: not asked again");
 });
 
 test("none read and none coming: no button", async (t) => {
   const { c } = await open(t, () => ({ at: 5, version: "a", reading: null, links: [], outside: {} }));
-  assert.ok(c.$(".mm-sway").hidden);
+  assert.ok(c.$(".mm-lines .influences").hidden);
 });
 
 const withFred = { ...map, at: 6, artists: [...map.artists, { ...artist("4", "Fred", 0, 30), albums: 0, size: 8, member: true }, { ...artist("5", "Both", 100, 0), albums: 0, size: 8, member: true }],
@@ -83,6 +82,27 @@ test("a newer map with band members takes over; in one band only they're there f
   assert.match(c.$$(".mm-row small")[1].textContent, /^member of Ann and 1 more/);
   c.click(c.$$(".mm-row")[1]);
   assert.deepEqual([c.text(".mm-list h3"), ...c.$$(".mm-row b").map((x) => x.textContent)], ["Member of", "Ann", "Bob"]);
+});
+
+test("the lines for working together and for band members are hidden each on its own; the cards still list them", async (t) => {
+  const data = structuredClone(withFred);
+  data.links.push({ a: 0, b: 2, album: 1, track: 0, guest: 0, feature: 0, example: null });
+  const { c } = await open(t, () => ({ ...ALL, at: 6, links: [] }), () => data);
+  const beside = () => JSON.parse(c.run("JSON.stringify([...MusicMap.beside].sort())")), heads = () => c.$$(".mm-list h3").map((h) => h.textContent);
+  c.run("pickMapDot(0)");
+  assert.deepEqual(beside(), [0, 2, 3, 4]);
+  const all = heads(), text = c.text(".mm-card");
+  assert.deepEqual(all, ["Members", "Worked with", "Influenced by"]);
+  c.click(".mm-lines .members");
+  assert.deepEqual(beside(), [0, 2]);
+  c.click(".mm-lines .together");
+  assert.deepEqual(beside(), [0]);
+  assert.doesNotMatch(c.text(".page-sub"), /worked together/);
+  c.run("showMapCard()");
+  assert.deepEqual([heads(), c.text(".mm-card")], [all, text]);
+  assert.equal(c.run('lsGet("roonweb.map.together") + lsGet("roonweb.map.members")'), "offoff");
+  c.click(".mm-lines .members");
+  assert.deepEqual(beside(), [0, 3, 4]);
 });
 
 test("an artist's page: similar artists, influences and the influenced take turns in one row", async (t) => {

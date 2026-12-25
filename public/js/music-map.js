@@ -129,7 +129,36 @@ const foundIt = (d) => (d.own ? d.own.some((i) => MusicMap.match.has(i)) : Music
 const onMapNow = (d) => !MusicMap.match || foundIt(d) || MusicMap.beside.has(d.id);
 const shownOf = (d) => (onMapNow(d) ? openOf(d) : 0);
 const chosenOf = (i) => { const d = MusicMap.data.dots[i]; return d && d.of !== undefined ? d.of : i; };
-const linesOf = (i) => { const d = MusicMap.data.dots[i]; return byYear() ? d.yearLines : d.lines; };
+// The kinds of lines between artists, each of which can be hidden; the cards list what they stand for either way
+const MAP_LINES = {
+  together: { name: "Worked together", title: "the lines between artists who worked together", any: (d) => d.links > 0 },
+  members: { name: "Band members", title: "the lines from bands to their members", any: (d) => d.dots.some((x) => x.lines.some((l) => l.l && l.l.member)) },
+  influences: { name: "Influences", title: "the lines for who influenced whom", any: () => MapSway.lines.length > 0 || !!MapSway.reading },
+};
+for (const kind in MAP_LINES) MAP_LINES[kind].on = lsGet(`roonweb.map.${kind}`) !== "off";
+const lineShown = ({ l }) => !l || MAP_LINES[l.member ? "members" : "together"].on; // (an album's always is)
+const linesOf = (i) => { const d = MusicMap.data.dots[i]; return byYear() ? d.yearLines : d.lines.filter(lineShown); };
+const mapLinesHTML = () => `<div class="mm-lines" role="group" aria-label="Lines on the map" hidden>${Object.entries(MAP_LINES).map(([kind, { name }]) => `<button class="${kind}" data-action="map-lines" data-kind="${kind}"><i></i>${name}</button>`).join("")}</div>`;
+function showMapLines() {
+  const el = view.querySelector(".mm-lines"), d = MusicMap.data;
+  if (!el || !d) return;
+  for (const b of el.children) {
+    const kind = MAP_LINES[b.dataset.kind];
+    b.hidden = !kind.any(d);
+    b.setAttribute("aria-pressed", kind.on);
+    b.title = `${kind.on ? "Hide" : "Show"} ${kind.title}`;
+  }
+  el.hidden = byYear() || [...el.children].every((b) => b.hidden); // (by year there are only those to albums)
+}
+ACTIONS["map-lines"] = (b) => {
+  const kind = MAP_LINES[b.dataset.kind];
+  kind.on = !kind.on;
+  lsSet(`roonweb.map.${b.dataset.kind}`, kind.on ? "on" : "off");
+  MusicMap.beside = besideOf(MusicMap.sel);
+  showMapLines();
+  showMapSub();
+  queueMap();
+};
 // By year: the circles with something of what's chosen, each with its albums there; null: nothing is chosen, or nothing of it is here
 function yearsChosen() {
   const { data, sel } = MusicMap, d = byYear() && data.dots[sel];
@@ -244,7 +273,7 @@ function openMap(route) {
   view.scrollTop = 0;
   navigated(cur(), route);
 }
-const mapSub = (d) => byYear() ? `${countOf(d.albums, "album")} from ${countOf(d.circles.filter((c) => c.year !== null).length, "year")}. Click one to look inside` : byGenre() ? `${fmtNum(d.artists - d.members)} artists and ${fmtNum(d.albums)} albums in ${countOf(d.circles.filter((c) => !c.sub && c.genre >= 0).length, "genre")}. Click one to look inside` : `${fmtNum(d.artists - d.members)} artists and ${fmtNum(d.albums)} albums, with ${fmtNum(d.links)} lines between artists who worked together${d.members ? ` · ${countOf(d.members, "band member")}` : ""}`;
+const mapSub = (d) => byYear() ? `${countOf(d.albums, "album")} from ${countOf(d.circles.filter((c) => c.year !== null).length, "year")}. Click one to look inside` : byGenre() ? `${fmtNum(d.artists - d.members)} artists and ${fmtNum(d.albums)} albums in ${countOf(d.circles.filter((c) => !c.sub && c.genre >= 0).length, "genre")}. Click one to look inside` : `${fmtNum(d.artists - d.members)} artists and ${fmtNum(d.albums)} albums${MAP_LINES.together.on ? `, with ${fmtNum(d.links)} lines between artists who worked together` : ""}${d.members ? ` · ${countOf(d.members, "band member")}` : ""}`;
 function renderMap(page) {
   setTitle("Music map");
   view.innerHTML = `<div class="page full map-page"><div class="home-head"><h1 class="page-title">Music map</h1>
@@ -296,16 +325,17 @@ function drawMapPage(page) {
   if (!d.dots.length) { el.innerHTML = `<div class="empty"><p>Nothing in your library to show yet.</p></div>`; return; }
   const named = d.genres.slice(0, 3);
   el.innerHTML = `<canvas class="k-genre" tabindex="0" data-action="map-pick" role="img" aria-label="A map of your artists, their albums and who worked with whom. Arrow keys move it, plus and minus zoom, 0 shows all of it, Enter picks what’s in the middle, Escape lets go of it."></canvas>
-    <div class="mm-crumb" hidden></div><div class="mm-legend"${byGenre() ? " hidden" : ""} aria-label="Colours">${named.map((g, i) => `<span><i class="g${i}"></i>${esc(g.name)}</span>`).join("")}${d.genres.length > 3 ? `<span><i></i>Other genres</span>` : ""}<span><b></b>Worked together</span><span class="mm-key-sway" hidden><b class="sway"></b>Influenced</span></div>
+    <div class="mm-crumb" hidden></div><div class="mm-legend"${byGenre() ? " hidden" : ""} aria-label="Colours">${named.map((g, i) => `<span><i class="g${i}"></i>${esc(g.name)}</span>`).join("")}${d.genres.length > 3 ? `<span><i></i>Other genres</span>` : ""}</div>
     <div class="lm-card mm-tip" hidden></div><div class="mm-card" hidden></div>
+    ${mapLinesHTML()}
     <div class="lm-zoom" role="group" aria-label="Zoom">
-      ${swayButtonHTML()}<button data-action="map-zoom" data-by="out" aria-label="Zoom out" title="Zoom out (−)">${icon("minus")}</button><button data-action="map-zoom" data-by="in" aria-label="Zoom in" title="Zoom in (+)">${icon("plus")}</button><button class="lm-z-fit" data-action="map-zoom" data-by="fit" aria-label="Show all of it" title="Show all of it (0)">Fit</button></div>
+      <button data-action="map-zoom" data-by="out" aria-label="Zoom out" title="Zoom out (−)">${icon("minus")}</button><button data-action="map-zoom" data-by="in" aria-label="Zoom in" title="Zoom in (+)">${icon("plus")}</button><button class="lm-z-fit" data-action="map-zoom" data-by="fit" aria-label="Show all of it" title="Show all of it (0)">Fit</button></div>
     <p class="mm-live sr-only" aria-live="polite"></p>`;
   watchMap(el);
   sizeMap();
   showMapCard();
   showMapCrumb();
-  showSwayButton();
+  showMapLines();
   if (byGenre()) loadMapGenrePhotos(page);
   if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(queueMap);
 }
@@ -474,7 +504,8 @@ function drawMap() {
   const isMember = (l) => !!l.member, onlyGuest = (l) => !(l.album || l.track || l.guest), wide = Math.max(.6, Math.min(2, k * 1.2));
   const looks = [[(x) => !x.l || isMember(x.l), faint, .55], [(x) => x.l && !isMember(x.l) && onlyGuest(x.l), accent, .16], [(x) => x.l && !isMember(x.l) && !onlyGuest(x.l), accent, .4]];
   drawSway(ctx, stroke, { at, back, wide }); // (map-influences.js)
-  for (const [is, colour, alpha] of looks) stroke(lines.filter(is), colour, wide, alpha * back);
+  const all = lines.filter(lineShown);
+  for (const [is, colour, alpha] of looks) stroke(all.filter(is), colour, wide, alpha * back);
   if (at >= 0) for (const [is, colour, alpha] of looks) stroke(linesOf(at).filter(is), colour, wide + .8, Math.min(1, alpha * 2), !byYear());
 
   const drawDot = (i) => {
@@ -718,7 +749,7 @@ function setMapBy(by) {
   if (byGenre() && M.sel >= 0) M.open = mainOf(M.data.dots[M.sel]);
   showMapSub();
   view.querySelector(".mm-legend").hidden = byGenre();
-  showSwayButton();
+  showMapLines();
   const box = { ...M.data.box }; // (as large as fits, also when the other way's size was another)
   M.fit = mapViewOf(box).k;
   if (!M.z) M.z = mapViewOf(box);
@@ -836,7 +867,7 @@ function mapDotSub(d) {
 
 /* ---------- what's chosen ---------- */
 
-const besideOf = (i) => new Set(i < 0 ? [] : [i, ...[...MusicMap.data.dots[i].lines, ...swayLines(i)].map((l) => (l.a === i ? l.b : l.a))]);
+const besideOf = (i) => new Set(i < 0 ? [] : [i, ...[...MusicMap.data.dots[i].lines.filter(lineShown), ...swayLines(i)].map((l) => (l.a === i ? l.b : l.a))]);
 // go: move there, so that it and what it's connected to fill the window
 function pickMapDot(i, go = false) {
   const M = MusicMap, d = M.data.dots[i];
@@ -848,7 +879,7 @@ function pickMapDot(i, go = false) {
   if (live) live.textContent = d ? `${d.name}. ${mapDotSub(d)}` : "";
   if (!d || !go) return queueMap();
   if (byYear()) return showYears();
-  const all = [d, ...d.lines.map((l) => M.data.dots[l.a === i ? l.b : l.a])], box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  const all = [d, ...d.lines.filter(lineShown).map((l) => M.data.dots[l.a === i ? l.b : l.a])], box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (const o of all) { box.x0 = Math.min(box.x0, o.x - o.r); box.y0 = Math.min(box.y0, o.y - o.r); box.x1 = Math.max(box.x1, o.x + o.r); box.y1 = Math.max(box.y1, o.y + o.r); }
   // (whom they influenced isn't counted: they can be all over the map.) Partners can be anywhere: no further out than its own albums can still be seen
   const to = mapViewOf(box, 4, 70), at = to.k < MAP.close ? { k: MAP.close, x: d.x, y: d.y } : to, card = view.querySelector(".mm-card").getBoundingClientRect();

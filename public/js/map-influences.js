@@ -5,7 +5,6 @@
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 const MapSway = {
-  on: lsGet("roonweb.map.influences") !== "off",
   at: 0, version: "",  // which map they're for, and which reading
   lines: [], of: new Map(), outside: {}, // { a, b }: a influenced b; an artist's place -> { by, to }: the lines to and from them
   reading: null,       // { done, total } while the connector reads them
@@ -15,7 +14,7 @@ const MapSway = {
 const SWAY_COLOUR = { light: "#b07a00", dark: "#c99018" };
 const NO_SWAY = { by: [], to: [] };
 const swayOf = (i) => MapSway.of.get(i) || NO_SWAY;
-const swayShown = () => MapSway.on && !byYear(); // (by year an artist is in many places)
+const swayShown = () => MAP_LINES.influences.on && !byYear(); // (by year an artist is in many places)
 const swayLines = (i) => (swayShown() ? [...swayOf(i).by, ...swayOf(i).to] : []);
 
 async function loadInfluences(page) {
@@ -30,35 +29,21 @@ async function loadInfluences(page) {
     const of = new Map(), its = (i) => of.get(i) || of.set(i, { by: [], to: [] }).get(i);
     const lines = r.links.map(([a, b]) => { const l = { a, b }; its(a).to.push(l); its(b).by.push(l); return l; });
     Object.assign(MapSway, { at, version: r.version, lines, of, outside: r.outside || {} });
-    swayChanged();
+    MusicMap.beside = besideOf(MusicMap.sel);
+    queueMap();
     if (MusicMap.sel >= 0) showMapCard();
   }
-  showSwayButton();
+  showMapLines();
   showMapSub();
   if (MapSway.reading || r.soon) MapSway.timer = setTimeout(() => { if (cur() === page) loadInfluences(page); }, MapSway.poll);
 }
-function swayChanged() {
-  MusicMap.beside = besideOf(MusicMap.sel);
-  queueMap();
-}
-
 /* ---------- on the page ---------- */
 
-const swayButtonHTML = () => `<button class="mm-sway" data-action="map-sway" aria-label="Influences" hidden><i></i><span>Influences</span></button>`;
-function showSwayButton() {
-  const b = view.querySelector(".mm-sway"), key = view.querySelector(".mm-key-sway"), any = MapSway.lines.length > 0;
-  if (b) {
-    b.hidden = byYear() || !(any || MapSway.reading);
-    b.setAttribute("aria-pressed", MapSway.on);
-    b.title = `${MapSway.on ? "Hide" : "Show"} the lines for who influenced whom`;
-  }
-  if (key) key.hidden = !swayShown() || !any;
-}
 // After the numbers under the title
 function swaySub() {
   const { lines, reading } = MapSway, n = MusicMap.data && MapSway.at === MusicMap.data.at ? lines.length : 0;
-  if (byYear() || !MapSway.on) return "";
-  return (n ? ` · ${countOf(n, "influence")}` : "") + (reading ? ` · reading influences and members, ${fmtNum(reading.done)} of ${fmtNum(reading.total)} artists` : "");
+  if (byYear()) return "";
+  return (n && MAP_LINES.influences.on ? ` · ${countOf(n, "influence")}` : "") + (reading ? ` · reading influences and members, ${fmtNum(reading.done)} of ${fmtNum(reading.total)} artists` : "");
 }
 // In an artist's card
 function swayCardHTML(i) {
@@ -101,11 +86,3 @@ function drawSway(ctx, stroke, { at, back, wide }) {
   }
   ctx.fill();
 }
-
-ACTIONS["map-sway"] = () => {
-  MapSway.on = !MapSway.on;
-  lsSet("roonweb.map.influences", MapSway.on ? "on" : "off");
-  showSwayButton();
-  showMapSub();
-  swayChanged();
-};

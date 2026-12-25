@@ -49,7 +49,8 @@ test("popular, local and a category's stations, narrowed; a language spelled as 
   assert.deepEqual(asked("roon_radio")[2], { limit: 100, stations: false, category: key(90) });
   await get("/api/radio/stations");
   assert.equal(asked("roon_radio").length, 3, "kept a while");
-  for (const bad of ["category=x", "distance=-1", "distance=1.5"]) assert.equal((await api(env.base, `/api/radio/stations?${bad}`)).status, 400, bad);
+  for (const id of ["07", "0a".repeat(100)]) assert.equal((await api(env.base, `/api/radio/stations?category=${id}`)).status, 200, "an id is of any length");
+  for (const bad of ["category=x", "category=abc", "distance=-1", "distance=1.5"]) assert.equal((await api(env.base, `/api/radio/stations?${bad}`)).status, 400, bad);
 });
 
 test("languages by name are asked by name", async () => {

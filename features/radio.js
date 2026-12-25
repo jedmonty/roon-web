@@ -14,7 +14,9 @@ const external = require("../lib/external");
 
 const router = express.Router();
 const MOST = 100; // stations in one answer: the most Deep Roon gives
-const KEY = /^[0-9a-f]{20,64}$/i;
+// Roon's ids are bytes, in hex, of any length: a category's can be a few bytes. (Deep Roon takes a station's
+// under 20 characters for a name.)
+const CATEGORY = /^([0-9a-f]{2}){1,200}$/i, KEY = /^[0-9a-f]{20,400}$/i;
 
 /* ---------- languages ----------
    Roon wants a language spelled as its stations have it. Those of the stations seen say how that is: by name
@@ -68,7 +70,7 @@ router.get("/api/radio/stations", wrap(async (req, res) => {
   needDeep("Live Radio needs");
   const category = String(req.query.category || ""), distance = Number(req.query.distance) || 0, adFree = req.query.ad_free === "1";
   const language = String(req.query.language || "").slice(0, 60);
-  if (category && !KEY.test(category)) throw new HttpError(400, "That isn’t a category");
+  if (category && !CATEGORY.test(category)) throw new HttpError(400, "That isn’t a category");
   if (!Number.isInteger(distance) || distance < 0 || distance > 20000) throw new HttpError(400, "Give a distance in kilometres");
   const args = { limit: MOST, stations: true, ...(category ? { category, stations: false } : {}), ...(distance ? { distance } : {}),
     ...(language ? { languages: asRoonHas(language) } : {}), ...(adFree ? { ad_free: true } : {}) };

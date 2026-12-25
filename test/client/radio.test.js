@@ -83,10 +83,10 @@ test("a category has its own page, with an address and a way back", async () => 
   c.window.history.back();
   await c.until(() => c.text(".radio h1") === "Live Radio" && c.$(".rd-mine"));
 
-  const direct = await boot({ url: `http://192.168.5.133:3000/#/nav/radio/Music~~${key(90)}/Jazz~~${key(92)}` });
+  const direct = await boot({ url: `http://192.168.5.133:3000/#/nav/radio/Music~~${key(90)}/Jazz~~07` });
   await direct.until(() => direct.$(".rd-card"));
   assert.equal(direct.text(".radio h1"), "Jazz");
-  assert.equal(direct.callsTo("/api/radio/stations")[0].query.category, key(92));
+  assert.equal(direct.callsTo("/api/radio/stations")[0].query.category, "07", "Roon's ids are of any length");
 });
 
 test("the filter box narrows what's on the page", async () => {

@@ -41,7 +41,7 @@ function openRadioAt(segs) {
   S.navId = "radio";
   renderNav();
   const path = segs.map((s) => { const at = s.lastIndexOf("~~"); return at > 0 ? { name: s.slice(0, at), key: s.slice(at + 2) } : null; });
-  return openRadio(path.every((c) => c && /^[0-9a-f]{20,64}$/i.test(c.key)) ? path : [], { stack: true });
+  return openRadio(path.every((c) => c && /^[0-9a-f]+$/i.test(c.key)) ? path : [], { stack: true });
 }
 
 async function loadRadio(page) {

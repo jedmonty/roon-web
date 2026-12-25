@@ -54,12 +54,12 @@ test("a track's menu offers Play From Here after Play Now, except on the last tr
   c.click(row(c, 2));
   await c.until(() => !c.$("#popover").hidden);
   assert.equal(c.text("#popover .pop-title"), "2. Dreams");
-  assert.deepEqual(menu(c), ["Play Now", "Play From Here", "Add Next", "Queue", "Start Radio", "Add to playlist"]);
+  assert.deepEqual(menu(c), ["Play Now", "Play From Here", "Add Next", "Queue", "Start Radio", "Add to playlist", "Add to Listen Later"]);
   c.run("closePopover()");
   await tick(20);
   c.click(row(c, 4));
   await c.until(() => !c.$("#popover").hidden);
-  assert.deepEqual(menu(c), ["Play Now", "Add Next", "Queue", "Start Radio", "Add to playlist"]);
+  assert.deepEqual(menu(c), ["Play Now", "Add Next", "Queue", "Start Radio", "Add to playlist", "Add to Listen Later"]);
 });
 
 test("Play Now plays the track; playing a second track afterwards still works (no InvalidItemKey)", async (t) => {

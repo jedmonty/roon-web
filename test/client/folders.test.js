@@ -112,7 +112,7 @@ test("a track in a folder has the same menu as elsewhere; Play From Here goes on
   await c.until(() => c.callsTo("/api/favourites/play").length);
   assert.deepEqual(c.callsTo("/api/favourites/play")[0].body.keys, ["1", "2"]);
   c.click('[data-action="folder-track-more"][data-i="1"]');
-  assert.deepEqual(menu(c), ["Play Now", "Add Next", "Queue", "Add to playlist"], "nothing after the last one to go on with");
+  assert.deepEqual(menu(c), ["Play Now", "Add Next", "Queue", "Add to playlist", "Add to Listen Later"], "nothing after the last one to go on with");
 });
 
 test("a folder's address opens it with the folders above it, for Back and the names at the top", async (t) => {

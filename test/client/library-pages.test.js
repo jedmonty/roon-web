@@ -120,7 +120,7 @@ test("the … on an album's cover offers Play Now, Add Next, Queue and Start Rad
   const pick = (title) => c.click(c.$$("#popover .menu-item").find((b) => b.textContent.trim() === title));
   menu();
   assert.equal(c.text("#popover .pop-title"), "Rumours");
-  assert.deepEqual(titles(c, "#popover .menu-item"), ["Play Now", "Add Next", "Queue", "Start Radio"]);
+  assert.deepEqual(titles(c, "#popover .menu-item"), ["Play Now", "Add Next", "Queue", "Start Radio", "Add to Listen Later"]);
   for (const [title, mode, said] of [["Add Next", "next", "Add Next: Rumours"], ["Queue", "queue", "Queued Rumours"], ["Play Now", "now", "Playing Rumours"]]) {
     const before = env.deep.calls.filter((x) => x.tool === "roon_play").length;
     if (c.$("#popover").hidden) menu();
@@ -147,7 +147,7 @@ test("Start Radio never plays someone else's album of the same name", async (t) 
   t.after(c.close);
   await open(c, "albums");
   c.click(c.$$(".grid .cover-more")[2]);
-  c.click(c.$$("#popover .menu-item").at(-1));
+  c.click(c.$$("#popover .menu-item").find((b) => b.textContent.trim() === "Start Radio"));
   await c.until(() => /Couldn’t find “Rumours” in Roon to start its radio/.test(c.text("#toast")));
   assert.equal(c.callsTo("/api/quickplay").length, 0);
 });
@@ -277,13 +277,13 @@ test("a track's menu plays it, plays from it (the next 60), or queues it", async
   await open(c, "tracks");
   c.click(c.$$(".frow")[1]); // Dreams
   await c.until(() => !c.$("#popover").hidden);
-  assert.deepEqual(titles(c, "#popover .menu-item span"), ["Play Now", "Play From Here", "Add Next", "Queue", "Add to playlist"]);
+  assert.deepEqual(titles(c, "#popover .menu-item span"), ["Play Now", "Play From Here", "Add Next", "Queue", "Add to playlist", "Add to Listen Later"]);
   c.click(c.$$("#popover .menu-item")[1]);
   await c.until(() => env.deep.calls.some((x) => x.tool === "roon_play_tracks"));
   assert.deepEqual(lastDeep("roon_play_tracks"), { keys: ["301", "304", "303"], zone: "Office", mode: "now" });
   c.click(c.$$(".frow")[3].querySelector("[data-fav-more]")); // last row
   await c.until(() => !c.$("#popover").hidden);
-  assert.deepEqual(titles(c, "#popover .menu-item span"), ["Play Now", "Add Next", "Queue", "Add to playlist"]);
+  assert.deepEqual(titles(c, "#popover .menu-item span"), ["Play Now", "Add Next", "Queue", "Add to playlist", "Add to Listen Later"]);
   c.click(c.$$("#popover .menu-item")[2]);
   await c.until(() => lastDeep("roon_play_tracks").mode === "queue");
   assert.deepEqual(lastDeep("roon_play_tracks").keys, ["303"]);

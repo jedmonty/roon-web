@@ -98,7 +98,7 @@ test("a track's menu plays or queues it by its key", async (t) => {
   for (const [i, mode] of ["now", "next", "queue"].entries()) {
     c.click('[data-action="earlier-track"][data-i="0"]');
     const entries = c.$$("#popover .menu-item");
-    assert.deepEqual(entries.map((e) => e.textContent.trim()), ["Play Now", "Add Next", "Queue", "Add to playlist"]);
+    assert.deepEqual(entries.map((e) => e.textContent.trim()), ["Play Now", "Add Next", "Queue", "Add to playlist", "Add to Listen Later"]);
     c.click(entries[i]);
     await c.until(() => played.length === i + 1);
     assert.deepEqual(played[i], { zone_id: "z1", kind: "tracks", keys: ["77"], mode });

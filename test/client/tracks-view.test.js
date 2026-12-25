@@ -423,7 +423,7 @@ test("clicking a track opens its card: its album and artists, with their picture
   assert.ok(!c.$(".tc-artist .has-photo"), "shown once it's loaded");
   c.run('document.querySelector(".tc-artist img").dispatchEvent(new Event("load"))');
   assert.ok(c.$(".tc-artist .tc-pic.has-photo"));
-  assert.deepEqual(c.$$(".tc-acts .menu-item").map((x) => x.textContent.trim()), ["Play Now", "Play From Here", "Add Next", "Queue", "Add to playlist"]);
+  assert.deepEqual(c.$$(".tc-acts .menu-item").map((x) => x.textContent.trim()), ["Play Now", "Play From Here", "Add Next", "Queue", "Add to playlist", "Add to Listen Later"]);
   // Play Now plays it
   c.click(".tc-acts .menu-item");
   await c.until(() => c.callsTo("/api/favourites/play").length);

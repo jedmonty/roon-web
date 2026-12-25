@@ -84,6 +84,7 @@ async function openNav(id, opts = {}) {
   if (id === "discover") return openDiscover(route); // discover.js
   if (id === "map") return openMap(route); // music-map.js
   if (id === "timeline") return openTimeline(); // timeline.js
+  if (id === "later") return openLater(); // listen-later.js
   if (id === "radio" && !opts.browse) return openRadio(); // radio.js; comes back here for Roon's own list without Deep Roon
   // Tracks is always the sortable table (all tracks, or favourites only);
   // Albums only switches to the favourites grid when its heart is on.
@@ -309,6 +310,7 @@ async function refreshCurrent() {
   if (S.pendingRoute && S.paired) { const r = S.pendingRoute; S.pendingRoute = null; return openAt(r); }
   if (S.pendingRoute) return;
   if (cur() && cur().kind === "settings") return openSettings();
+  if (cur() && cur().kind === "later") return loadLater(cur());
   if (cur() && cur().kind === "radio") return loadRadio(cur());
   if (cur() && cur().kind === "timeline") return loadTimeline(cur()); // the same day
   S.replaceNext = true; // the same page again: no new history entry
@@ -528,7 +530,8 @@ async function showActions(item, anchor) {
       const p = menu.findIndex((m) => /^play now$/i.test(m.title));
       menu.splice(p + 1, 0, { title: "Play From Here", icon: "playlist", run: async () => { if (learning) await learning; return playFromHere(page, item, at, level, after); } });
     }
-    if (!PLAY_GROUP.test(item.title)) menu.push(toPlaylistEntry(listTrack(page, item)));
+    if (!PLAY_GROUP.test(item.title)) menu.push(...keepEntries(listTrack(page, item)));
+    else if (laterOfPage(page)) menu.push(laterEntry(laterOfPage(page).kind, laterOfPage(page))); // the page's own Play menu
     actionMenu(anchor, clean(item.title), menu);
     return S.pop;
   };
@@ -561,7 +564,8 @@ async function runAction(item) {
 
 // The … on an album's or playlist's cover: the ways to play it, without opening it.
 function showCoverActions(page, item, anchor) {
-  actionMenu(anchor, clean(item.title), PLAY_ACTIONS.map((title) => ({ title, run: () => quickPlay(item, page, title) })));
+  const title = clean(item.title), artist = clean(item.subtitle || ""), album = artist && page.hierarchy !== "playlists" && !page.isPlaylist;
+  actionMenu(anchor, title, [...PLAY_ACTIONS.map((how) => ({ title: how, run: () => quickPlay(item, page, how) })), ...(album ? [laterEntry("album", { title, artist })] : [])]);
 }
 
 // Play an item of a list (its cover's play button). action: another way to play it, by name.

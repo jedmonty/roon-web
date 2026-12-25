@@ -122,7 +122,7 @@ test("an album opens its page; a track opens its play menu", async (t) => {
   await c.until(() => names(c).includes("Dreams"));
   c.click(opt("Dreams"));
   await c.until(() => !c.$("#popover").hidden);
-  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Add Next", "Queue", "Start Radio", "Add to playlist"]);
+  assert.deepEqual(c.$$("#popover .menu-item span").map((s) => s.textContent), ["Play Now", "Add Next", "Queue", "Start Radio", "Add to playlist", "Add to Listen Later"]);
   c.click(c.$$("#popover .menu-item")[1]);
   await c.until(() => c.callsTo("/api/search-action").length);
   const b = c.callsTo("/api/search-action")[0].body;

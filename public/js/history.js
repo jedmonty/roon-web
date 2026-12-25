@@ -281,7 +281,7 @@ function showHistoryActions(e, anchor) {
   };
   actionMenu(anchor, track.title, [
     ...PLAY_ACTIONS.map((a) => ({ title: a, run: play(a) })),
-    toPlaylistEntry({ key: e.track_key || undefined, ...track }),
+    ...keepEntries({ key: e.track_key || undefined, ...track }),
     { title: "Find in library", icon: "search", run: () => { catchUp(); openSearch(`${track.title} ${clean(e.artist).split(" / ")[0]}`); } },
   ], { onDismiss: catchUp });
 }

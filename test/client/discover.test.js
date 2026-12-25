@@ -181,12 +181,12 @@ test("a collaboration's menu plays its track, or puts it in a playlist", async (
   const c = await open(() => ({ available: true, tiles: deck(80) }));
   await c.until(() => c.$$(".dt").length);
   press(c, "disc-more", "collab");
-  assert.deepEqual(menu(c), ["Play Now", "Add Next", "Queue", "Add to playlist"]);
+  assert.deepEqual(menu(c), ["Play Now", "Add Next", "Queue", "Add to playlist", "Add to Listen Later"]);
   choose(c, "Add Next");
   await c.until(() => c.callsTo("/api/favourites/play").length);
   assert.deepEqual(c.callsTo("/api/favourites/play")[0].body, { zone_id: "z1", kind: "tracks", keys: ["1a"], mode: "next" });
   press(c, "disc-more", "album");
-  assert.deepEqual(menu(c), ["Play Now", "Add Next", "Queue", "Start Radio"]);
+  assert.deepEqual(menu(c), ["Play Now", "Add Next", "Queue", "Start Radio", "Add to Listen Later"]);
   press(c, "disc-play", "collab");
   await c.until(() => c.text("#toast") === "Playing collab 1");
 });

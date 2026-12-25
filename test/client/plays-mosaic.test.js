@@ -154,7 +154,7 @@ test("pointing at an album says how often its tracks are played; clicking it ope
   assert.deepEqual([album.dataset.title, album.dataset.artist], ["Album 03", "Juno Park"], "to its page (as album links go: by its first artist)");
   assert.match(album.querySelector("img").getAttribute("src"), /^\/api\/dimage\/c3\?w=/, "its cover");
   assert.deepEqual(c.$$(".tc-artist").map((x) => x.dataset.name), ["Juno Park", "Vera Stone"], "each artist, to theirs");
-  assert.deepEqual(c.$$(".tc-acts .menu-item").map((x) => x.textContent.trim()), ["Play Now", "Add Next", "Queue", "Start Radio"], "the album menu's");
+  assert.deepEqual(c.$$(".tc-acts .menu-item").map((x) => x.textContent.trim()), ["Play Now", "Add Next", "Queue", "Start Radio", "Add to Listen Later"], "the album menu's");
   c.click(".tc-acts .menu-item");
   await c.until(() => c.callsTo("/api/favourites/play").length);
   assert.deepEqual(c.callsTo("/api/favourites/play")[0].body, { zone_id: "z1", kind: "album", key: "al3", mode: "now" });
@@ -184,7 +184,7 @@ test("an artist's card: their photo, to their page, and all their tracks", async
   assert.equal(c.text(".tc-title"), "Artist 02");
   assert.match(c.text(".tc-plays"), /45 plays of their tracks · last played/);
   assert.equal(c.text(".tc-big .tc-initials"), "A0", "no photo: their initials");
-  assert.equal(c.$(".tc-acts"), null, "nothing to play from here");
+  assert.deepEqual(c.$$(".tc-acts .menu-item").map((x) => x.textContent.trim()), ["Add to Listen Later"], "nothing to play from here");
   c.click(".tc-tracks");
   assert.ok(c.$("#popover").hidden);
   clickTile(c, 0);

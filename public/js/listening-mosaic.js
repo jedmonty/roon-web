@@ -879,10 +879,10 @@ function albumCardHTML(a, i, n, entries) {
     links: cardAlbumHTML(clean(a.title || ""), clean(a.artist || ""), a.year, a.image_src) + cardArtistsHTML(a.artist),
   });
 }
-function artistCardHTML(a, i, n) {
+function artistCardHTML(a, i, n, entries) {
   const name = a.name || "", pic = a.image_src ? `<img src="${esc(thumb(a.image_src, 256))}" alt="" loading="lazy">` : `<span class="tc-initials">${esc(initials(name))}</span>`;
   return popCardHTML({
-    what: `${fmtNum(i + 1)} of ${fmtNum(n)}`, title: name, plays: cardPlays(a, " of their tracks"), entries: [],
+    what: `${fmtNum(i + 1)} of ${fmtNum(n)}`, title: name, plays: cardPlays(a, " of their tracks"), entries,
     links: `<button class="tc-link tc-artist tc-big" data-action="tc-go" data-kind="artist" data-name="${esc(name)}">
         <span class="tc-pic round${a.image_src ? " has-photo" : ""}">${pic}</span>
         <span class="tc-text"><span class="tc-what">Artist</span><span class="tc-name">${esc(name)}</span>
@@ -931,13 +931,14 @@ function showAlbumCard(rows, i, anchor, onDismiss) {
   openCard(anchor, albumCardHTML(a, i, rows.length, entries), entries, onDismiss);
 }
 function showArtistCard(rows, i, anchor, onDismiss) {
-  if (rows[i]) openCard(anchor, artistCardHTML(rows[i], i, rows.length), [], onDismiss);
+  const entries = rows[i] && [laterEntry("artist", { title: clean(rows[i].name) })];
+  if (entries) openCard(anchor, artistCardHTML(rows[i], i, rows.length, entries), entries, onDismiss);
 }
 // A composer's: their portrait, as a link to their page
-function composerCardHTML(a, i, n) {
+function composerCardHTML(a, i, n, entries) {
   const name = a.name || "", pic = a.image_src ? `<img src="${esc(thumb(a.image_src, 256))}" alt="" loading="lazy">` : `<span class="tc-initials">${esc(initials(name))}</span>`;
   return popCardHTML({
-    what: `${fmtNum(i + 1)} of ${fmtNum(n)}`, title: name, plays: cardPlays(a, " of their music"), entries: [],
+    what: `${fmtNum(i + 1)} of ${fmtNum(n)}`, title: name, plays: cardPlays(a, " of their music"), entries,
     links: `<button class="tc-link tc-artist tc-big" data-action="tc-go" data-kind="composer" data-name="${esc(name)}">
         <span class="tc-pic round${a.image_src ? " has-photo" : ""}">${pic}</span>
         <span class="tc-text"><span class="tc-what">Composer</span><span class="tc-name">${esc(name)}</span>
@@ -945,7 +946,8 @@ function composerCardHTML(a, i, n) {
   });
 }
 function showComposerCard(rows, i, anchor, onDismiss) {
-  if (rows[i]) openCard(anchor, composerCardHTML(rows[i], i, rows.length), [], onDismiss);
+  const entries = rows[i] && [laterEntry("artist", { title: clean(rows[i].name) })];
+  if (entries) openCard(anchor, composerCardHTML(rows[i], i, rows.length, entries), entries, onDismiss);
 }
 // Going to the album, the artist or their tracks: the card closes first
 ACTIONS["tc-go"] = (a) => {

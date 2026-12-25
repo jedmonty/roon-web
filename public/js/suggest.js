@@ -172,7 +172,7 @@ function suggestTrackActions(row) {
   });
   sInput.setAttribute("aria-activedescendant", `sg-${Suggest.active}`);
   const entries = PLAY_ACTIONS.map((a) => ({ title: a, run: () => { back(); searchAction({ ...which, title: row.it.title }, a, row.q); } }));
-  entries.push(toPlaylistEntry({ title: t, artist: clean(row.it.subtitle) }));
+  entries.push(...keepEntries({ title: t, artist: clean(row.it.subtitle) }));
   actionMenu($(`#sg-${Suggest.active}`), t, entries, { beside: sBox, onDismiss: back });
 }
 

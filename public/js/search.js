@@ -171,7 +171,9 @@ Object.assign(ACTIONS, {
     const top = cur().overview.top;
     actionMenu(a, clean(top.title), [
       ...PLAY_ACTIONS.map((action) => ({ title: action, run: () => searchAction({ top: true, title: top.title }, action) })),
-      ...(srKind(top) === "Track" ? [toPlaylistEntry({ title: clean(top.title), artist: clean(top.subtitle) })] : []),
+      ...(srKind(top) === "Track" ? keepEntries({ title: clean(top.title), artist: clean(top.subtitle) })
+        : srKind(top) === "Album" ? [laterEntry("album", { title: clean(top.title), artist: clean(top.subtitle) })]
+        : srRound(srKind(top)) ? [laterEntry("artist", { title: clean(top.title) })] : []),
     ]);
   },
 });
@@ -213,6 +215,6 @@ function showSearchTrackActions(section, index, anchor) {
   if (!track) return;
   actionMenu(anchor, clean(track.title), [
     ...PLAY_ACTIONS.map((a) => ({ title: a, run: () => searchAction({ section, index, title: track.title }, a) })),
-    ...(/^tracks$/i.test(section) ? [toPlaylistEntry({ title: clean(track.title), artist: clean(track.subtitle), album: clean(track.album) })] : []),
+    ...(/^tracks$/i.test(section) ? keepEntries({ title: clean(track.title), artist: clean(track.subtitle), album: clean(track.album) }) : []),
   ]);
 }

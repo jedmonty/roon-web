@@ -709,6 +709,21 @@ button.dt-title:hover { text-decoration: underline; text-underline-offset: 2px; 
   .rd-tiles .tile { height: 72px; } .rd-tiles .tile span { font-size: 17px; }
 }
 
+/* ---------- Listen Later ---------- */
+.page.wide.listen-later { max-width: none; }
+.ll-sec .section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 26px 0 12px; padding: 0; border: 0; font: 600 23px/1.25 var(--serif); }
+.ll-sec:first-child .section-title { margin-top: 10px; }
+.ll-sec .chip { min-height: 36px; border-radius: 18px; border-color: var(--line); opacity: 1; font: 14px var(--sans); }
+.ll-note { color: var(--muted); font-size: 14px; margin: 24px 0; }
+/* The tracks: Format is the only extra column Roon's list has */
+.listen-later .ftable { container-name: ll; }
+@container ll (min-width: 930px) { .listen-later :is(.fhead, .frow) { --fx: 122px; } .listen-later .f-format { display: block; } }
+/* A person's photo: play and … side by side */
+.listen-later .card.round .hover-play { margin-right: -48px; }
+.listen-later .card.round .cover-more { left: 50%; margin-left: -48px; bottom: 12px; }
+@media (hover: none) { .listen-later .card.round .cover-more { left: auto; right: 2px; bottom: 2px; } }
+#pageHeart:has(.fav-toggle + .fav-toggle) { display: inline-flex; flex: none; }
+
 /* ---------- Timeline ---------- */
 /* The date in the top bar, four weeks of days, and four lists side by side; where there's no room for four, one at a time */
 .page.wide.timeline { max-width: none; }

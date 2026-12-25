@@ -57,7 +57,7 @@ Object.assign(ACTIONS, {
     if (!t.track_key) return toast("Roon doesn’t say which track that was, so it can’t be played from here");
     actionMenu(a, title, [
       ...playModes(title, (mode, done) => playTracks([t.track_key], mode, done)),
-      toPlaylistEntry({ key: t.track_key, title, artist: clean(t.artist), album: clean(t.album) }),
+      ...keepEntries({ key: t.track_key, title, artist: clean(t.artist), album: clean(t.album) }),
     ]);
   },
 });

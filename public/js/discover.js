@@ -314,7 +314,7 @@ Object.assign(ACTIONS, {
     if (t.kind === "album") return albumMenu(a, t);
     actionMenu(a, t.title, [
       ...playModes(t.title, (mode, done) => playTile(t, mode, done)),
-      toPlaylistEntry({ key: t.key, title: t.title, artist: t.artists.join(", "), album: t.album }),
+      ...keepEntries({ key: t.key, title: t.title, artist: t.artists.join(", "), album: t.album }),
     ]);
   },
   // Another selection. The one showing stays until the new one is in.

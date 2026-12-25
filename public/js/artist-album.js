@@ -332,7 +332,7 @@ const heartHTML = (h, action) => {
 function showPageHeart(page) {
   const slot = $("#pageHeart");
   if (!slot || cur() !== page) return;
-  slot.innerHTML = page.heart && page.heart.found ? heartHTML(page.heart, "page-heart") : "";
+  slot.innerHTML = page.heart && page.heart.found ? heartHTML(page.heart, "page-heart") + laterButtonHTML(page) : "";
 }
 async function loadPageHeart(page) {
   const id = pageHeartOf(page);
@@ -342,6 +342,7 @@ async function loadPageHeart(page) {
     try { page.heart = await api(`/api/favourite?${new URLSearchParams(id)}`); } catch { page.heart = undefined; return; }
   }
   if (page.heart) showPageHeart(page);
+  if (page.heart && page.heart.found) { await warmLater(); showPageHeart(page); }
 }
 // Heart it, or take the heart away. id: what it's on; heart: { found, favorite }; show: draws it again.
 async function toggleHeart(id, heart, show) {

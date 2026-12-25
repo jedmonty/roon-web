@@ -9,10 +9,11 @@
 // unofficial internal protocol. Its read-only mode is off so the DSP preset
 // picker can load MUSE presets (roon_dsp_set); deep-roon's "library" read-only
 // mode would drop that tool together with its library-editing ones. Roon Web
-// still only calls the tools in ALLOWED below, so it never changes the library or
-// Listen Later. It writes three things, each only when asked to by a click: a heart
+// still only calls the tools in ALLOWED below, so it never edits the library.
+// It writes four things, each only when asked to by a click: a heart
 // on an album, artist, composer or track (roon_favorite), a station added to My Live Radio or
-// taken out (roon_radio_favorite), and a track added to one of your playlists
+// taken out (roon_radio_favorite), something put on Listen Later or taken off
+// (roon_listen_later_set), and a track added to one of your playlists
 // (roon_playlist_add_tracks). Deep Roon's playlist editing is on for that one; its tools that
 // remove, reorder or rename are refused here. It can also have Roon scan your music folders
 // again (roon_rescan), as Roon's own Settings can.
@@ -42,6 +43,7 @@ const ALLOWED = new Set([
   "roon_play", "roon_play_tracks", // playing favourite albums/tracks by their deep-roon key
   "roon_album", // album details: year, and track lengths/formats for History rows and album pages
   "roon_track_files", // where each library track's file is, for the Folders page
+  "roon_listen_later", "roon_listen_later_set", // Listen Later: the list, and adding to it or taking off (features/later.js)
   "roon_rescan", // Roon looks through your music folders again (the Folders page)
   "roon_favorite", // the heart on an album, artist or composer page, and on the playing track (a write to the library)
   "roon_playlist", // a playlist's tracks (album, length) for the playlist page; read-only

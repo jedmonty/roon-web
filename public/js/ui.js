@@ -125,6 +125,11 @@ document.addEventListener("click", (e) => {
     if (fr) return showFavTrackActions(page, Number(fr.dataset.favTrack), fr);
     return;
   }
+  if (page && page.kind === "later") {
+    const row = e.target.closest("[data-fav-more], [data-fav-track]"), i = row && Number(row.dataset.favMore ?? row.dataset.favTrack);
+    if (row && page.items && page.items[i]) showFavTrackActions(page, i, row, 60, goToEntries(page.items[i]));
+    return;
+  }
   if (!page || page.kind !== "list") return;
   const ps = e.target.closest("[data-pl-sort]");
   if (ps) return page.tracksInstead ? sortArtistTracks(page, ps.dataset.plSort) : page.isPlaylist && sortPlaylist(page, ps.dataset.plSort);

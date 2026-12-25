@@ -340,7 +340,7 @@ function favTrackRowHTML(t, i, inGroup) {
 // The play button on a row's cover (or beside its name, in an album's group): just that track
 ACTIONS["track-play"] = (a) => {
   const page = cur(), i = Number(a.dataset.i), go = (t) => { if (t) playTracks([t.key], "now", `Playing ${clean(t.title)}`); };
-  if (page.kind !== "favs") return go(listedArtistTracks(page)[i]); // artist-tracks.js
+  if (page.kind !== "favs" && page.kind !== "later") return go(listedArtistTracks(page)[i]); // artist-tracks.js
   const t = page.items && page.items[i];
   if (t) withKey(page, t, go);
 };
@@ -418,6 +418,7 @@ const albumEntries = (al, ready = (go) => go(al)) => [
   ...(al.key === null ? ["Play Now", "Add Next", "Queue"].map((title) => ({ title, run: () => playAlbumByName(al.title, clean(al.artist || ""), title) })) // Deep Roon hasn't got it
     : playModes(al.title, (mode, done) => ready((x) => playFavourites({ kind: "album", key: x.key, mode }, done)))),
   { title: "Start Radio", run: () => playAlbumByName(al.title, clean(al.artist || ""), "Start Radio") },
+  laterEntry("album", al, al.key === null ? undefined : ready),
 ];
 // most: how many tracks Play From Here goes on for.
 // What can be done with track i of a list: play it, play from it (with up to `most` after it), add
@@ -437,6 +438,7 @@ function favTrackEntries(page, i, most = 60, ready = null) {
     }) }] : []),
     ...adding,
     { ...toPlaylistEntry(t), run: (menu) => when((rows, k) => { const { key, title, artist, album } = rows[k]; return toPlaylistEntry({ key, title, artist, album }).run(menu); }) },
+    laterEntry("track", t, (go) => when((rows, k) => go(rows[k]))),
   ];
 }
 // more: entries for the end of the menu. ready: as in favTrackEntries; else for the page's own rows

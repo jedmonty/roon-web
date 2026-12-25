@@ -153,12 +153,12 @@ test("Recent activity: an album's menu plays it, or goes to it or its artist; on
     c.click(items()[names.indexOf(title)]);
     return names;
   };
-  assert.deepEqual(await pick(0, "Queue"), ["Play Now", "Add Next", "Queue", "Start Radio", "Go to Album", "Go to Artist"]);
+  assert.deepEqual(await pick(0, "Queue"), ["Play Now", "Add Next", "Queue", "Start Radio", "Add to Listen Later", "Go to Album", "Go to Artist"]);
   await c.until(() => c.callsTo("/api/favourites/play").length === 1);
   assert.deepEqual(c.callsTo("/api/favourites/play")[0].body, { zone_id: "z1", kind: "album", key: "101", mode: "queue" });
   await pick(0, "Go to Album");
   await pick(0, "Go to Artist");
-  assert.deepEqual(await pick(1, "Play Now"), ["Play Now", "Add Next", "Queue", "Start Radio", "Go to Album", "Go to Artist"]);
+  assert.deepEqual(await pick(1, "Play Now"), ["Play Now", "Add Next", "Queue", "Start Radio", "Add to Listen Later", "Go to Album", "Go to Artist"]);
   c.click(c.$$("#activityStrip .strip-links .artist-link")[1]);
   c.click(c.$$("#activityStrip .title-link")[1]);
   assert.deepEqual(JSON.parse(c.run("JSON.stringify(went)")), [["openAlbumByName", "Rumours", "Fleetwood Mac"], ["openArtistByName", "Fleetwood Mac"],

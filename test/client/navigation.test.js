@@ -14,7 +14,7 @@ test("the sidebar lists every page and marks the current one", async (t) => {
   const c = await bootClient({ server: base, zones: [makeZone()] });
   t.after(c.close);
   const items = c.$$("#nav .nav-item").map((b) => b.textContent.trim());
-  assert.deepEqual(items, ["Home", "Discover", "Genres", "Music map", "Live Radio", "History", "Timeline", "Albums", "Artists", "Tracks", "Composers", "Folders", "Playlists"]);
+  assert.deepEqual(items, ["Home", "Discover", "Genres", "Music map", "Live Radio", "Listen Later", "History", "Timeline", "Albums", "Artists", "Tracks", "Composers", "Folders", "Playlists"]);
   assert.equal(c.text("#nav .nav-item.active"), "Home");
   c.click('[data-action="nav"][data-id="history"]');
   await c.until(() => c.text("#nav .nav-item.active") === "History");
@@ -262,7 +262,7 @@ test("a track's menu opens before Roon has answered, and picking an action plays
   c.click(c.$$(".row")[0]);
   const titles = () => [...c.$$("#popover .menu-item")].map((b) => b.textContent.trim());
   assert.equal(c.$("#popover").hidden, false, "open at once, with Roon still thinking");
-  assert.deepEqual(titles(), ["Play Now", "Play From Here", "Add Next", "Queue", "Start Radio", "Add to playlist"]);
+  assert.deepEqual(titles(), ["Play Now", "Play From Here", "Add Next", "Queue", "Start Radio", "Add to playlist", "Add to Listen Later"]);
   c.click(c.$$("#popover .menu-item")[2]);
   release();
   await c.until(() => c.callsTo("/api/quickplay").length === 1);

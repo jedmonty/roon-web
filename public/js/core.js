@@ -42,6 +42,7 @@ const fmtNum = (n) => (n == null ? "—" : Number(n).toLocaleString());
 
 const ICONS = {
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  later: '<path d="M6.5 4h11v16l-5.5-4.2L6.5 20z"/>',
   talk: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/>',
   sport: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5l4.2 3-1.6 5H9.4l-1.6-5zM12 7.5V3M16.2 10.5l4.3-1.4M14.6 15.5l2.7 3.7M9.4 15.5l-2.7 3.7M7.8 10.5L3.5 9.1"/>',
   pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
@@ -140,6 +141,7 @@ const NAV = [
   { id: "genres", title: "Genres", icon: "genres", hierarchy: "genres" },
   { id: "map", title: "Music map", icon: "map" },
   { id: "radio", title: "Live Radio", icon: "radio", hierarchy: "internet_radio", pageTitle: "Live Radio", unit: "stations" },
+  { id: "later", title: "Listen Later", icon: "later" },
   { id: "history", title: "History", icon: "history" },
   { id: "timeline", title: "Timeline", icon: "timeline" },
   { section: "My Library" },

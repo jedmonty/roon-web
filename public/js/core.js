@@ -42,6 +42,9 @@ const fmtNum = (n) => (n == null ? "—" : Number(n).toLocaleString());
 
 const ICONS = {
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  talk: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/>',
+  sport: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5l4.2 3-1.6 5H9.4l-1.6-5zM12 7.5V3M16.2 10.5l4.3-1.4M14.6 15.5l2.7 3.7M9.4 15.5l-2.7 3.7M7.8 10.5L3.5 9.1"/>',
+  pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
   timeline: '<path d="M3.5 20.5h17M6 17v-4M10 17V6M14 17v-7M18 17V9"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6.8V12l3.4 3.4"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.1 5.5-5.5 2.1 2.1-5.5z"/>',

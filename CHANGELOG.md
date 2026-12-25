@@ -35,6 +35,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **After A–Z, the list scrolls back as well as on**: what comes before the letter loads by itself as you scroll up (or left, scrolling across), with what you're looking at kept still, instead of waiting behind a *Show earlier* button. The letter's covers still start a row of their own.
 
 ### Added
+- **Live Radio has all of Roon's stations**, not only yours: *My stations*, *Categories* (each with a page of its own, and the categories in it), *Local stations* within 25 to 500 km, and *Popular stations*. Pick a language or *Ad-free only*, or filter the page by name or place. A click plays, and the heart adds a station to My stations or takes it out. Needs Deep Roon, with a small addition Roon Web makes to it; without, it's the list of your own stations as before.
 - **Timeline**, a new page in the menu: what any day or week of listening was made of, by genre, artist, album and composer, side by side, each to open or play. A dot or bar in Home's *Recent listening* opens it on that day or week.
 - **Recent listening** on Home, below Recent activity: the time you listened in the last four weeks, by week and by day. *Arrange Home* moves or hides it.
 - **Now Playing without *Up next***: *Up next* on the Settings page turns the list beside the cover off, and on again. The queue itself and the lyrics work as before. On at first, and remembered in each browser.

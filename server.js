@@ -48,6 +48,7 @@ const rooms = require("./features/rooms");
 const mixes = require("./features/mixes");
 const listening = require("./features/listening");
 const timeline = require("./features/timeline");
+const radio = require("./features/radio");
 const discover = require("./features/discover");
 const lyrics = require("./features/lyrics");
 const queue = require("./features/queue");
@@ -155,7 +156,7 @@ app.use(compression());
 app.use(express.json({ limit: "1mb" })); // (Play From Here in a long playlist, sorted by a column, sends every later track)
 app.use(external.page);
 app.use(staticFiles(path.join(ROOT, "public")));
-for (const f of [system, external, browse, search, images, historyPages, genres, nowPlaying, outsideImages, albumPictures, deepPages, extras, library, hearts, folders, transport, rooms, queue, queueEarlier, undo, playlists, mixes, listening, timeline, discover, lyrics, musicMap]) {
+for (const f of [system, external, browse, search, images, historyPages, genres, nowPlaying, outsideImages, albumPictures, deepPages, extras, library, hearts, folders, transport, rooms, queue, queueEarlier, undo, playlists, mixes, listening, timeline, radio, discover, lyrics, musicMap]) {
   app.use(f.router);
 }
 app.use("/api", (req, res) => res.status(404).json({ error: "The connector has nothing at this address" }));

@@ -84,6 +84,7 @@ async function openNav(id, opts = {}) {
   if (id === "discover") return openDiscover(route); // discover.js
   if (id === "map") return openMap(route); // music-map.js
   if (id === "timeline") return openTimeline(); // timeline.js
+  if (id === "radio" && !opts.browse) return openRadio(); // radio.js; comes back here for Roon's own list without Deep Roon
   // Tracks is always the sortable table (all tracks, or favourites only);
   // Albums only switches to the favourites grid when its heart is on.
   // opts.browse forces Roon's plain list (used when Deep Roon can't help).
@@ -308,6 +309,7 @@ async function refreshCurrent() {
   if (S.pendingRoute && S.paired) { const r = S.pendingRoute; S.pendingRoute = null; return openAt(r); }
   if (S.pendingRoute) return;
   if (cur() && cur().kind === "settings") return openSettings();
+  if (cur() && cur().kind === "radio") return loadRadio(cur());
   if (cur() && cur().kind === "timeline") return loadTimeline(cur()); // the same day
   S.replaceNext = true; // the same page again: no new history entry
   if (S.navId) return openNav(S.navId);
@@ -330,6 +332,7 @@ function openAt(route) {
      #/                          Home
      #/nav/albums                a sidebar page (albums, tracks, genres, history …)
      #/nav/genres/Pop%2FRock     …and pages opened from it, by title
+     #/nav/radio/Music~~<key>    a category of Live Radio (and those in it)
      #/nav/timeline/2026-12-17   the Timeline on a day (…/timeline/week/2026-12-14: a week)
      #/settings                  the Settings page
      #/library                   the Library page (phones' Library tab)
@@ -389,6 +392,7 @@ async function openRoute(route) {
     S.navId = "folders"; renderNav();
     return openFolders(segs.slice(kind === "nav" ? 2 : 1).map(dec), { stack: true });
   }
+  if ((kind === "nav" && a === "radio" && segs.length > 2) || (kind === "radio" && segs.length > 1)) return openRadioAt(segs.slice(kind === "nav" ? 2 : 1).map(dec));
   if ((kind === "nav" && a === "timeline") || kind === "timeline") return openTimelineAt(segs.slice(kind === "nav" ? 2 : 1));
   if (kind === "nav" && NAV.some((n) => n.id === a)) { await openNav(a); rest = segs.slice(2); }
   else if (kind === "search" && a) { await openSearch(dec(a)); rest = segs.slice(2); }

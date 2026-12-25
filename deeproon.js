@@ -10,9 +10,9 @@
 // picker can load MUSE presets (roon_dsp_set); deep-roon's "library" read-only
 // mode would drop that tool together with its library-editing ones. Roon Web
 // still only calls the tools in ALLOWED below, so it never changes the library or
-// Listen Later. It writes two things, each only when asked to by a click: a heart
-// on an album, artist, composer or track (roon_favorite), and a track added to one of
-// your playlists (roon_playlist_add_tracks). Deep Roon's playlist editing is on for that
+// Listen Later. It writes three things, each only when asked to by a click: a heart
+// on an album, artist, composer or track (roon_favorite), a station added to My Live Radio or
+// taken out (roon_radio_favorite), and a track added to one of your playlists (roon_playlist_add_tracks). Deep Roon's playlist editing is on for that
 // one; its tools that remove, reorder or rename are refused here.
 //
 // No network port. Deep Roon used to listen on 127.0.0.1:3101, where it
@@ -40,11 +40,13 @@ const ALLOWED = new Set([
   "roon_play", "roon_play_tracks", // playing favourite albums/tracks by their deep-roon key
   "roon_album", // album details: year, and track lengths/formats for History rows and album pages
   "roon_track_files", // where each library track's file is, for the Folders page
-  "roon_favorite", // the heart on an album, artist or composer page, and on the playing track (the one write to the library)
+  "roon_favorite", // the heart on an album, artist or composer page, and on the playing track (a write to the library)
   "roon_playlist", // a playlist's tracks (album, length) for the playlist page; read-only
   "roon_playlists", "roon_playlist_snapshot", "roon_playlist_add_tracks", // Add to playlist (features/playlists.js)
   "roon_sleep", // a zone's sleep timer (features/rooms.js)
   "roon_mixes", "roon_play_mix", // Roon's Daily Mixes on Home (features/mixes.js)
+  "roon_radio", "roon_play_radio", // Live Radio: your stations, Roon's directory, and playing one (features/radio.js)
+  "roon_radio_favorite", // …and a station into My Live Radio or out of it (a write to the library)
   "roon_discover", // the Discover page: Roon Web's own addition, read-only (lib/deep-roon-patch.js, features/discover.js)
 ]);
 const ENABLED = !turnedOff("DEEP_ROON");

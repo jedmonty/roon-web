@@ -84,6 +84,7 @@ function render() {
     case "discover": renderDiscover(page); break;
     case "map": renderMap(page); break;
     case "timeline": renderTimeline(page); break;
+    case "radio": renderRadio(page); break;
   }
   renderTabs();
   onScroll();

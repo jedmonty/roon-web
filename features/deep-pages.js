@@ -28,7 +28,8 @@ async function findHit(kind, query, exact, nearly = () => false, { low = false }
   return more.find(exact) || first.find(nearly) || more.find(nearly) || null;
 }
 
-// An artist's page: biography, similar artists and appearances (kept an hour).
+// An artist's page: biography, similar artists, influences and appearances (kept an hour).
+const people = (list) => (list || []).slice(0, 12).map((x) => ({ name: x.name, image_src: dimg(x.image) }));
 const artistInfo = (name) => deep.cached(`artist:${name.toLowerCase()}`, 3600000, async () => {
   const hit = await findHit("artist", name, (r) => same(r.name, name));
   if (!hit) return { found: false };
@@ -56,7 +57,7 @@ const artistInfo = (name) => deep.cached(`artist:${name.toLowerCase()}`, 3600000
     genres: a.genres || [],
     image_src: dimg(a.image || hit.image),
     bio: t ? { text: t.text, author: t.author, source: t.source } : null, // all of it: a well-known artist's can be 36,000 characters
-    similar: (b.similar || []).slice(0, 12).map((x) => ({ name: x.name, image_src: dimg(x.image) })),
+    similar: people(b.similar), influenced_by: people(b.influenced_by), influenced: people(b.influenced),
     appearances,
   };
 });

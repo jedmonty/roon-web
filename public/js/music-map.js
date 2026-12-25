@@ -206,7 +206,7 @@ function goToFound() {
 function showMapSub() {
   const M = MusicMap, el = view.querySelector(".page-sub");
   if (!el) return;
-  if (!M.match) { el.textContent = mapSub(M.data); return; }
+  if (!M.match) { el.textContent = mapSub(M.data) + swaySub(); return; }
   const found = new Set(M.data.dots.filter((d) => !d.off && foundIt(d)).map((d) => d.id)), albums = [...found].filter((i) => M.data.dots[i].album).length;
   const what = [[found.size - albums, "artist"], [albums, "album"]].filter(([n]) => n).map(([n, w]) => countOf(n, w)).join(" and ");
   el.textContent = found.size ? `${what} for “${M.text.trim()}”` : `Nothing ${M.match.size ? "in this view" : "on the map"} for “${M.text.trim()}”`;
@@ -266,7 +266,7 @@ async function loadMap(page, again = false) {
     setTimeout(() => { if (cur() === page) loadMap(page); }, MAP.poll);
     return;
   }
-  if (MusicMap.data && MusicMap.data.at === r.at) return;
+  if (MusicMap.data && MusicMap.data.at === r.at) { loadInfluences(page); return; }
   // (a newer one: what was chosen stays chosen, if it's still there)
   const had = MusicMap.data && MusicMap.data.dots[MusicMap.sel];
   MusicMap.data = readMap(r);
@@ -280,6 +280,7 @@ async function loadMap(page, again = false) {
   showMapSub();
   const first = !MusicMap.z;
   drawMapPage(page);
+  loadInfluences(page);
   if (first && MusicMap.match && MusicMap.z && MusicMap.sel < 0) goToFound(); // (typed while it was being made)
 }
 function drawMapPage(page) {
@@ -287,15 +288,16 @@ function drawMapPage(page) {
   if (!d.dots.length) { el.innerHTML = `<div class="empty"><p>Nothing in your library to show yet.</p></div>`; return; }
   const named = d.genres.slice(0, 3);
   el.innerHTML = `<canvas class="k-genre" tabindex="0" data-action="map-pick" role="img" aria-label="A map of your artists, their albums and who worked with whom. Arrow keys move it, plus and minus zoom, 0 shows all of it, Enter picks what’s in the middle, Escape lets go of it."></canvas>
-    <div class="mm-crumb" hidden></div><div class="mm-legend"${byGenre() ? " hidden" : ""} aria-label="Colours">${named.map((g, i) => `<span><i class="g${i}"></i>${esc(g.name)}</span>`).join("")}${d.genres.length > 3 ? `<span><i></i>Other genres</span>` : ""}</div>
+    <div class="mm-crumb" hidden></div><div class="mm-legend"${byGenre() ? " hidden" : ""} aria-label="Colours">${named.map((g, i) => `<span><i class="g${i}"></i>${esc(g.name)}</span>`).join("")}${d.genres.length > 3 ? `<span><i></i>Other genres</span>` : ""}<span><b></b>Worked together</span><span class="mm-key-sway" hidden><b class="sway"></b>Influenced</span></div>
     <div class="lm-card mm-tip" hidden></div><div class="mm-card" hidden></div>
     <div class="lm-zoom" role="group" aria-label="Zoom">
-      <button data-action="map-zoom" data-by="out" aria-label="Zoom out" title="Zoom out (−)">${icon("minus")}</button><button data-action="map-zoom" data-by="in" aria-label="Zoom in" title="Zoom in (+)">${icon("plus")}</button><button class="lm-z-fit" data-action="map-zoom" data-by="fit" aria-label="Show all of it" title="Show all of it (0)">Fit</button></div>
+      ${swayButtonHTML()}<button data-action="map-zoom" data-by="out" aria-label="Zoom out" title="Zoom out (−)">${icon("minus")}</button><button data-action="map-zoom" data-by="in" aria-label="Zoom in" title="Zoom in (+)">${icon("plus")}</button><button class="lm-z-fit" data-action="map-zoom" data-by="fit" aria-label="Show all of it" title="Show all of it (0)">Fit</button></div>
     <p class="mm-live sr-only" aria-live="polite"></p>`;
   watchMap(el);
   sizeMap();
   showMapCard();
   showMapCrumb();
+  showSwayButton();
   if (byGenre()) loadMapGenrePhotos(page);
   if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(queueMap);
 }
@@ -445,7 +447,7 @@ function drawMap() {
   let at = M.sel;
   if (at >= 0 && dots[at].off && !linesOf(at).length) at = -1; // (not here by year: no album)
   const near = new Set();
-  if (at >= 0) { near.add(at); for (const l of linesOf(at)) { near.add(l.a); near.add(l.b); } }
+  if (at >= 0) { near.add(at); for (const l of linesOf(at)) { near.add(l.a); near.add(l.b); } for (const l of swayLines(at)) { near.add(l.a); near.add(l.b); } }
   const back = at >= 0 ? .22 : 1;
 
   // Lines, one path for each look: an artist's to their album, to a partner, to a guest
@@ -463,6 +465,7 @@ function drawMap() {
   };
   const onlyGuest = (l) => !(l.album || l.track || l.guest), wide = Math.max(.6, Math.min(2, k * 1.2));
   const looks = [[(x) => !x.l, faint, .55], [(x) => x.l && onlyGuest(x.l), accent, .16], [(x) => x.l && !onlyGuest(x.l), accent, .4]];
+  drawSway(ctx, stroke, { at, back, wide }); // (map-influences.js)
   for (const [is, colour, alpha] of looks) stroke(lines.filter(is), colour, wide, alpha * back);
   if (at >= 0) for (const [is, colour, alpha] of looks) stroke(linesOf(at).filter(is), colour, wide + .8, Math.min(1, alpha * 2), !byYear());
 
@@ -705,6 +708,7 @@ function setMapBy(by) {
   if (byGenre() && M.sel >= 0) M.open = mainOf(M.data.dots[M.sel]);
   showMapSub();
   view.querySelector(".mm-legend").hidden = byGenre();
+  showSwayButton();
   const box = { ...M.data.box }; // (as large as fits, also when the other way's size was another)
   M.fit = mapViewOf(box).k;
   if (!M.z) M.z = mapViewOf(box);
@@ -812,13 +816,13 @@ const countOf = (n, what) => `${fmtNum(n)} ${what}${n === 1 ? "" : "s"}`;
 function mapDotSub(d) {
   const genre = (MusicMap.data.genres[d.genre] || {}).name || "";
   if (d.album) return [d.artist, d.year].filter(Boolean).join(" · ");
-  const partners = d.lines.filter((x) => x.l).length;
-  return [d.albums ? countOf(d.albums, "album") : "No album of their own here", partners ? `worked with ${fmtNum(partners)}` : "", genre].filter(Boolean).join(" · ");
+  const partners = d.lines.filter((x) => x.l).length, influenced = swayOf(d.id).to.length;
+  return [d.albums ? countOf(d.albums, "album") : "No album of their own here", partners ? `worked with ${fmtNum(partners)}` : "", influenced ? `influenced ${fmtNum(influenced)}` : "", genre].filter(Boolean).join(" · ");
 }
 
 /* ---------- what's chosen ---------- */
 
-const besideOf = (i) => new Set(i < 0 ? [] : [i, ...MusicMap.data.dots[i].lines.map((l) => (l.a === i ? l.b : l.a))]);
+const besideOf = (i) => new Set(i < 0 ? [] : [i, ...[...MusicMap.data.dots[i].lines, ...swayLines(i)].map((l) => (l.a === i ? l.b : l.a))]);
 // go: move there, so that it and what it's connected to fill the window
 function pickMapDot(i, go = false) {
   const M = MusicMap, d = M.data.dots[i];
@@ -832,7 +836,7 @@ function pickMapDot(i, go = false) {
   if (byYear()) return showYears();
   const all = [d, ...d.lines.map((l) => M.data.dots[l.a === i ? l.b : l.a])], box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (const o of all) { box.x0 = Math.min(box.x0, o.x - o.r); box.y0 = Math.min(box.y0, o.y - o.r); box.x1 = Math.max(box.x1, o.x + o.r); box.y1 = Math.max(box.y1, o.y + o.r); }
-  // Partners can be anywhere: no further out than its own albums can still be seen
+  // (whom they influenced isn't counted: they can be all over the map.) Partners can be anywhere: no further out than its own albums can still be seen
   const to = mapViewOf(box, 4, 70), at = to.k < MAP.close ? { k: MAP.close, x: d.x, y: d.y } : to, card = view.querySelector(".mm-card").getBoundingClientRect();
   // …in the middle of what the card leaves free: beside it, or above it on a phone
   const beside = card.width < M.w / 2;
@@ -873,9 +877,10 @@ function showMapCard() {
   el.innerHTML = `<div class="mm-top"><span class="mm-pic big${d.album ? "" : " round"}">${pic}</span>
       <div class="mm-text"><h2>${esc(d.name || "")}</h2><small>${esc(mapDotSub(d))}</small></div>
       <button class="icon-btn" data-action="map-close" aria-label="Close" title="Close">${icon("close")}</button></div>
-    <div class="mm-acts">${d.album ? `<button class="chip" data-action="map-play">${icon("play")}<span>Play</span></button>` : ""}<button class="chip" data-action="map-open">Open ${d.album ? "album" : "artist"}</button></div>
+    <div class="mm-acts">${d.album ? `<button class="chip" data-action="map-play">${icon("play")}<span>Play</span></button>` : ""}<button class="chip" data-action="map-open">Open ${d.album ? "album" : "artist"}</button>${d.album ? "" : swayJumpsHTML(i)}</div>
     <div class="mm-list">
       ${partners.length ? `<h3>Worked with</h3>${partners.slice(0, MAP.partners).map((x) => mapPersonHTML(other(x), whyLinked(x.l))).join("")}${partners.length > MAP.partners ? `<p>and ${fmtNum(partners.length - MAP.partners)} more</p>` : ""}` : ""}
+      ${d.album ? "" : swayCardHTML(i)}
       ${own.length ? `<h3>${d.album ? "By" : "Albums"}</h3>${(d.album ? own : albums).map((n) => mapPersonHTML(n, d.album ? mapDotSub(M.data.dots[n]) : String(M.data.dots[n].year || ""))).join("")}` : ""}
     </div>`;
 }

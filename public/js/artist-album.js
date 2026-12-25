@@ -144,9 +144,12 @@ function artistInfoHTML(d) {
       : `${factsHTML}<p class="deep-none">Roon has no biography for this artist.</p>`}
   </section>`;
 }
+// Lists of other artists, one at a time in the same row: d.near is the one chosen
+const NEAR_ARTISTS = [["similar", "Similar artists"], ["influenced_by", "Influenced by"], ["influenced", "Influenced"]];
 // The rest of an artist's info, shown below their own albums.
 function artistMoreHTML(d) {
-  const has = (d.appearances && d.appearances.length) || (d.similar && d.similar.length);
+  const near = NEAR_ARTISTS.filter(([k]) => d[k] && d[k].length), at = near.some(([k]) => k === d.near) ? d.near : near.length ? near[0][0] : "";
+  const has = (d.appearances && d.appearances.length) || near.length;
   if (!has) return "";
   return `<section class="deep-more">
     ${d.appearances && d.appearances.length ? `<h2 class="section-title">Appearances</h2>
@@ -154,12 +157,22 @@ function artistMoreHTML(d) {
         <span class="app-art">${artImg(thumb(a.image_src, 320))}</span>
         <span class="app-title">${esc(a.title)}</span>
         <span class="app-sub">${esc(clean(a.artist || ""))}${a.year ? ` · ${esc(a.year)}` : ""}</span></button>`).join("")}</div>` : ""}
-    ${d.similar && d.similar.length ? `<h2 class="section-title">Similar artists</h2>
-      <div class="similar">${d.similar.map((s) => `<button class="sim" data-action="open-artist" data-name="${esc(s.name)}">
+    ${near.length ? `<h2 class="section-title near-tabs">${near.length < 2 ? near[0][1] : near.map(([k, name]) => `<button data-action="near-artists" data-near="${k}" aria-pressed="${k === at}">${name}</button>`).join("")}</h2>
+      <div class="similar">${d[at].map((s) => `<button class="sim" data-action="open-artist" data-name="${esc(s.name)}">
         <span class="sim-art">${artImg(thumb(s.image_src, 256), { round: true, name: s.name })}</span>
         <span class="sim-name">${esc(s.name)}</span></button>`).join("")}</div>` : ""}
   </section>`;
 }
+
+ACTIONS["near-artists"] = (b) => {
+  const page = cur(), more = $("#deepMore") || $("#deepInfo");
+  if (!page || !page.deep || !more) return;
+  page.deep.near = b.dataset.near;
+  const now = document.createElement("div");
+  now.innerHTML = artistMoreHTML(page.deep);
+  for (const q of [".near-tabs", ".similar"]) more.querySelector(q).replaceWith(now.querySelector(q)); // (the rest stays as it is)
+  more.querySelector(`[data-near="${page.deep.near}"]`).focus({ preventScroll: true });
+};
 
 function albumInfoHTML(d) {
   const full = Math.max(0, Math.min(5, Math.round(Number(d.stars)) || 0));

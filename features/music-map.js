@@ -17,6 +17,7 @@ const { makeGraph } = require("../lib/map-graph");
 const { addGenres } = require("../lib/map-genres");
 const { addYears } = require("../lib/map-years");
 const { getGenreTree } = require("./genres");
+const sway = require("../lib/influences");
 
 const router = express.Router();
 const PAGE = 100; // rows per call (Deep Roon's most)
@@ -128,6 +129,16 @@ const load = () => map.loading || (map.loading = (async () => {
 })());
 
 // The map, or how far its making is. An old one is given while a new one is made.
+// Who influenced whom among its artists, as far as that's been read (lib/influences.js); asking for it goes on with the
+// reading. `have`: the version asked for last; nothing but how far it is when there's none newer.
+router.get("/api/map/influences", requireCore, wrap(async (req, res) => {
+  await Promise.all([load(), sway.load()]);
+  if (!map.graph) return res.json({ at: 0, reading: null });
+  sway.read(map.graph.artists, () => map.busy);
+  const { links, outside, version } = sway.influences(map.graph.artists), v = `${map.at}-${version}`;
+  res.json({ at: map.at, version: v, reading: sway.state.reading ? { done: sway.state.done, total: sway.state.total } : null, ...(req.query.have === v ? {} : { links, outside }) });
+}));
+
 router.get("/api/map", requireCore, wrap(async (req, res) => {
   await load();
   if (!map.graph) needDeep("The music map needs");
@@ -146,6 +157,11 @@ const WHY = { album: "an album by both", track: "a track by both", guest: "a tra
 const pairTable = (list) => table(["Artist", "Artist", "Albums by both", "Tracks by both", "Tracks on the other’s album", "As a guest", "For example"],
   list.map((p) => [p.a, p.b, p.album, p.track, p.guest, p.feature, p.example.kind === "album" ? p.example.album : `${p.example.title} (${p.example.album || "?"})`]));
 
+function influencesHTML() {
+  const { links, read, some } = sway.influences(map.graph.artists), { reading, done, total } = sway.state;
+  return `<h2>Influences between artists: ${num(links.length)}</h2>
+    <p>Of ${num(read)} artists read, Roon has influences for ${num(some)}. ${reading ? `Still reading: ${num(done)} of ${num(total)}.` : "They’re read one artist at a time once the map has been opened."}</p>`;
+}
 function reportHTML(r) {
   const min = (s) => (s < 90 ? `${s} s` : `${Math.round(s / 60)} min`);
   const { albums: al, artists: ar, tracks: tr, links: li } = r;
@@ -161,6 +177,7 @@ function reportHTML(r) {
     <h2>Links between artists: ${num(li.total)}</h2>
     <p>${num(ar.linked)} artists are linked to at least one other. In ${num(li.both_with_albums)} of the links, both have albums here.</p>
     ${table(["Because of", "Links"], Object.keys(WHY).map((k) => [WHY[k], li.by_kind[k]]))}
+    ${influencesHTML()}
     <h2>Compilations, which make no links: ${num(al.various)}</h2>
     ${al.misfiled.length ? `<p>These are filed under an artist, but taken as compilations because that artist is on less than half of the tracks:</p>${table(["Album", "Filed under"], al.misfiled)}` : ""}
     <h2>Strongest links</h2>${pairTable(r.strongest)}
@@ -181,7 +198,7 @@ function pageHTML() {
 }
 
 router.get("/api/map/check", requireCore, wrap(async (req, res) => {
-  await load();
+  await Promise.all([load(), sway.load()]);
   if (req.query.again === "1") {
     if (deep.ready) start();
     return res.redirect(303, "check"); // so that a reload doesn't start it once more

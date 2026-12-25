@@ -264,4 +264,4 @@ router.post("/api/track-extras", wrap(async (req, res) => {
   });
 }));
 
-module.exports = { router, trackExtras, trackRow, albumPlays, artistPlays, artistsOf, PLAY_MAPS, countState, longFormat, addPlays, setTail, playStats, albumYears, albumCache, refreshTrackExtras, countsFile, loadCounts };
+module.exports = { router, wantAlbums, trackExtras, trackRow, albumPlays, artistPlays, artistsOf, PLAY_MAPS, countState, longFormat, addPlays, setTail, playStats, albumYears, albumCache, refreshTrackExtras, countsFile, loadCounts };

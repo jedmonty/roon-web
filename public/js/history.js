@@ -19,16 +19,18 @@ function timeAgo(ms) {
   return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-// Something was played: Recent activity on Home and the History page update.
+// Something was played: Recent activity and Recent listening on Home and the History page update.
 // msg.progress: a play only got further (Roon Web's own history: "% heard"
 // changed). That doesn't change Recent activity, and Roon's history is untouched.
 ON_MESSAGE.history = (msg) => {
   const page = cur();
   if (!msg.progress) {
     if (Home.shelves) Home.shelves.at = 0;
+    if (Home.listening) Home.listening.at = 0;
     if (page && page.kind === "home" && homeShows("activity")) {
       loadShelves(true);
     }
+    if (page && page.kind === "home" && homeShows("listening")) loadListening(true);
   }
   if (page && page.kind === "history" && (!msg.progress || page.source === "local")) {
     if (S.pop) page.stale = true; // reloaded once its menu closes

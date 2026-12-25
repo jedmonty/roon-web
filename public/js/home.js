@@ -116,6 +116,7 @@ const Home = {
   statsRetryMs: 4000,   // how long before asking for them again when one is missing (times the attempt)
   shelves: null,        // Recent activity: played / added
   gfy: null,            // Genres for you
+  listening: null,      // Recent listening: the last four weeks (home-sections.js)
   mixes: null,          // Roon's Daily Mixes (home-sections.js)
   activityTab: "played", // which Recent activity tab is showing
 };
@@ -125,7 +126,7 @@ try {
   const kept = JSON.parse(lsGet(HOME_KEPT)) || {};
   if (Date.now() - kept.saved < HOME_KEPT_DAYS * 86400000) {
     Home.stats = kept.stats || null;
-    for (const k of ["shelves", "gfy", "mixes"]) if (kept[k]) Home[k] = { ...kept[k], at: 0 };
+    for (const k of ["shelves", "listening", "gfy", "mixes"]) if (kept[k]) Home[k] = { ...kept[k], at: 0 };
   }
 } catch { /* nothing kept, or not readable: Home fills in as it comes */ }
 let keepHomeTimer = 0;
@@ -133,7 +134,7 @@ function keepHome() {
   clearTimeout(keepHomeTimer); // the answers come close together
   keepHomeTimer = setTimeout(() => {
     const good = (d) => (d && d.available ? d : undefined);
-    lsSet(HOME_KEPT, JSON.stringify({ saved: Date.now(), stats: Home.stats || undefined, shelves: good(Home.shelves), gfy: good(Home.gfy), mixes: good(Home.mixes) }));
+    lsSet(HOME_KEPT, JSON.stringify({ saved: Date.now(), stats: Home.stats || undefined, shelves: good(Home.shelves), listening: good(Home.listening), gfy: good(Home.gfy), mixes: good(Home.mixes) }));
   }, 500);
 }
 // One part of Home from the connector. Asked while an answer is on its way, that one will do,
@@ -160,6 +161,7 @@ function loadHome() {
   if (want("mixes", Home.mixes, 30 * 60000)) loadMixes();
   if (want("genres", Home.gfy, 30 * 60000)) askHome("gfy", "/api/genres-for-you", renderGenresForYou);
   if (want("activity", Home.shelves, 60000)) loadShelves();
+  if (want("listening", Home.listening, 60000)) loadListening();
   if (homeShows("stats") && !Home.statsAsked) loadStats();
 }
 
@@ -180,6 +182,10 @@ function renderHome() {
     activity: () => `<section class="home-sec" id="activitySec" hidden>
       <h2 class="section-title">Recent activity</h2>
       <div class="panel light" id="activity"></div>
+    </section>`,
+    listening: () => `<section class="home-sec" id="listeningSec" hidden>
+      <h2 class="section-title">Recent listening</h2>
+      <div class="panel light" id="listening"></div>
     </section>`,
     mixes: () => `<section class="home-sec" id="mixesSec" hidden>
       <h2 class="section-title">Daily Mixes</h2>
@@ -221,6 +227,7 @@ function renderHome() {
   if (ready) {
     renderHomeZones();
     renderActivity();
+    renderListening();
     renderGenresForYou();
     renderMixes();
     loadHome();

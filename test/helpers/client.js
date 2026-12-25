@@ -186,6 +186,7 @@ function defaultRoutes(o = {}) {
     "/api/ping": () => ({ app: "roon-web" }),
     "/api/stats": () => ({ artists: 10, albums: 20, tracks: 300, composers: 5 }),
     "/api/shelves": () => ({ available: true, played: [], added: [] }),
+    "/api/listening": () => ({ available: false }),
     "/api/genres-for-you": () => ({ genres: [] }),
     "/api/deep-state": () => ({ ok: true }),
     "/api/diagnostics": () => ({ deep_roon: { running: true } }),

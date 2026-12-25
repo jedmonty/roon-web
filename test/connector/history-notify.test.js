@@ -41,11 +41,11 @@ test("with Deep Roon: one message when a track starts, none as it plays on", asy
     const z = playTrack("Dreams");
     await wait(80);
     assert.deepEqual(c.got, [{ type: "history" }]);
-    assert.deepEqual(invalidated, ["hist:", "shelves"]);
+    assert.deepEqual(invalidated, ["hist:", "shelves", "listening"]);
     for (let s = 1; s <= 60; s++) srv.history.observeSeek(z.zone_id, s, z); // 60% of the track
     await wait(80);
     assert.equal(c.got.length, 1, "no messages for progress");
-    assert.equal(invalidated.length, 2, "Deep Roon's cache left alone");
+    assert.equal(invalidated.length, 3, "Deep Roon's cache left alone");
   } finally { c.close(); srv.deep.invalidate = inv; }
 });
 

@@ -9,6 +9,7 @@
 const HOME_SECTIONS = [
   { id: "stats", name: "Library counts" },
   { id: "activity", name: "Recent activity" },
+  { id: "listening", name: "Recent listening" },
   { id: "mixes", name: "Daily Mixes" },
   { id: "zones", name: "Zones" },
   { id: "genres", name: "Genres for you" },
@@ -62,6 +63,36 @@ popEl.addEventListener("click", (e) => {
   // At the top or bottom that button is now off: carry on from the other one.
   if (!popEl.contains(document.activeElement)) popEl.querySelector(`[data-home-id="${b.dataset.homeId}"]:not([disabled])`).focus({ preventScroll: true });
 });
+
+/* ---------- Recent listening ---------- */
+
+// "1h 19m" (minutes only below an hour)
+const listenTime = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : s > 0 && !m ? "under 1m" : `${m}m`; };
+const loadListening = (again) => askHome("listening", "/api/listening", renderListening, again);
+// The last four weeks: the time in all, a bar for each week, and a dot for each day, larger the longer you listened
+function renderListening() {
+  const sec = $("#listeningSec"), d = Home.listening;
+  if (!sec || !d || !d.available) return;
+  sec.hidden = !(d.seconds > 0);
+  if (sec.hidden) return;
+  const day = (from, by) => { const [y, m, n] = from.split("-").map(Number); return new Date(y, m - 1, n + by); };
+  const said = (date, how) => date.toLocaleDateString(undefined, how);
+  const about = d.about ? "About " : "", DAY = { weekday: "short", day: "numeric", month: "short" }, SHORT = { day: "numeric", month: "short" };
+  const longestWeek = Math.max(1, ...d.weeks.map((w) => w.seconds)), longestDay = Math.max(1, ...d.weeks.flatMap((w) => w.days));
+  const monday = d.weeks[0].from;
+  patch($("#listening"), `<div class="ls-all">${icon("clock")}<b>${listenTime(d.seconds)}</b><small>Time listened last 4 weeks</small></div>
+    <table class="ls-weeks">
+      <thead><tr><th scope="col">Last 4 weeks</th>${[0, 1, 2, 3, 4, 5, 6].map((i) => `<th scope="col" aria-label="${esc(said(day(monday, i), { weekday: "long" }))}">${esc(said(day(monday, i), { weekday: "narrow" }))}</th>`).join("")}</tr></thead>
+      <tbody>${d.weeks.map((w) => {
+        const time = listenTime(w.seconds), dates = `${said(day(w.from, 0), SHORT)} – ${said(day(w.from, 6), SHORT)}`;
+        return `<tr><th scope="row"><span class="ls-week" data-tip="${esc(`${dates}: ${about}${time}`)}"><i style="--f:${(w.seconds / longestWeek).toFixed(4)}"></i><span>${time}</span></span></th>${w.days.map((s, i) => {
+          if (s == null) return `<td></td>`;
+          const tip = `${said(day(w.from, i), DAY)}: ${s ? about + listenTime(s) : "nothing"}`;
+          return `<td><span class="ls-day${s ? "" : " none"}" data-tip="${esc(tip)}" role="img" aria-label="${esc(tip)}"><i${s ? ` style="--f:${Math.sqrt(s / longestDay).toFixed(4)}"` : ""}></i></span></td>`;
+        }).join("")}</tr>`;
+      }).join("")}</tbody>
+    </table>`);
+}
 
 /* ---------- Daily Mixes ---------- */
 

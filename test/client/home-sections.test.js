@@ -15,9 +15,9 @@ async function home(t, o = {}) {
   return c;
 }
 // Home's sections as they come down the page
-const NAMES = { stats: "stats", activitySec: "activity", mixesSec: "mixes", gfy: "genres" };
+const NAMES = { stats: "stats", activitySec: "activity", listeningSec: "listening", mixesSec: "mixes", gfy: "genres" };
 const down = (c) => [...c.$(".page.home").children].slice(1).map((e) => NAMES[e.id] || NAMES[e.className] || (e.classList.contains("later") ? "start" : "zones"));
-const usual = ["stats", "activity", "mixes", "zones", "genres", "start"];
+const usual = ["stats", "activity", "listening", "mixes", "zones", "genres", "start"];
 const saved = (c) => c.window.localStorage.getItem("roonweb.home");
 const move = (c, id, by) => { const b = c.$(`#popover [data-home-id="${id}"][data-home-move="${by}"]`); b.focus(); c.click(b); };
 const show = (c, id, on) => { const b = c.$(`#popover [data-home-show="${id}"]`); b.checked = on; b.dispatchEvent(new c.window.Event("change", { bubbles: true })); };
@@ -36,25 +36,25 @@ test("Home starts in its usual order; sections can be moved and hidden, and it's
   const c = await home(t);
   assert.deepEqual(down(c), usual);
   c.click('[data-action="arrange-home"]');
-  assert.equal(c.$$("#popover .arr-row").length, 6);
-  move(c, "zones", -1); move(c, "zones", -1); move(c, "zones", -1);
-  assert.deepEqual(down(c), ["zones", "stats", "activity", "mixes", "genres", "start"], "seen at once behind the panel");
+  assert.equal(c.$$("#popover .arr-row").length, 7);
+  for (let i = 0; i < 4; i++) move(c, "zones", -1);
+  assert.deepEqual(down(c), ["zones", "stats", "activity", "listening", "mixes", "genres", "start"], "seen at once behind the panel");
   assert.ok(c.document.activeElement.matches('#popover [data-home-id="zones"][data-home-move="1"]'), "up is off at the top: the keyboard moves to down");
   show(c, "start", false);
   show(c, "stats", false);
-  assert.deepEqual(down(c), ["zones", "activity", "mixes", "genres"]);
-  assert.deepEqual(JSON.parse(saved(c)), { order: ["zones", "stats", "activity", "mixes", "genres", "start"], hidden: ["stats", "start"] });
+  assert.deepEqual(down(c), ["zones", "activity", "listening", "mixes", "genres"]);
+  assert.deepEqual(JSON.parse(saved(c)), { order: ["zones", "stats", "activity", "listening", "mixes", "genres", "start"], hidden: ["stats", "start"] });
   const d = await home(t, { storage: { "roonweb.home": saved(c) } });
-  assert.deepEqual(down(d), ["zones", "activity", "mixes", "genres"]);
+  assert.deepEqual(down(d), ["zones", "activity", "listening", "mixes", "genres"]);
 });
 
 test("hidden sections aren't loaded; they are when they're shown again", async (t) => {
-  const c = await home(t, { storage: { "roonweb.home": JSON.stringify({ order: usual, hidden: ["stats", "activity", "mixes", "genres"] }) } });
+  const c = await home(t, { storage: { "roonweb.home": JSON.stringify({ order: usual, hidden: ["stats", "activity", "listening", "mixes", "genres"] }) } });
   await tick(20);
-  for (const p of ["/api/stats", "/api/shelves", "/api/mixes", "/api/genres-for-you"]) assert.equal(c.callsTo(p).length, 0, p);
+  for (const p of ["/api/stats", "/api/shelves", "/api/listening", "/api/mixes", "/api/genres-for-you"]) assert.equal(c.callsTo(p).length, 0, p);
   c.push({ type: "history" }); // something was played
   await tick(20);
-  assert.equal(c.callsTo("/api/shelves").length, 0);
+  assert.equal(c.callsTo("/api/shelves").length + c.callsTo("/api/listening").length, 0);
   c.click('[data-action="arrange-home"]');
   show(c, "mixes", true);
   await c.until(() => c.$("#mixesSec .strip-card"));
@@ -75,7 +75,7 @@ test("a saved order that's damaged or from another version still shows every sec
     ['{"order":["start","gone","start","zones"],"hidden":["gone"]}', ["stats", "activity", "mixes", "start", "zones", "genres"]]]) {
     const c = await home(t, { storage: { "roonweb.home": stored } });
     assert.deepEqual(down(c).sort(), [...usual].sort(), stored);
-    assert.equal(down(c).length, 6);
+    assert.equal(down(c).length, usual.length);
     if (want === usual) assert.deepEqual(down(c), usual, stored);
     else assert.ok(down(c).indexOf("start") < down(c).indexOf("zones"), "what was arranged keeps its order");
   }
@@ -164,4 +164,35 @@ test("Recent activity: an album's menu plays it, or goes to it or its artist; on
   assert.deepEqual(JSON.parse(c.run("JSON.stringify(went)")), [["openAlbumByName", "Rumours", "Fleetwood Mac"], ["openArtistByName", "Fleetwood Mac"],
     ["playAlbumByName", "Streamed Once", "Someone", "Play Now"], ["openArtistByName", "Someone"], ["openAlbumByName", "Streamed Once", "Someone", null]]);
   assert.equal(c.callsTo("/api/favourites/play").length, 1, "never without a key");
+});
+
+const listening = (over = {}) => ({ available: true, seconds: 69300, about: false, weeks: [
+  { from: "2026-11-30", seconds: 4740, days: [0, 1580, 1580, 1580, 0, 0, 0] }, { from: "2026-12-07", seconds: 10200, days: [2040, 2040, 2040, 2040, 2040, 0, 0] },
+  { from: "2026-12-14", seconds: 13860, days: [0, 0, 0, 0, 4620, 4620, 4620] }, { from: "2026-12-21", seconds: 40500, days: [0, 4500, 4500, 31500, 0, null, null] }], ...over });
+
+test("Recent listening: the time in all, a bar for each week and a dot for each day so far; it follows what's played", async (t) => {
+  let now = listening();
+  const c = await home(t, { routes: { "/api/listening": () => now } });
+  await c.until(() => c.$("#listening .ls-all"));
+  assert.equal(c.$("#listeningSec").hidden, false);
+  assert.equal(c.text(".ls-all b"), "19h 15m");
+  const rows = c.$$(".ls-weeks tbody tr");
+  assert.deepEqual(rows.map((r) => r.querySelector("th span span").textContent), ["1h 19m", "2h 50m", "3h 51m", "11h 15m"]);
+  assert.equal(rows[3].querySelector("th i").getAttribute("style"), "--f:1.0000");
+  assert.deepEqual(rows.map((r) => r.querySelectorAll(".ls-day").length), [7, 7, 7, 5], "none for days still to come");
+  assert.equal(rows[0].querySelectorAll(".ls-day.none").length, 4);
+  assert.match(rows[3].querySelectorAll(".ls-day")[3].getAttribute("aria-label"), /24.*8h 45m$|8h 45m$/);
+  assert.match(rows[0].querySelector(".ls-day").dataset.tip, /nothing$/);
+  now = listening({ seconds: 69600, about: true });
+  c.run("ON_MESSAGE.history({ type: 'history' })");
+  await c.until(() => c.text(".ls-all b") === "19h 20m");
+  assert.match(c.$(".ls-week").dataset.tip, /About 1h 19m$/);
+});
+
+test("Recent listening isn't there without music, or without Deep Roon", async (t) => {
+  for (const answer of [listening({ seconds: 0 }), { available: false }]) {
+    const c = await home(t, { routes: { "/api/listening": () => answer } });
+    await c.until(() => c.run("!!Home.listening"));
+    assert.equal(c.$("#listeningSec").hidden, true);
+  }
 });

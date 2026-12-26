@@ -141,6 +141,8 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **Composers open their page**: picking a composer from the results-as-you-type list ran a search for them, and a composer as the top result opened a bare list; both now open the composer's page (biography, compositions), as the Composers section does. A composer's page has its own address (`#/composer/<name>`), so Back, reload and bookmarks work.
 
 ### Security
+- **A link from outside can't lead the connector to a device on your network**: a picture's server, such as a radio station's, could send it on to any address, a router's included. It's now only sent on to `https` addresses on the internet.
+- **The service's files are for the service only** (Ubuntu): the Roon pairing and your listening history could be read by every account on the machine. Running `deploy/install-ubuntu.sh` again puts that right for the files already there.
 - **Other sites can't show Roon Web inside their pages**, where a click meant for them could have landed on yours. If a dashboard of your own shows it in a frame, name that dashboard in `FRAME_ANCESTORS`.
 - **Connections straight from the internet are refused** whatever name they use. A port opened on the router could be used by anyone who claimed the name `localhost`.
 - **Limits on what others can send**: messages over the live connection (16 KB), requests (1 MB), a picture's size, and downloads of artist photos (25 MB, also when the server doesn't say how large one is). An error no longer shows the connector's own file names.

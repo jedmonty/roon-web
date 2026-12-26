@@ -103,6 +103,17 @@ done
 if [[ -e "$SRC_DIR/.git" ]]; then "$NODE_BIN" "$SRC_DIR/lib/build.js" "$APP_DIR/lib/build.json"; fi
 chown -R "$SVC_USER:$SVC_USER" "$APP_DIR"
 
+# The data files from before (Roon pairing, listening history …) are for the
+# service user only; new ones are by the service's UMask. Done as that user, so
+# that a link among them can't lead to anyone else's files.
+sudo -u "$SVC_USER" bash -c 'umask 077; app=$1 home=$2; shift 2
+  chmod go-rwx "$home"
+  for f in "$app"/* "$app"/.[!.]*; do
+    [[ -e "$f" && ! -L "$f" ]] || continue
+    for code in node_modules "$@"; do [[ "$(basename "$f")" == "$code" ]] && continue 2; done
+    chmod -R go-rwx "$f"
+  done' _ "$APP_DIR" "$HOME_DIR" "${CODE[@]}"
+
 say "Installing dependencies (needs internet access)"
 sudo -u "$SVC_USER" -H env PATH="$(dirname "$NODE_BIN"):/usr/bin:/bin" bash -c "cd '$APP_DIR' && '$NPM_BIN' ci --omit=dev --no-audit --no-fund"
 

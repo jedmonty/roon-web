@@ -100,6 +100,26 @@ test("only links the connector found, only real images, and none with external s
   assert.deepEqual(asked, [], "it was still there");
 });
 
+test("a link is followed when its server sends us on, but never to plain http or the home network", async () => {
+  const sendTo = (where) => { service = async (u) => (u === "https://p.example/logo" ? new Response(null, { status: 302, headers: { location: where } }) : new Response(jpeg(1000))); };
+  const logo = async (where) => { asked = []; sendTo(where); await cache(0); return (await show("https://p.example/logo")).status; };
+  for (const [where, then] of [["https://cdn.example/x.jpg", "https://cdn.example/x.jpg"], ["/y.jpg", "https://p.example/y.jpg"], ["http://cdn.example/z.jpg", "https://cdn.example/z.jpg"]]) {
+    assert.equal(await logo(where), 200, where);
+    assert.deepEqual(asked, ["https://p.example/logo", then]);
+  }
+  const home = ["http://192.168.1.1/reboot", "https://10.0.0.5/", "https://127.0.0.1:9330/", "https://localhost/", "https://x.localhost./", "https://2130706433/", "https://0.0.0.0/", "https://169.254.1.1/",
+    "https://[::1]/", "https://[::]/", "https://[fd00::1]/", "https://[::ffff:192.168.1.1]/", "file:///etc/passwd"];
+  for (const where of home) {
+    assert.equal(await logo(where), 502, where);
+    assert.deepEqual(asked, ["https://p.example/logo"], where);
+  }
+  await assert.rejects(external.outside("https://192.168.1.1/logo.png"), /not an address on the internet/, "nor straight away");
+  asked = [];
+  service = async () => new Response(null, { status: 302, headers: { location: "/logo" } });
+  assert.equal((await show("https://p.example/logo")).status, 502, "round and round");
+  assert.equal(asked.length, 6);
+});
+
 test("an address from before a restart still works, from the links kept on disk", async () => {
   const url = "https://p.example/earlier.jpg", id = require("crypto").createHash("sha256").update(url).digest("hex").slice(0, 32);
   assert.equal((await show(`/api/outside-image/${id}`)).status, 404);

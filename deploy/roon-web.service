@@ -25,6 +25,9 @@ TimeoutStopSec=15
 Restart=on-failure
 RestartSec=5
 
+# What it writes (the Roon pairing, your listening history) is for this user only.
+UMask=0077
+
 # Light hardening; the app only needs to write to its own folder and $HOME.
 NoNewPrivileges=true
 PrivateTmp=true

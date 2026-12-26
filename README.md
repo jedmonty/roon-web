@@ -265,7 +265,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | 9330 | Artwork from the Core |
 | 9332 | Deep Roon's link to the Core |
 
-**Files the connector writes** (next to `server.js`, i.e. `/opt/roon-web` for the service)
+**Files the connector writes** (next to `server.js`, i.e. `/opt/roon-web` for the service, where only the service's own user, and `sudo`, can read them)
 
 | File | Contents | If deleted |
 |---|---|---|

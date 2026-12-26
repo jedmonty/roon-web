@@ -68,7 +68,7 @@ function renderSearchPage(page) {
   // Roon's results first (quick), then each track's album and length from
   // Deep Roon, which can be slower, filled in when they arrive.
   api("/api/search-overview", { session: S.session, zone_id: S.zoneId || undefined, query: q, details: false })
-    .then((d) => { page.overview = d; if (cur() === page) renderSearchBody(page); fillTrackDetails(page); })
+    .then((d) => { page.overview = d; if (cur() === page) renderSearchBody(page); fillTrackDetails(page); fillBestVersion(page); })
     .catch((e) => { const b = $("#srBody"); if (b && cur() === page) b.innerHTML = `<div class="empty"><p>${esc(e.message)}</p></div>`; });
 }
 async function fillTrackDetails(page) {
@@ -79,6 +79,20 @@ async function fillTrackDetails(page) {
     (r.tracks || []).forEach((d, i) => { if (d && sec.items[i]) Object.assign(sec.items[i], d); });
     if (cur() === page) renderSearchBody(page);
   } catch { /* an older connector, or Deep Roon isn't running: tracks show without album and length */ }
+}
+// A track as the top result: the album its best version is on
+async function fillBestVersion(page) {
+  const { top } = page.overview;
+  if (!top || srKind(top) !== "Track") return;
+  try { top.best = (await api("/api/search-best-version", { title: clean(top.title), subtitle: clean(top.subtitle) })).best; } catch { return; } // it shows without
+  const el = $(".sr-top-subs");
+  if (top.best && el && cur() === page) el.innerHTML = srTopSubHTML(top, "Track");
+}
+function srTopSubHTML(top, kind) {
+  if (srRound(kind)) return "";
+  const linked = kind === "Track" || top.kind === "Album", b = kind === "Track" && top.best;
+  return `${top.subtitle ? `<div class="sr-top-sub">${linked ? artistLinks(top.subtitle) : esc(clean(top.subtitle))}</div>` : ""}${
+    b ? `<div class="sr-top-sub sr-top-best">${b.versions > 1 ? "Best quality on" : "on"} ${albumLink(b.album, b.album_artist || top.subtitle)}${b.format ? `<small>${esc(b.format)}</small>` : ""}</div>` : ""}`;
 }
 
 function renderSearchBody(page) {
@@ -99,7 +113,7 @@ function renderSearchBody(page) {
         <div class="sr-top-label">Top result</div>
         <div class="sr-kind">${esc(kind)}</div>
         <button class="sr-top-name" data-action="sr-top">${esc(t)}</button>
-        ${!round && ov.top.subtitle ? `<div class="sr-top-sub">${esc(clean(ov.top.subtitle))}</div>` : ""}
+        <div class="sr-top-subs">${srTopSubHTML(ov.top, kind)}</div>
         <div class="split sr-top-play">
           <button data-action="sr-top-play">${icon("play")}<span>Play now</span></button>
           <button data-action="sr-top-menu" aria-label="More play options">${icon("down")}</button>

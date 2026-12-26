@@ -4,7 +4,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { startServer, stopServer, stubDeep, api, srv } = require("../helpers/server");
-const { matchTrackRows } = require("../../features/search");
+const { matchTrackRows, bestVersion } = require("../../features/search");
 
 const short = (found) => found.map((f) => f && { album: f.album, length: f.length });
 const row = (title, artist, album, length, extra = {}) => ({ kind: "track", key: `${title}|${album}`, title, artist, album, length, ...extra });
@@ -125,4 +125,36 @@ test("the details endpoint needs a query and tracks; without Deep Roon it says s
     const r = await api(env.base, "/api/search-track-details", { query: "x", tracks: [{ title: "a", subtitle: "b" }] });
     assert.deepEqual(r.body, { tracks: [null], deep: false });
   } finally { srv.deep.ready = true; }
+});
+
+test("the top result's best version is the copy with the highest bit rate, by the same performer", () => {
+  const v = (title, artist, album, format, length = "4:00", file_size = 0, extra = {}) => ({ ...row(title, artist, album, length), format, file_size, ...extra });
+  const best = (rows, title = "Dreams", subtitle = "Fleetwood Mac, Stevie Nicks") => { const b = bestVersion({ title, subtitle }, rows); return b && [b.album, b.versions]; };
+  const cd = v("Dreams", "Fleetwood Mac", "Greatest Hits", "FLAC 44.1kHz 16bit"), hires = v("Dreams (2004 Remaster)", "Fleetwood Mac", "Rumours", "FLAC 96kHz 24bit");
+  assert.deepEqual(best([cd, hires, v("Dreams", "Fleetwood Mac", "Old", "MP3 320kbps")]), ["Rumours", 3]);
+  assert.deepEqual(best([v("Dreams", "Fleetwood Mac", "Old", "MP3 320kbps"), cd]), ["Greatest Hits", 2]);
+  assert.deepEqual(best([v("Dreams", "Fleetwood Mac", "Low", "MP3 128kbps"), v("Dreams", "Fleetwood Mac", "High", "MP3 320kbps")]), ["High", 2]);
+  assert.deepEqual(best([hires, v("Dreams", "Fleetwood Mac", "SACD", "DSD 2.8MHz")]), ["SACD", 2]);
+  // The sound's rate, not the file's: a quiet 24 bit FLAC is smaller than a CD's WAV. Between equals, the file's
+  assert.deepEqual(best([v("Dreams", "Fleetwood Mac", "WAV", "WAV 44.1kHz 16bit", "4:00", 42e6), v("Dreams", "Fleetwood Mac", "24", "FLAC 48kHz 24bit", "4:00", 30e6)]), ["24", 2]);
+  assert.deepEqual(best([v("Dreams", "Fleetwood Mac", "A", "FLAC 44.1kHz 16bit", "4:00", 20e6), v("Dreams", "Fleetwood Mac", "B", "FLAC 44.1kHz 16bit", "4:00", 25e6)]), ["B", 2]);
+  // Not someone else's, who only shares the writer; not a live recording; a compilation's by its track artist
+  assert.deepEqual(best([cd, v("Dreams", "Stevie Nicks", "Solo", "FLAC 192kHz 24bit"), v("Dreams (Live)", "Fleetwood Mac", "Live", "FLAC 192kHz 24bit"), v("Dreams", "The Cranberries", "Everybody Else", "FLAC 192kHz 24bit")]), ["Greatest Hits", 1]);
+  assert.deepEqual(best([v("Dreams", "Various Artists", "The Seventies", "FLAC 96kHz 24bit", "4:00", 0, { track_artist: "Fleetwood Mac" })]), ["The Seventies", 1]);
+  assert.equal(best([v("Dreams", "The Cranberries", "Everybody Else", "FLAC 96kHz 24bit")]), null);
+  assert.equal(best([]), null);
+});
+
+test("the best version comes from the library, or else from what the streaming services have", async () => {
+  const lib = { ...row("Dreams", "Fleetwood Mac", "Rumours", "4:14"), format: "FLAC 96kHz 24bit" };
+  stubDeep(srv.deep, {
+    roon_tracks: (a) => (a.text === "Common" ? { total: 400, rows: a.artist === "X" ? [row("Common", "X", "Far down", "1:00")] : [] } : { total: 1, rows: a.text === "Dreams" ? [lib] : [] }),
+    roon_search: () => ({ rows: [row("Elsewhere", "Y", "On Qobuz", "3:00")] }),
+  });
+  const ask = async (title, subtitle) => (await api(env.base, "/api/search-best-version", { title, subtitle })).body.best;
+  assert.deepEqual(await ask("Dreams", "Fleetwood Mac"), { album: "Rumours", album_artist: "Fleetwood Mac", format: "FLAC 96kHz 24bit", versions: 1 });
+  assert.equal((await ask("Common", "X")).album, "Far down");
+  assert.equal((await ask("Elsewhere", "Y")).album, "On Qobuz");
+  assert.equal(await ask("Nowhere", "Nobody"), null);
+  assert.equal((await api(env.base, "/api/search-best-version", {})).status, 400);
 });

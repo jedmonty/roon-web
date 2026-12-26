@@ -279,3 +279,18 @@ test("without the details (an older connector, or no Deep Roon) tracks still sho
   assert.equal(c.$$(".sr-track").length, 1);
   assert.equal(c.$("#toast").hidden, true, "no error shown for it");
 });
+
+test("a track as the top result: its artists are links, and its best version's album is shown", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/browse": () => ({ action: "list", list: { title: "Search", count: 0, level: 0 }, items: [] }),
+    "/api/search-overview": () => ({ ...overview, top: { ...overview.top, subtitle: "Fleetwood Mac, Stevie Nicks" } }),
+    "/api/search-best-version": () => ({ best: { album: "Rumours", album_artist: "Fleetwood Mac", format: "FLAC 96kHz 24bit", versions: 3 } }),
+  } });
+  t.after(c.close);
+  await search(c, "dreams");
+  assert.deepEqual(c.$$('.sr-top [data-action="open-artist"]').map((b) => b.dataset.name), ["Fleetwood Mac", "Stevie Nicks"]);
+  await c.until(() => c.$(".sr-top-best"));
+  assert.equal(c.text(".sr-top-best"), "Best quality on RumoursFLAC 96kHz 24bit");
+  assert.equal(c.$('.sr-top-best [data-action="open-album"]').textContent, "Rumours");
+  assert.deepEqual({ ...c.callsTo("/api/search-best-version")[0].body }, { title: "Dreams", subtitle: "Fleetwood Mac, Stevie Nicks" });
+});

@@ -5,7 +5,7 @@
 const express = require("express");
 const deep = require("../deeproon");
 const { requireCore, wrap } = require("../lib/http");
-const { norm, namesIn } = require("../lib/text");
+const { norm, namesIn, splitNames } = require("../lib/text");
 const { Memo } = require("../lib/memo");
 const { inSession, browseP, browseBase, browseAndLoad, inChild, playItemKey } = require("../lib/browse");
 const { undoable, replaces } = require("./undo");
@@ -144,6 +144,54 @@ router.post("/api/search-track-details", requireCore, wrap(async (req, res) => {
   res.json({ tracks: await trackDetails(query, tracks) });
 }));
 
+/* ---------- the best version of the top result ----------
+   A track can be in the library several times: the album, a remaster, a compilation. The best is the one
+   with the highest bit rate. For files that lose nothing (FLAC, WAV, DSD) that's the sound's own: the size of
+   a compressed file also depends on how loud the music is, so it only decides between equals. */
+const LOSSY = /^\s*(mp3|aac|mp4|m4a|ogg|vorbis|opus|wma|mpc|musepack)\b/i;
+const seconds = (length) => (/^\d+(:\d\d)+$/.test(length || "") ? length.split(":").reduce((n, x) => n * 60 + Number(x), 0) : 0);
+/** [the format's bit rate, the file's own], in kbps; 0: not known. x: a row of Deep Roon's */
+function bitRates(x) {
+  const f = String(x.format || ""), num = (re) => Number((re.exec(f) || [])[1]) || 0;
+  const file = seconds(x.length) && x.file_size > 0 ? (x.file_size * 8) / 1000 / seconds(x.length) : 0;
+  const said = num(/(\d+(?:\.\d+)?)\s*kbps/i);
+  if (LOSSY.test(f)) return [said || file, file];
+  if (/^\s*(dsd|dsf|dff)/i.test(f)) return [(num(/(\d+(?:\.\d+)?)\s*MHz/i) || num(/DSD\s*(\d+)/i) * 0.0441) * 2000, file];
+  return [num(/(\d+(?:\.\d+)?)\s*kHz/i) * num(/(\d+)\s*bit/i) * 2 || said || file, file];
+}
+// "Dreams (2004 Remaster)" is a version of "Dreams"; "Dreams (Live)" is another recording
+const REMASTER = /\s*(?:\([^()]*re-?master[^()]*\)|\[[^[\]]*re-?master[^[\]]*\]|\s-\s[^-]*re-?master.*$)/gi;
+const song = (title) => norm(norm(title).replace(REMASTER, ""));
+/** The best of `rows` that is this track: { title, subtitle } as Roon's result has them. Null: none is. */
+function bestVersion(track, rows) {
+  const title = song(track.title), names = [...namesIn(track.subtitle)]; // the performer first, then others, such as who wrote it
+  const same = rows.filter((r) => r && r.album && (r.kind === undefined || r.kind === "track") && song(r.title) === title);
+  const by = (who) => same.filter((r) => { const has = namesIn(r.artist, r.track_artist); return who.some((n) => has.has(n)); });
+  let fits = names.length ? by(names.slice(0, 1)) : [];
+  if (!fits.length) fits = by(names);
+  const ranked = fits.map((r) => ({ r, rate: bitRates(r) })).sort((a, b) => b.rate[0] - a.rate[0] || b.rate[1] - a.rate[1]);
+  if (!ranked.length) return null;
+  const { r } = ranked[0];
+  return { album: r.album, album_artist: r.artist || "", format: r.format || "", versions: new Set(fits.map((x) => x.album_key || norm(x.album))).size };
+}
+router.post("/api/search-best-version", requireCore, wrap(async (req, res) => {
+  const b = req.body || {}, text = (v) => (typeof v === "string" ? v.trim().slice(0, 500) : "");
+  const track = { title: text(b.title), subtitle: text(b.subtitle) };
+  if (!track.title) return res.status(400).json({ error: "title required" });
+  if (!deep.ready) return res.json({ best: null });
+  const look = (tool, args) => deep.cached(`best:${tool}:${JSON.stringify(args).toLowerCase()}`, 600000, () => deep.call(tool, args)).catch(() => ({}));
+  const words = track.title.replace(REMASTER, "").trim() || track.title, artist = splitNames(track.subtitle)[0];
+  const all = { text: words, sort: "popular", limit: 100 };
+  const lib = await look("roon_tracks", all);
+  let rows = lib.rows || [];
+  // A common title has more tracks than one answer holds: this artist's, too
+  if (Number(lib.total) > 100 && artist) rows = rows.concat((await look("roon_tracks", { ...all, artist })).rows || []);
+  let best = bestVersion(track, rows);
+  // Not in the library: what the streaming services have
+  if (!best) best = bestVersion(track, (await look("roon_search", { query: `${words} ${artist || ""}`.trim() })).rows || []);
+  res.json({ best });
+}));
+
 // Results as you type, under the search box: the top result and the first
 // three artists, albums and tracks (fewer sections and items than the
 // overview, so it's quick). Its own browse session, so typing never disturbs
@@ -190,4 +238,4 @@ router.post("/api/search-action", requireCore, wrap(async (req, res) => {
   res.json(await undoable(b.zone_id, run, { replacing: replaces(b.action) }));
 }));
 
-module.exports = { router, matchTrackRows };
+module.exports = { router, matchTrackRows, bestVersion };

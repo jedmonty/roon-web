@@ -934,6 +934,9 @@ button.tl-day:hover { background: var(--card); }
 .sr-top-name { font-size: 18px; text-align: left; }
 .sr-top-name:hover { text-decoration: underline; }
 .sr-top-sub { color: var(--muted); font-size: 14px; margin-top: 2px; }
+.sr-top-best { margin-top: 8px; }
+.sr-top-best .artist-link:not(:hover, :focus-visible) { color: var(--text); }
+.sr-top-best small { display: block; font-size: 12px; margin-top: 2px; }
 .sr-section .shelf-head { margin-top: 30px; }
 .sr-grid { display: grid; grid-template-columns: repeat(var(--span, 1), minmax(0, 1fr)); gap: 22px 32px; }
 .sr-item { display: flex; align-items: center; gap: 20px; text-align: left; min-width: 0; }

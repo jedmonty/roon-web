@@ -530,7 +530,7 @@ async function showActions(item, anchor) {
       const p = menu.findIndex((m) => /^play now$/i.test(m.title));
       menu.splice(p + 1, 0, { title: "Play From Here", icon: "playlist", run: async () => { if (learning) await learning; return playFromHere(page, item, at, level, after); } });
     }
-    if (!PLAY_GROUP.test(item.title)) menu.push(...keepEntries(listTrack(page, item)));
+    if (!PLAY_GROUP.test(item.title)) menu.push(...keepEntries(listTrack(page, item)), ...(page.isPlaylist && page.ownKey ? [{ title: "Remove from this playlist", icon: "close", run: () => removeFromPlaylist(page, item) }] : []));
     else if (laterOfPage(page)) menu.push(laterEntry(laterOfPage(page).kind, laterOfPage(page))); // the page's own Play menu
     actionMenu(anchor, clean(item.title), menu);
     return S.pop;

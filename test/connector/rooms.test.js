@@ -85,5 +85,5 @@ test("Deep Roon may be asked for the sleep timer and the mixes, and still not fo
   const src = require("fs").readFileSync(require.resolve("../../deeproon"), "utf8");
   const allowed = src.slice(src.indexOf("const ALLOWED"), src.indexOf("]);"));
   for (const tool of ["roon_sleep", "roon_mixes", "roon_play_mix"]) assert.ok(allowed.includes(`"${tool}"`), tool);
-  for (const tool of ["roon_delete", "roon_edit", "roon_playlist_remove_tracks", "roon_listen_later_add"]) assert.ok(!allowed.includes(tool), tool);
+  for (const tool of ["roon_delete", "roon_edit", "roon_playlist_reorder_tracks", "roon_listen_later_add"]) assert.ok(!allowed.includes(tool), tool);
 });

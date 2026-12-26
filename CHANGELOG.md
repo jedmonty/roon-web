@@ -6,7 +6,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **The queue stays beside the page in a wide window**: from 1800 pixels wide it's a column of its own on the right instead of a panel over the page, and the page makes room for it. The queue button in the player bar, its ✕, or *Queue beside the page* on the Settings page hides it, and that's remembered. The Tracks table is up to 2000 pixels wide beside it. The queue also comes back by itself after Roon Web or the Core has restarted.
 
 ### Changed
-- **Search: a track as the top result** links to its artists, and shows the album its best version is on: the copy in your library with the highest bit rate, with its format.
+- **Search: a track as the top result** links to its artists, and shows the album its best version is on: the copy in your library with the highest bit rate, with its format. The cover is that album's, and *Play now*, *Add Next* and *Queue* use that copy.
 - **Deep Roon 0.5.23**, the newest; run `npm install` when you update Roon Web.
 - **A compilation's own cover comes back less often** in the wide screen layout: every fifth picture, with mosaics of its artists between, once there are more than seven pictures.
 - **A compilation's mosaic shows its artists**: beside the track list in the wide screen layout, an album with three or more artists on its tracks has photos of all of them among the album's own pictures.
@@ -37,6 +37,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **After A–Z, the list scrolls back as well as on**: what comes before the letter loads by itself as you scroll up (or left, scrolling across), with what you're looking at kept still, instead of waiting behind a *Show earlier* button. The letter's covers still start a row of their own.
 
 ### Added
+- **Remove from this playlist**, in the menu of a track on the page of one of your own Roon playlists. Another copy of the track in the playlist stays.
 - **Back and forward on the Music map**: two buttons at the top left go back along the artists and albums you've chosen, and forward again; pointing at one says where it leads. After closing a card, back opens it again.
 - **Choose the lines on the Music map**: *Worked together*, *Band members* and *Influences*, beside the zoom buttons, each hide or show their lines, also around the artist you've chosen. The cards list everything either way, and each browser remembers its choice.
 - **Band members on the Music map**: the members of a band you have albums by, as Roon lists them, around it as small dots (Freddie Mercury beside Queen, say). Someone in several of your bands connects them, also when they have albums of their own. Members of one band only appear as you zoom in, when you choose the band or them, or when the filter finds them. An artist's card lists *Members* and *Member of*. They're read with the influences, so artists read before are read once more; nobody else moves in the *Artists* view.

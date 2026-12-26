@@ -47,7 +47,7 @@ const ALLOWED = new Set([
   "roon_rescan", // Roon looks through your music folders again (the Folders page)
   "roon_favorite", // the heart on an album, artist or composer page, and on the playing track (a write to the library)
   "roon_playlist", // a playlist's tracks (album, length) for the playlist page; read-only
-  "roon_playlists", "roon_playlist_snapshot", "roon_playlist_add_tracks", // Add to playlist (features/playlists.js)
+  "roon_playlists", "roon_playlist_snapshot", "roon_playlist_add_tracks", "roon_playlist_remove_tracks", // Add to playlist, and Remove from it (features/playlists.js)
   "roon_sleep", // a zone's sleep timer (features/rooms.js)
   "roon_mixes", "roon_play_mix", // Roon's Daily Mixes on Home (features/mixes.js)
   "roon_radio", "roon_play_radio", // Live Radio: your stations, Roon's directory, and playing one (features/radio.js)

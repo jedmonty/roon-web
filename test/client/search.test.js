@@ -284,7 +284,8 @@ test("a track as the top result: its artists are links, and its best version's a
   const c = await bootClient({ zones: [makeZone()], routes: {
     "/api/browse": () => ({ action: "list", list: { title: "Search", count: 0, level: 0 }, items: [] }),
     "/api/search-overview": () => ({ ...overview, top: { ...overview.top, subtitle: "Fleetwood Mac, Stevie Nicks" } }),
-    "/api/search-best-version": () => ({ best: { album: "Rumours", album_artist: "Fleetwood Mac", format: "FLAC 96kHz 24bit", versions: 3 } }),
+    "/api/search-best-version": () => ({ best: { album: "Rumours", album_artist: "Fleetwood Mac", format: "FLAC 96kHz 24bit", key: "301", image_src: "/api/dimage/best1", versions: 3 } }),
+    "/api/favourites/play": () => ({ ok: true }), "/api/search-action": () => ({ action: "message", message: "Radio" }),
   } });
   t.after(c.close);
   await search(c, "dreams");
@@ -293,4 +294,43 @@ test("a track as the top result: its artists are links, and its best version's a
   assert.equal(c.text(".sr-top-best"), "Best quality on RumoursFLAC 96kHz 24bit");
   assert.equal(c.$('.sr-top-best [data-action="open-album"]').textContent, "Rumours");
   assert.deepEqual({ ...c.callsTo("/api/search-best-version")[0].body }, { title: "Dreams", subtitle: "Fleetwood Mac, Stevie Nicks" });
+  // Its cover, and playing it: by Roon's key for it; Start Radio is still Roon's
+  assert.equal(c.$(".sr-top-art img").getAttribute("src"), "/api/dimage/best1?w=500");
+  const played = () => c.callsTo("/api/favourites/play").map((r) => [r.body.keys, r.body.mode]);
+  c.click('[data-action="sr-top-play"]');
+  await c.until(() => played().length === 1);
+  await c.until(() => c.text("#toast") === "Playing: Dreams");
+  for (const [n, from] of [[2, '[data-action="sr-top-menu"]'], [1, ".sr-top-name"], [3, ".sr-top-name"]]) {
+    c.click(from);
+    await c.until(() => !c.$("#popover").hidden && c.$$("#popover .menu-item").length === 6);
+    c.click(c.$$("#popover .menu-item")[n]);
+    await c.until(() => c.$("#popover").hidden);
+  }
+  await c.until(() => c.callsTo("/api/search-action").length === 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(played())), [[["301"], "now"], [["301"], "queue"], [["301"], "next"]]);
+  assert.equal(c.callsTo("/api/search-action")[0].body.action, "Start Radio");
+});
+
+test("Play now waits a moment for the best version, and does without when there's none", async (t) => {
+  let answer;
+  const c = await bootClient({ zones: [makeZone()], routes: {
+    "/api/browse": () => ({ action: "list", list: { title: "Search", count: 0, level: 0 }, items: [] }),
+    "/api/search-overview": () => JSON.parse(JSON.stringify(overview)),
+    "/api/search-best-version": () => new Promise((r) => { answer = r; }),
+    "/api/favourites/play": () => ({ ok: true }), "/api/search-action": () => ({ action: "message", message: "Playing" }),
+  } });
+  t.after(c.close);
+  await search(c, "dreams");
+  await c.until(() => answer);
+  c.click('[data-action="sr-top-play"]');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(c.callsTo("/api/search-action").length, 0);
+  answer({ best: { album: "Rumours", key: "301", versions: 1 } });
+  await c.until(() => c.callsTo("/api/favourites/play").length === 1);
+  answer = null;
+  await search(c, "dreams again");
+  await c.until(() => answer);
+  c.click('[data-action="sr-top-play"]');
+  answer({ best: null });
+  await c.until(() => c.callsTo("/api/search-action").length === 1);
 });

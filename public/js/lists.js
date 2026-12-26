@@ -297,6 +297,7 @@ async function loadPlaylistInfo(page) {
   page.infoAsked = true;
   let d;
   try { d = await api(`/api/deep/playlist?${new URLSearchParams({ name: clean(page.list.title) })}`); } catch { return; }
+  if (d.found) page.ownKey = d.own_key || null; // (playlists.js)
   if (!d.found || !d.rows.length) return;
   const tracks = [];
   page.items.forEach((it, i) => { if (it !== page.playItem && it.hint === "action_list") tracks.push(i); });

@@ -1,5 +1,6 @@
 "use strict";
 // Roon Web: "Add to playlist" in a track's menu: pick one of your playlists, and the track goes at its end.
+// And "Remove from this playlist", on the page of a playlist of yours.
 // Plain script sharing one global scope with the others; index.html loads them in order.
 
 // The menu's entry for a track: { title, artist, album, key }. The key is Roon's
@@ -57,4 +58,33 @@ function listTrack(page, item) {
     artist: x.artist || clean(item.subtitle) || (page.isAlbum ? clean(page.list.subtitle) : ""),
     album: x.album || (page.isAlbum ? clean(page.list.title) : ""),
   };
+}
+
+async function removeFromPlaylist(page, item) {
+  if (learning) await learning; // (navigation.js: Roon's list is one level in until then)
+  const at = page.items.filter((it) => it !== page.playItem && it.hint === "action_list").indexOf(item), track = listTrack(page, item);
+  if (at < 0) return toast("That track isn’t in the list any more");
+  setBusy(true);
+  try {
+    const r = await api("/api/playlists/remove", { playlist: page.ownKey, at, track });
+    toast(`Removed from ${r.name}: ${track.title}`);
+  } catch (e) { return toast(e.message); }
+  finally { setBusy(false); }
+  // Gone at once; then the page as Roon has it now (its count, and new keys for its rows)
+  const i = page.items.indexOf(item);
+  if (i >= 0) {
+    page.items.splice(i, 1);
+    if (page.trackInfo) page.trackInfo = new Map([...page.trackInfo].filter(([n]) => n !== i).map(([n, x]) => [n > i ? n - 1 : n, x]));
+    if (page.list.count) page.list.count--;
+  }
+  if (cur() !== page) return;
+  redrawListBody(page);
+  try {
+    const now = await api("/api/browse", { ...bbase(page.hierarchy, page), refresh_list: true, count: Math.max(page.items.length, 200) });
+    if (cur() !== page || !now.list || now.list.level !== page.list.level || clean(now.list.title) !== clean(page.list.title)) return;
+    const same = now.items.length === page.items.length && now.items.every((it, n) => it.title === page.items[n].title);
+    if (!same) { page.trackInfo = null; page.infoAsked = false; }
+    applyFresh(page, now);
+    if (same) keepScroll(render); // its count, in the header
+  } catch { /* the page as it is will do */ }
 }

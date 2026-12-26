@@ -9,6 +9,8 @@ const { wrap } = require("../lib/http");
 const { dimg, same, songKey } = require("../lib/text");
 const { trackExtras, trackRow } = require("./track-extras");
 
+const { ownPlaylistKey } = require("./playlists");
+
 const router = express.Router();
 const asked = (req, name) => String(req.query[name] || "").trim();
 // Whether an answer is about this artist: Deep Roon also takes a part of another name for one.
@@ -225,6 +227,7 @@ router.get("/api/deep/playlist", wrap(async (req, res) => {
   } catch { return res.json({ found: false }); } // renamed or gone: the page shows Roon's rows alone
   res.json({
     found: true,
+    own_key: await ownPlaylistKey(name), // to take tracks out of it; null if it isn't one Roon Web can change
     total: Number(data.total) || 0,
     rows: (data.rows || []).map((x) => {
       const artist = x.track_artist || x.artist || "";

@@ -173,3 +173,33 @@ test("on a multi-disc album each track gets its own disc's details", async (t) =
   await openAlbum(c);
   await c.until(() => c.$$(".rows.album .row .r-len").map((e) => e.textContent).join() === "1:00,2:00");
 });
+
+test("a track is removed from a playlist of yours, from its menu, and its row goes", async (t) => {
+  let gone = false;
+  const base = playlistRoutes(), menu = (c) => c.$$("#popover .menu-item span").map((s) => s.textContent);
+  const c = await bootClient({ zones: [makeZone()], routes: { ...base,
+    "/api/browse": (req) => {
+      const list = () => base["/api/browse"]({ body: { item_key: "pl" } });
+      if (!req.body.refresh_list) return base["/api/browse"](req);
+      const r = list();
+      return { ...r, list: { ...r.list, subtitle: "2 Tracks", count: 3 }, items: r.items.filter((i) => !gone || i.title !== "Hey Jude").map((i) => ({ ...i, item_key: `new-${i.item_key}` })) };
+    },
+    "/api/deep/playlist": () => ({ ...base["/api/deep/playlist"](), own_key: "0a1b" }),
+    "/api/playlists/remove": () => { gone = true; return { ok: true, name: "Road Trip", total: 2 }; },
+  } });
+  t.after(c.close);
+  await openPlaylist(c);
+  await c.until(() => c.text(".frow .f-len") === "4:14");
+  c.click('[data-pl-sort="title"]'); // the place in the playlist counts, not that on the page
+  c.click(c.$$(".ftable .frow").find((r) => r.querySelector(".f-name").textContent === "Hey Jude"));
+  await c.until(() => menu(c).includes("Remove from this playlist"));
+  assert.equal(menu(c).at(-1), "Remove from this playlist");
+  c.click(c.$$("#popover .menu-item").at(-1));
+  await c.until(() => c.text("#toast") === "Removed from Road Trip: Hey Jude");
+  const { playlist, at, track } = c.callsTo("/api/playlists/remove")[0].body;
+  assert.deepEqual([playlist, at, track.title, track.album], ["0a1b", 1, "Hey Jude", "1"]);
+  await c.until(() => /2 Tracks/.test(c.text(".page")));
+  assert.deepEqual(c.$$(".ftable .frow .f-name").map((e) => e.textContent), ["867-5309 (Jenny)", "Dreams"]);
+  assert.deepEqual(c.$$(".ftable .frow .f-len").map((e) => e.textContent), ["", "4:14"], "the others keep their details");
+  assert.deepEqual(JSON.parse(c.run("JSON.stringify(cur().items.map((i) => i.item_key))")), ["new-play", "new-r1", "new-r3"], "Roon's new keys");
+});

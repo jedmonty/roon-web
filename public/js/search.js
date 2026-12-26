@@ -84,10 +84,14 @@ async function fillTrackDetails(page) {
 async function fillBestVersion(page) {
   const { top } = page.overview;
   if (!top || srKind(top) !== "Track") return;
-  try { top.best = (await api("/api/search-best-version", { title: clean(top.title), subtitle: clean(top.subtitle) })).best; } catch { return; } // it shows without
+  top.asked = api("/api/search-best-version", { title: clean(top.title), subtitle: clean(top.subtitle) }).then((r) => { top.best = r.best; }).catch(() => {}); // it shows without
+  await top.asked;
   const el = $(".sr-top-subs");
-  if (top.best && el && cur() === page) el.innerHTML = srTopSubHTML(top, "Track");
+  if (!top.best || !el || cur() !== page) return;
+  el.innerHTML = srTopSubHTML(top, "Track");
+  if (top.best.image_src) { $(".sr-top-art").classList.remove("placeholder"); $(".sr-top-art").innerHTML = srTopArtHTML(top, "Track"); }
 }
+const srTopArtHTML = (top, kind) => artImg((kind === "Track" && top.best && thumb(top.best.image_src, 500)) || img(top.image_key, 500), { round: srRound(kind), name: clean(top.title), lazy: false });
 function srTopSubHTML(top, kind) {
   if (srRound(kind)) return "";
   const linked = kind === "Track" || top.kind === "Album", b = kind === "Track" && top.best;
@@ -107,7 +111,7 @@ function renderSearchBody(page) {
     const t = clean(ov.top.title);
     html += `<section class="sr-top">
       <button class="sr-top-art${round ? " round" : ""}${ov.top.image_key ? "" : " placeholder"}" data-action="sr-top" aria-label="${esc(t)}">
-        ${artImg(img(ov.top.image_key, 500), { round, name: t, lazy: false })}
+        ${srTopArtHTML(ov.top, kind)}
       </button>
       <div class="sr-top-text">
         <div class="sr-top-label">Top result</div>
@@ -180,17 +184,32 @@ Object.assign(ACTIONS, {
   "sr-track": (a) => showSearchTrackActions(a.dataset.section, Number(a.dataset.index), a),
   // Play buttons: on a result's cover, and the top result's Play now and its menu
   "sr-play": (a) => searchAction({ section: a.dataset.section, index: Number(a.dataset.index), title: a.dataset.title }),
-  "sr-top-play": () => { const top = cur().overview.top; searchAction({ top: true, title: top.title }); },
-  "sr-top-menu": (a) => {
-    const top = cur().overview.top;
-    actionMenu(a, clean(top.title), [
-      ...PLAY_ACTIONS.map((action) => ({ title: action, run: () => searchAction({ top: true, title: top.title }, action) })),
-      ...(srKind(top) === "Track" ? keepEntries({ title: clean(top.title), artist: clean(top.subtitle) })
-        : srKind(top) === "Album" ? [laterEntry("album", { title: clean(top.title), artist: clean(top.subtitle) })]
-        : srRound(srKind(top)) ? [laterEntry("artist", { title: clean(top.title) })] : []),
-    ]);
-  },
+  "sr-top-play": () => playSearchTop(cur()),
+  "sr-top-menu": (a) => searchTopMenu(a),
 });
+
+function searchTopMenu(anchor) {
+  const page = cur(), { top } = page.overview, best = top.best && top.best.key ? { key: top.best.key, album: top.best.album } : {};
+  actionMenu(anchor, clean(top.title), [
+    ...PLAY_ACTIONS.map((action) => ({ title: action, run: () => playSearchTop(page, action) })),
+    ...(srKind(top) === "Track" ? keepEntries({ title: clean(top.title), artist: clean(top.subtitle), ...best })
+      : srKind(top) === "Album" ? [laterEntry("album", { title: clean(top.title), artist: clean(top.subtitle) })]
+      : srRound(srKind(top)) ? [laterEntry("artist", { title: clean(top.title) })] : []),
+  ]);
+}
+// Play the top result: a track's best version, by Roon's key for it; anything else (or a track that isn't in the
+// library, or whose best version isn't known within a few seconds, and Start Radio) as Roon plays it.
+const TOP_MODES = { "Play Now": "now", "Add Next": "next", Queue: "queue" };
+async function playSearchTop(page, action) {
+  const { top } = page.overview, mode = TOP_MODES[action || "Play Now"];
+  if (mode && top.asked && !top.best && S.zoneId) {
+    setBusy(true);
+    await Promise.race([top.asked, new Promise((r) => setTimeout(r, 4000))]);
+    setBusy(false);
+  }
+  if (!mode || !top.best || !top.best.key) return searchAction({ top: true, title: top.title }, action, page.query);
+  await playVia("/api/favourites/play", { kind: "tracks", keys: [top.best.key], mode }, (r) => feedback(r, `${action || "Playing"}: ${clean(top.title)}`));
+}
 
 // Play a search result (or Add Next, Queue …). No action: Play Now, or the
 // first way to play it there is (an artist offers Shuffle).
@@ -214,9 +233,10 @@ async function openSearchTop() {
   const page = cur();
   const top = page.overview && page.overview.top;
   if (!top) return;
+  const kind = srKind(top);
+  if (kind === "Track") return searchTopMenu($(".sr-top-name"));
   const it = page.items.find((i) => i.title === top.title && !isCategory(i));
   if (!it) return;
-  const kind = srKind(top);
   if (it.hint === "action_list") return showActions(it, $(".sr-top-name"));
   // A person (artist or composer) opens as their page, as from the Artists or Composers section
   await walk([{ item: it, round: srRound(kind), versions: kind === "Album" }]);

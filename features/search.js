@@ -5,7 +5,7 @@
 const express = require("express");
 const deep = require("../deeproon");
 const { requireCore, wrap } = require("../lib/http");
-const { norm, namesIn, splitNames } = require("../lib/text");
+const { norm, namesIn, splitNames, dimg } = require("../lib/text");
 const { Memo } = require("../lib/memo");
 const { inSession, browseP, browseBase, browseAndLoad, inChild, playItemKey } = require("../lib/browse");
 const { undoable, replaces } = require("./undo");
@@ -172,7 +172,7 @@ function bestVersion(track, rows) {
   const ranked = fits.map((r) => ({ r, rate: bitRates(r) })).sort((a, b) => b.rate[0] - a.rate[0] || b.rate[1] - a.rate[1]);
   if (!ranked.length) return null;
   const { r } = ranked[0];
-  return { album: r.album, album_artist: r.artist || "", format: r.format || "", versions: new Set(fits.map((x) => x.album_key || norm(x.album))).size };
+  return { album: r.album, album_artist: r.artist || "", format: r.format || "", key: r.key || null, image_src: dimg(r.image), versions: new Set(fits.map((x) => x.album_key || norm(x.album))).size };
 }
 router.post("/api/search-best-version", requireCore, wrap(async (req, res) => {
   const b = req.body || {}, text = (v) => (typeof v === "string" ? v.trim().slice(0, 500) : "");
@@ -188,7 +188,10 @@ router.post("/api/search-best-version", requireCore, wrap(async (req, res) => {
   if (Number(lib.total) > 100 && artist) rows = rows.concat((await look("roon_tracks", { ...all, artist })).rows || []);
   let best = bestVersion(track, rows);
   // Not in the library: what the streaming services have
-  if (!best) best = bestVersion(track, (await look("roon_search", { query: `${words} ${artist || ""}`.trim() })).rows || []);
+  if (!best) {
+    best = bestVersion(track, (await look("roon_search", { query: `${words} ${artist || ""}`.trim() })).rows || []);
+    if (best) best.key = null; // (only the library's tracks play by their key)
+  }
   res.json({ best });
 }));
 

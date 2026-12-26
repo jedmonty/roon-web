@@ -146,15 +146,16 @@ test("the top result's best version is the copy with the highest bit rate, by th
 });
 
 test("the best version comes from the library, or else from what the streaming services have", async () => {
-  const lib = { ...row("Dreams", "Fleetwood Mac", "Rumours", "4:14"), format: "FLAC 96kHz 24bit" };
+  const lib = { ...row("Dreams", "Fleetwood Mac", "Rumours", "4:14"), format: "FLAC 96kHz 24bit", image: "imgr" };
   stubDeep(srv.deep, {
     roon_tracks: (a) => (a.text === "Common" ? { total: 400, rows: a.artist === "X" ? [row("Common", "X", "Far down", "1:00")] : [] } : { total: 1, rows: a.text === "Dreams" ? [lib] : [] }),
     roon_search: () => ({ rows: [row("Elsewhere", "Y", "On Qobuz", "3:00")] }),
   });
   const ask = async (title, subtitle) => (await api(env.base, "/api/search-best-version", { title, subtitle })).body.best;
-  assert.deepEqual(await ask("Dreams", "Fleetwood Mac"), { album: "Rumours", album_artist: "Fleetwood Mac", format: "FLAC 96kHz 24bit", versions: 1 });
+  assert.deepEqual(await ask("Dreams", "Fleetwood Mac"), { album: "Rumours", album_artist: "Fleetwood Mac", format: "FLAC 96kHz 24bit", key: "Dreams|Rumours", image_src: "/api/dimage/imgr", versions: 1 });
   assert.equal((await ask("Common", "X")).album, "Far down");
-  assert.equal((await ask("Elsewhere", "Y")).album, "On Qobuz");
+  const q = await ask("Elsewhere", "Y");
+  assert.deepEqual([q.album, q.key], ["On Qobuz", null], "no key: Roon plays that one");
   assert.equal(await ask("Nowhere", "Nobody"), null);
   assert.equal((await api(env.base, "/api/search-best-version", {})).status, 400);
 });

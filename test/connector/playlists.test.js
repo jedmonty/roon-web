@@ -20,6 +20,8 @@ const tools = () => ({
   roon_tracks: (a) => { const rows = library.filter((t) => t.title.toLowerCase().includes(a.text.toLowerCase())); return { total: rows.length, rows }; },
   roon_playlist_snapshot: (a) => ({ key: a.key, name: "Evening", revision: `rev${items.length}`, writable, items: items.map((key, i) => ({ n: i + 1, id: `i${i}`, key })) }),
   roon_playlist_add_tracks: (a) => add(a),
+  roon_playlist_remove_tracks: (a) => { assert.equal(a.revision, `rev${items.length}`); assert.equal(a.confirm, true); items = items.filter((_, i) => !a.items.includes(`i${i}`)); return { ok: true, total: items.length }; },
+  roon_playlist: (a) => ({ name: a.key, total: 1, rows: [{ n: 1, key: "900", title: "X" }] }),
 });
 test.before(async () => { env = await startServer({}); });
 test.after(stopServer);
@@ -107,4 +109,39 @@ test("your own Qobuz and TIDAL playlists, which Deep Roon could change, aren't o
   assert.equal(r.status, 400);
   assert.match(r.body.error, /Qobuz playlist/);
   assert.deepEqual(items, ["900"]);
+});
+
+const remove = (at, t, over = {}) => api(env.base, "/api/playlists/remove", { playlist: KEY, at, track: t, ...over });
+
+test("a track is taken out by its place in the playlist; another copy of it stays", async () => {
+  items = ["301", "900", "301", "302"];
+  assert.deepEqual((await remove(2, { key: "301" })).body, { ok: true, name: "Evening", total: 3 });
+  assert.deepEqual(items, ["301", "900", "302"]);
+  assert.equal((await remove(0, { key: "302" })).body.ok, true, "moved meanwhile, but there's only one");
+  assert.equal((await remove(0, { title: "Dreams", artist: "Fleetwood Mac" })).body.ok, true, "without its key: found by name");
+  assert.deepEqual(items, ["900"]);
+  assert.equal((await remove(0, { key: "900" })).body.total, 0, "the last one");
+});
+
+test("when it isn't clear which track is meant, or the playlist can't be changed, none is taken out", async () => {
+  items = ["301", "900", "301"];
+  const r = await remove(1, { key: "301" });
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /“Evening” has changed/);
+  assert.equal((await remove(1, { key: "777" })).status, 409, "gone already");
+  assert.equal((await remove(1, { title: "Not Here", artist: "Nobody" })).status, 409);
+  assert.equal((await remove(-1, { key: "900" })).status, 400);
+  assert.equal((await remove(undefined, { key: "900" })).status, 400);
+  writable = false;
+  assert.equal((await remove(1, { key: "900" })).status, 400);
+  assert.deepEqual(items, ["301", "900", "301"]);
+});
+
+test("a playlist's page gets its key when it's one of yours that can be changed", async () => {
+  const key = async (name) => (await api(env.base, `/api/deep/playlist?name=${encodeURIComponent(name)}`)).body.own_key;
+  assert.deepEqual([await key("Evening"), await key("Smart"), await key("Tidal mix"), await key("Locked")], [KEY, null, null, null]);
+  const t = tools();
+  t.roon_playlists = () => ({ playlists: [{ key: "aa", name: "Twice", kind: "roon" }, { key: "bb", name: "Twice", kind: "roon" }] });
+  stubDeep(srv.deep, t);
+  assert.equal(await key("Twice"), null, "two with this name: which one is this?");
 });

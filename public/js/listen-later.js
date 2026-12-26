@@ -33,8 +33,8 @@ function laterRow(kind, x) {
 // ready: calls back with x once its key is there (kept-lists.js)
 function laterEntry(kind, x, ready = (go) => go(x)) {
   warmLater();
-  const on = !laterRow(kind, x);
-  return { title: on ? "Add to Listen Later" : "Remove from Listen Later", icon: "later", run: (menu) => ready((now) => setLater(kind, now, on, menu)) };
+  const row = laterRow(kind, x), on = !row;
+  return { title: on ? "Add to Listen Later" : "Remove from Listen Later", icon: "later", run: (menu) => (row ? setLater(kind, { ...x, key: row.key }, false, menu) : ready((now) => setLater(kind, now, true, menu))) }; // (off goes the very one that's on it: there can be other copies)
 }
 // What a track's menu ends with
 const keepEntries = (track) => [toPlaylistEntry(track), laterEntry("track", track)];
@@ -56,8 +56,9 @@ async function setLater(kind, x, on, menu = {}) {
     return false;
   }
   toast(`${on ? "Added to" : "Removed from"} Listen Later: ${name}`);
-  Later.data = Later.asking = null; // read again: what was asked before this is old
-  const page = cur();
+  Object.assign(Later, { asking: null, at: 0 }); // read again: what was asked before this is old
+  const page = cur(), rows = !on && Later.data && Later.data[`${kind}s`];
+  if (rows) { Later.data[`${kind}s`] = rows.filter((x) => x.key !== String(r.key)); if (page.kind === "later") showLater(page); } // (gone at once)
   readLater().catch(() => {}).then(() => { if (cur() === page) (page.kind === "later" ? showLater(page) : showPageHeart(page)); });
   return true;
 }
@@ -125,7 +126,7 @@ const laterAlbumHTML = (a, i) => coverCard({ ...coverSizes((w) => thumb(a.image_
 
 const laterOf = (a) => ((Later.data && Later.data[`${a.dataset.kind}s`]) || [])[Number(a.dataset.i)];
 Object.assign(ACTIONS, {
-  "page-later": () => { const page = cur(), x = page && laterOfPage(page); if (x) return setLater(x.kind, x, !laterRow(x.kind, x)); },
+  "page-later": () => { const page = cur(), x = page && laterOfPage(page); if (!x) return; const row = laterRow(x.kind, x); return setLater(x.kind, row ? { ...x, key: row.key } : x, !row); },
   "later-open": (a) => { const x = laterOf(a); if (x) return a.dataset.kind === "artist" ? openArtistByName(x.name) : openAlbumByName(x.title, clean(x.artist)); },
   "later-play": (a) => {
     const x = laterOf(a);

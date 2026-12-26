@@ -295,6 +295,7 @@ async function loadMap(page, again = false) {
   let r;
   try { r = await api(`/api/map${again ? "?again=1" : ""}`); } catch (e) {
     if (cur() === page) mapSays("The map isn’t available", e.message, `<button class="chip" data-action="map-again">Try again</button>`);
+    if (cur() === page && MusicMap.data) swayLater(page); // (the one that's here stays)
     return;
   }
   if (cur() !== page) return;
@@ -307,18 +308,26 @@ async function loadMap(page, again = false) {
   }
   if (MusicMap.data && MusicMap.data.at === r.at) { loadInfluences(page); return; }
   // (a newer one: what was chosen stays chosen, if it's still there)
-  const had = MusicMap.data && MusicMap.data.dots[MusicMap.sel];
+  const was = MusicMap.data, had = was && was.dots[MusicMap.sel], inside = was && was.circles[MusicMap.open];
   MusicMap.data = readMap(r);
+  moveSway(was, MusicMap.data);
   MusicMap.open = -1; MusicMap.shown = []; MusicMap.kept = {};
-  if (had) MusicMap.z = null; // (its place may be another)
   Object.assign(MusicMap, findOnMap(MusicMap.text));
   placeMap();
   MusicMap.sel = had ? MusicMap.data.dots.findIndex((d) => d.key === had.key && !!d.album === !!had.album) : -1;
   MusicMap.beside = besideOf(MusicMap.sel);
-  if (byGenre() && MusicMap.sel >= 0) MusicMap.open = mainOf(MusicMap.data.dots[MusicMap.sel]);
+  // The view stays too, moved along with what's chosen; all of the map when that's gone
+  const now = MusicMap.data.dots[MusicMap.sel];
+  if (had && !now) MusicMap.z = null;
+  else if (had && MusicMap.z && !had.off && !now.off && (had.x !== now.x || had.y !== now.y)) {
+    cancelAnimationFrame(MusicMap.anim);
+    MusicMap.z = { ...MusicMap.z, x: MusicMap.z.x + now.x - had.x, y: MusicMap.z.y + now.y - had.y };
+  }
+  if (inside && (now || !had)) MusicMap.open = MusicMap.data.circles.findIndex((c) => !c.sub && c.name === inside.name);
+  if (byGenre() && now) MusicMap.open = mainOf(now);
   showMapSub();
   const first = !MusicMap.z;
-  drawMapPage(page);
+  keepCardPlace(() => drawMapPage(page));
   loadInfluences(page);
   if (first && MusicMap.match && MusicMap.z && MusicMap.sel < 0) goToFound(); // (typed while it was being made)
 }
@@ -970,6 +979,13 @@ function showMapCard() {
       ${d.album ? "" : swayCardHTML(i)}
       ${own.length ? `<h3>${d.album ? "By" : "Albums"}</h3>${(d.album ? own : albums).map((n) => mapPersonHTML(n, d.album ? mapDotSub(M.data.dots[n]) : String(M.data.dots[n].year || ""))).join("")}` : ""}
     </div>`;
+}
+// Draws the same card again, as far down its lists as it was
+function keepCardPlace(draw) {
+  const list = view.querySelector(".mm-list"), down = list ? list.scrollTop : 0;
+  draw();
+  const now = down && view.querySelector(".mm-list");
+  if (now) now.scrollTop = down;
 }
 function openMapDot(i) {
   const d = MusicMap.data.dots[i];

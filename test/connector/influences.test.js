@@ -12,9 +12,11 @@ const { addMembers } = require("../../lib/map-members");
 
 const artists = [{ key: "1", name: "Ann", albums: 1 }, { key: "2", name: "Bob", albums: 5 }, { key: "3", name: "Cy", albums: 0 }, { key: "4", name: "Dee", albums: 2 }];
 const BIO = {
-  1: { influenced_by: [{ key: "2", name: "Bob" }, { key: "77", name: "Elsewhere" }], influenced: [{ key: "999", name: "CY" }] },
+  1: { influenced_by: [{ key: "2", name: "Bob" }, { key: "77", name: "Elsewhere" }], influenced: [{ key: "", name: "CY" }] },
   2: { influenced: [{ key: "1", name: "Ann" }, { key: "2", name: "Bob" }] },
 };
+// As Deep Roon answers with Roon Web's addition: always all four lists
+const bio = (r) => ({ influenced_by: [], influenced: [], members: [], member_of: [], ...r });
 let env;
 test.before(async () => { env = await startServer(); });
 test.after(stopServer);
@@ -26,7 +28,7 @@ const ask = async (have = "") => (await api(env.base, `/api/map/influences?have=
 const keys = () => srv.deep.calls.map((c) => c.args.key);
 
 test("read for artists with albums, most first; each link once, by key or else by name; the rest is counted", async () => {
-  stubDeep(srv.deep, { roon_bio: (a) => { assert.equal(a.influences, true); return BIO[a.key] || {}; } });
+  stubDeep(srv.deep, { roon_bio: (a) => { assert.equal(a.influences, true); return bio(BIO[a.key]); } });
   const first = await ask();
   assert.deepEqual([first.at, first.links, first.reading], [7, [], { done: 0, total: 3 }]);
   await sway.state.reading;
@@ -42,8 +44,35 @@ test("read for artists with albums, most first; each link once, by key or else b
   assert.equal(keys().at(-1), "4", "until months later");
 });
 
+test("an answer without Roon Web's additions isn't kept, and ends the reading", async () => {
+  for (const r of [{ influenced_by: [], influenced: [], member_of: [] }, { ...bio(), texts: ["Born in"] }]) {
+    Object.assign(sway.state, { artists: new Map(), failedAt: 0 });
+    stubDeep(srv.deep, { roon_bio: () => r });
+    await ask();
+    await sway.state.reading;
+    assert.deepEqual([keys().length, sway.state.artists.size, sway.state.failedAt > 0], [1, 0, true]);
+  }
+});
+
+test("the same name with another key is somebody else, unless Roon's keys here are others than the library's", () => {
+  const all = [["1", "Ann"], ["2", "Bob"], ["50", "Cy"]];
+  assert.deepEqual([...all, ["", "Cy"]].map(sway.finder(artists, all)), [0, 1, -1, 2]);
+  const others = [["71", "Ann"], ["72", "Bob"], ["3", "Cy"]];
+  assert.deepEqual(others.map(sway.finder(artists, others)), [0, 1, 2]);
+});
+
+test("after a restart the kept map is looked at again for members, whatever number its last reading had", async () => {
+  const file = path.join(process.env.ROONWEB_DATA_DIR, "music-map.json");
+  fs.writeFileSync(file, JSON.stringify({ form: 1, at: Date.now(), report: null, graph: { ...bands(), circles: [], years: { circles: [], albums: [], artists: [] }, read: 1 } }));
+  Object.assign(music.map, { graph: null, at: 0, loading: null });
+  Object.assign(sway.state, { version: 1, artists: new Map(["1", "2", "3"].map((k) => [k, { at: Date.now(), by: [], to: [], ...known[k] }])) });
+  assert.equal((await ask()).soon, true);
+  await music.map.joining;
+  assert.ok(music.map.graph.artists.some((a) => a.name === "Fred"));
+});
+
 test("one Roon doesn't know is left; one that failed is asked again later; a Deep Roon that's gone ends it", async () => {
-  stubDeep(srv.deep, { roon_bio: (a) => { if (a.key === "2") throw new Error("Roon knows no artist with key 2"); if (a.key === "4") throw new Error("slow"); return BIO[a.key] || {}; } });
+  stubDeep(srv.deep, { roon_bio: (a) => { if (a.key === "2") throw new Error("Roon knows no artist with key 2"); if (a.key === "4") throw new Error("slow"); return bio(BIO[a.key]); } });
   await ask();
   await sway.state.reading;
   assert.deepEqual([...sway.state.artists.keys()], ["2", "1"]);
@@ -88,7 +117,7 @@ const dot = (key, name, albums, x, y) => ({ key, name, image: null, albums, genr
 const bands = () => ({ genres: [{ name: "Rock", albums: 2 }], links: [],
   artists: [dot("1", "Band", 5, 0, 0), dot("2", "Other", 2, 300, 0), dot("3", "Solo", 1, 0, 200)],
   albums: [{ title: "A", key: "a", by: [0], year: 1980, genre: 0, size: 8, x: 25, y: 0 }, { title: "B", key: "b", by: [2], year: 1981, genre: 0, size: 8, x: 25, y: 200 }] });
-const known = { 1: { m: [["3", "Solo", ""], ["50", "Fred", "p50"], ["51", "Both", ""]], of: [] }, 2: { m: [["51", "Both", "p51"], ["", "Nokey", ""]], of: [] }, 3: { m: [], of: [["9", "OTHER"], ["10", "Unknown band"]] } };
+const known = { 1: { m: [["3", "Solo", ""], ["50", "Fred", "p50"], ["51", "Both", ""]], of: [] }, 2: { m: [["51", "Both", "p51"], ["", "Nokey", ""]], of: [] }, 3: { m: [], of: [["", "OTHER"], ["10", "Unknown band"]] } };
 
 test("band members: one dot each beside their band, on nobody, and those on the map are only joined; again gives the same", async () => {
   const g = await addMembers(bands(), (k) => known[k]), was = bands();
@@ -106,7 +135,7 @@ test("band members: one dot each beside their band, on nobody, and those on the 
 });
 
 test("the map gets them when they've been read, as a newer one, and is kept with them", async () => {
-  stubDeep(srv.deep, { roon_bio: (a) => (a.key === "1" ? { members: [{ key: "50", name: "Fred", image: "p50" }] } : {}) });
+  stubDeep(srv.deep, { roon_bio: (a) => bio(a.key === "1" ? { members: [{ key: "50", name: "Fred", image: "p50" }] } : {}) });
   Object.assign(music.map, { graph: bands() });
   await ask();
   await sway.state.reading;

@@ -148,6 +148,7 @@ const load = () => map.loading || (map.loading = (async () => {
     if (!graph.circles) await addGenres(graph);
     if (!graph.years) await addYears(graph);
     if (map.graph) return;
+    delete graph.read; // (readings are counted from the start of each run: what was read since is looked at again)
     Object.assign(map, { at, graph, report });
     if (older) await save();
   } catch { /* not made yet */ }

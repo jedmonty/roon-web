@@ -106,7 +106,7 @@ test("an album's and an artist's page have a bookmark beside the heart", async (
   assert.equal(mark().getAttribute("aria-pressed"), "true", "it's on the list");
   c.click(mark());
   await c.until(() => sent(c).length);
-  assert.deepEqual(sent(c)[0], { kind: "album", on: false, title: "Harbour", artist: "Ida Marsh", album: "" });
+  assert.deepEqual(sent(c)[0], { kind: "album", on: false, key: "81", title: "Harbour", artist: "Ida Marsh", album: "" });
   await page({ hierarchy: "composers", round: true, list: { title: "Mara Quill", level: 1 } });
   await c.until(mark);
   assert.equal(mark().getAttribute("aria-pressed"), "false");
@@ -114,4 +114,22 @@ test("an album's and an artist's page have a bookmark beside the heart", async (
   await c.until(() => sent(c).length === 2);
   assert.equal(sent(c)[1].kind, "artist", "a composer is an artist to Roon's list");
   await c.until(() => mark().getAttribute("aria-pressed") === "true");
+});
+
+test("known by name only, what's taken off is the one on the list; if it can't be read again, the rest stays", async () => {
+  const list = LIST();
+  let gone = false;
+  const c = await boot({ routes: { "/api/later": (req) => {
+    if (req.body) { gone = true; return { ok: true, on: false, key: req.body.key }; }
+    return gone ? { __status: 500, body: { error: "slow" } } : structuredClone(list);
+  } } });
+  await c.until(() => c.$(".ll-sec"));
+  // A menu whose own way to a key would give another copy's
+  c.run('actionMenu(document.querySelector(".page-title"), "x", [laterEntry("album", { title: "Harbour", artist: "Ida Marsh" }, (go) => go({ key: "999", title: "Harbour" }))])');
+  await pick(c, "Remove from Listen Later");
+  await c.until(() => heads(c).join() === "Artists,Tracks");
+  assert.equal(sent(c)[0].key, "81");
+  await c.until(() => c.callsTo("/api/later").length === 3 && !c.run("!!Later.asking"));
+  assert.deepEqual(heads(c), ["Artists", "Tracks"]);
+  assert.ok(!c.$("#laterBody .spinner"));
 });

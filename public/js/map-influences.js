@@ -8,6 +8,7 @@ const MapSway = {
   at: 0, version: "",  // which map they're for, and which reading
   lines: [], of: new Map(), outside: {}, // { a, b }: a influenced b; an artist's place -> { by, to }: the lines to and from them
   reading: null,       // { done, total } while the connector reads them
+  more: false,         // whether there's more to come
   poll: 12000, timer: 0,
 };
 // Gold: tells apart from the lines for working together in both themes, also for the colour blind
@@ -17,25 +18,44 @@ const swayOf = (i) => MapSway.of.get(i) || NO_SWAY;
 const swayShown = () => MAP_LINES.influences.on && !byYear(); // (by year an artist is in many places)
 const swayLines = (i) => (swayShown() ? [...swayOf(i).by, ...swayOf(i).to] : []);
 
+// links: [who, whom they influenced], by their places on the map
+function setSway(at, version, links, outside) {
+  const of = new Map(), its = (i) => of.get(i) || of.set(i, { by: [], to: [] }).get(i);
+  const lines = links.map(([a, b]) => { const l = { a, b }; its(a).to.push(l); its(b).by.push(l); return l; });
+  Object.assign(MapSway, { at, version, lines, of, outside });
+}
+// Another map: the same lines between the same artists, at their places there, until its own are here
+function moveSway(from, to) {
+  if (!from || MapSway.at !== from.at) return setSway(0, "", [], {});
+  const places = new Map(to.dots.slice(0, to.artists).map((d, i) => [d.key, i])), place = (i) => places.get(from.dots[i].key);
+  const links = MapSway.lines.map((l) => [place(l.a), place(l.b)]).filter(([a, b]) => a !== undefined && b !== undefined);
+  setSway(to.at, "", links, Object.fromEntries(Object.entries(MapSway.outside).map(([i, n]) => [place(i), n]).filter(([i]) => i !== undefined)));
+}
+function swayLater(page) {
+  clearTimeout(MapSway.timer);
+  MapSway.timer = setTimeout(() => { if (cur() === page) loadInfluences(page); }, MapSway.poll);
+}
 async function loadInfluences(page) {
   clearTimeout(MapSway.timer);
   const at = MusicMap.data.at;
   let r;
-  try { r = await api(`/api/map/influences?have=${MapSway.at === at ? encodeURIComponent(MapSway.version) : ""}`); } catch { return; } // (the map does without)
+  try { r = await api(`/api/map/influences?have=${MapSway.at === at ? encodeURIComponent(MapSway.version) : ""}`); } catch {
+    if (MapSway.more && cur() === page) swayLater(page);
+    return; // (the map does without)
+  }
   if (cur() !== page || !MusicMap.data || MusicMap.data.at !== at || !r.at) return;
-  if (r.at !== at) { if (r.at > at) loadMap(page); return; } // (another map since: with the bands' members)
+  if (r.at !== at) { if (r.at > at) { MapSway.more = true; loadMap(page); } return; } // (another map since: with the bands' members)
   MapSway.reading = r.reading || null;
   if (r.links) {
-    const of = new Map(), its = (i) => of.get(i) || of.set(i, { by: [], to: [] }).get(i);
-    const lines = r.links.map(([a, b]) => { const l = { a, b }; its(a).to.push(l); its(b).by.push(l); return l; });
-    Object.assign(MapSway, { at, version: r.version, lines, of, outside: r.outside || {} });
+    setSway(at, r.version, r.links, r.outside || {});
     MusicMap.beside = besideOf(MusicMap.sel);
     queueMap();
-    if (MusicMap.sel >= 0) showMapCard();
+    if (MusicMap.sel >= 0) keepCardPlace(showMapCard);
   }
   showMapLines();
   showMapSub();
-  if (MapSway.reading || r.soon) MapSway.timer = setTimeout(() => { if (cur() === page) loadInfluences(page); }, MapSway.poll);
+  MapSway.more = !!(MapSway.reading || r.soon);
+  if (MapSway.more) swayLater(page);
 }
 /* ---------- on the page ---------- */
 

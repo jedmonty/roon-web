@@ -84,6 +84,31 @@ test("a newer map with band members takes over; in one band only they're there f
   assert.deepEqual([c.text(".mm-list h3"), ...c.$$(".mm-row b").map((x) => x.textContent)], ["Member of", "Ann", "Bob"]);
 });
 
+test("a newer map keeps the view, and the influences with their artists, until its own are here", async (t) => {
+  let r = map, later = false;
+  const { c } = await open(t, () => (later ? { __status: 500, body: { error: "gone" } } : ALL), () => structuredClone(r));
+  await c.until(() => c.run("MapSway.lines.length") === 2);
+  c.run("pickMapDot(0); moveMap({ k: 3, x: 5, y: 5 })");
+  const z = () => JSON.parse(c.run("JSON.stringify(MusicMap.z)")), was = z();
+  later = true;
+  r = { ...map, at: 6, artists: [artist("9", "New", 90, 90), ...map.artists] };
+  await c.run("loadMap(cur())");
+  assert.deepEqual(z(), was);
+  assert.deepEqual([c.text(".mm-card h2"), ...c.$$(".mm-row b").map((h) => h.textContent)], ["Ann", "Cy", "Bob"]);
+  assert.match(c.text(".mm-list"), /and 3 not on your map/);
+  r = { ...r, at: 7, artists: r.artists.map((a) => ({ ...a, x: a.x + 10 })) };
+  await c.run("loadMap(cur())");
+  assert.deepEqual([z().k, z().x], [was.k, was.x + 10], "along with what's chosen");
+});
+
+test("a request that fails while there's more to come is made again, also for a newer map, and the map stays", async (t) => {
+  let fails = 0, n = 0;
+  const { c } = await open(t, (k) => ((n = k) === 2 ? { __status: 500, body: { error: "slow" } } : n < 4 ? { at: 5, version: "a", reading: { done: 1, total: 3 }, links: [], outside: {} } : { at: 6, version: "b", reading: null, links: [], outside: {} }),
+    () => (n < 4 ? structuredClone(map) : fails++ ? { ...map, at: 6 } : { __status: 500, body: { error: "gone" } }));
+  await c.until(() => c.run("MusicMap.data.at") === 6);
+  assert.ok(fails > 1 && c.$(".mmap canvas"));
+});
+
 test("the lines for working together and for band members are hidden each on its own; the cards still list them", async (t) => {
   const data = structuredClone(withFred);
   data.links.push({ a: 0, b: 2, album: 1, track: 0, guest: 0, feature: 0, example: null });

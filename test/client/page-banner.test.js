@@ -452,7 +452,25 @@ test("a compilation's mosaic has photos of its artists: Roon's own, then two eac
   if (!tiles(c).length && !c.$(".side-cover-box:not(.off) .photo-mosaic")) await turn(c);
   const btn = c.$(".side-cover-box:not(.off) .photo-mosaic button");
   assert.equal(btn.dataset.action, "open-artist");
-  assert.equal(btn.querySelector(".side-credit").textContent, btn.dataset.name);
+  assert.match(btn.querySelector(".side-credit").textContent, new RegExp(`^${btn.dataset.name} · credited on “Song”`), "and why they're there");
+});
+
+test("a photo of someone on the album says which tracks credit them", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes: theirRoutes([]) });
+  t.after(c.close);
+  c.run(loadPictures);
+  c.run(albumBySeveral("Eagles", ["Eagles", "Eagles / <i>Patti</i>", "Eagles / Bo", "Bo"]));
+  const why = (name) => c.run(`whyOnAlbum(cur(), ${JSON.stringify(name)})`);
+  c.run("cur().items.forEach((it, i) => { it.title = `${i + 1}. Song ${i + 1}`; })");
+  assert.equal(why("Eagles"), "Eagles · credited on 3 tracks");
+  assert.equal(why("bo"), "bo · credited on “Song 3” and “Song 4”");
+  assert.equal(why("Someone"), "Someone", "no reason made up");
+  c.run("cur().deep = { tracks: [1, 2, 3, 4, 5].map((n) => ({ title: `Song ${n}`, artist: n > 2 ? 'Bo' : 'Eagles' })) }");
+  assert.equal(why("Bo"), "Bo · credited on 3 tracks", "also those of rows not loaded yet");
+  assert.equal(why("Eagles"), "Eagles · credited on 3 tracks");
+  const a = c.run(`mosaicElement({ tiles: [{ photo: { url: "https://p/x.jpg", artist: "<i>Patti</i>", credit: "Photo: Jo · Wikimedia Commons", page: "https://p/about", im: new Image() }, x: 0, y: 0, w: 1, h: 1 }] }, cur()).firstChild`);
+  assert.equal(a.querySelector(".side-credit > span").innerHTML, "&lt;i&gt;Patti&lt;/i&gt; · credited on “Song 2”<br>Photo: Jo · Wikimedia Commons");
+  assert.equal(a.title, "<i>Patti</i> · credited on “Song 2” · Photo: Jo · Wikimedia Commons · 1600×1600");
 });
 
 test("a compilation with many photos shows its own cover every fifth time only, also as a part of the mosaics", async (t) => {

@@ -96,6 +96,16 @@ function artistsOnAlbum(page) {
   if (names.size < SidePhotos.several && !isVarious(page.list.subtitle || "")) return [];
   return [...names.keys()].sort((a, b) => count.get(b) - count.get(a)).map((k) => names.get(k));
 }
+// Why one of them is there, for the photo's caption: the tracks whose credits name them. Roon's credits can
+// include who wrote a song, and don't say who did what. The page's rows can be the first of many, and Deep
+// Roon's list can be missing: whichever knows more tracks of theirs.
+function whyOnAlbum(page, name) {
+  const theirs = (rows) => rows.filter((r) => splitArtists(r.by || "").some((n) => n.toLowerCase() === name.toLowerCase())).map((r) => r.title);
+  const shown = theirs(page.items.map((it) => ({ by: it.subtitle, at: TRACK_NUM.exec(clean(it.title)) })).filter((r) => r.at).map((r) => ({ by: r.by, title: r.at[2] })));
+  const all = theirs(((page.deep && page.deep.tracks) || []).map((t) => ({ by: t.artist, title: t.title }))), titles = all.length > shown.length ? all : shown;
+  if (!titles.length) return name;
+  return `${name} · credited on ${titles.length > 2 ? `${titles.length} tracks` : titles.map((t) => `“${clean(t)}”`).join(" and ")}`;
+}
 // Roon's own photo of each first (a few artists at a time), then more from outside, an artist at a time.
 // Only while the page is open with its large picture showing: it goes on where it was on coming back.
 async function findTheirPhotos(page) {
@@ -118,12 +128,12 @@ async function findTheirPhotos(page) {
         let rows = names.map((name) => ({ name }));
         try { rows = (await api(`/api/deep/artist-photos?${new URLSearchParams(names.map((n) => ["name", n]))}`)).artists; } catch { /* from outside, then */ }
         more.push(...rows.filter((r) => r.found !== false)); // a name Roon doesn't know may be a part of one
-        join(rows.filter((r) => r.image_src).map((r) => ({ url: thumb(r.image_src, 1280), artist: r.name, credit: r.name, roon: true })));
+        join(rows.filter((r) => r.image_src).map((r) => ({ url: thumb(r.image_src, 1280), artist: r.name, credit: "", roon: true })));
       } else if (more.length) {
         const { name, image_src } = more.shift();
         let found = [];
         try { found = (await api(`/api/artist-images/largest?${new URLSearchParams({ name, key: (image_src || "").split("/").pop() })}`)).photos || []; } catch { /* without */ }
-        join(found.filter((p) => p.url).slice(0, SidePhotos.each).map((p) => ({ ...p, artist: name, credit: [name, p.credit].filter(Boolean).join(" · ") })));
+        join(found.filter((p) => p.url).slice(0, SidePhotos.each).map((p) => ({ ...p, artist: name })));
       } else break;
     }
   } finally { page.finding = false; }
@@ -196,7 +206,7 @@ async function nextPhoto(page, now = false) {
     if (roonNext) { page.showing = null; page.since = 0; showPhoto(stack, next, next.naturalWidth / next.naturalHeight); }
     else if (company && page.showing && suits(page.showing) && samePhotos(next, page.showing)) page.mosaic = makeMosaic(page); // there are no others: no point in shuffling them
     else {
-      const all = mosaicElement(next);
+      const all = mosaicElement(next, page);
       await drawn(all);
       if (cur() !== page || !stack.isConnected) return;
       page.showing = next;
@@ -331,19 +341,20 @@ const enoughLoaded = (photos) => new Promise((done) => {
   setTimeout(() => { late = true; check(); }, SidePhotos.patience);
 });
 
-function mosaicElement({ tiles }) {
+function mosaicElement({ tiles }, page) {
   const all = document.createElement("span");
   all.className = `photo-mosaic${tiles.length === 1 ? " one" : ""}`;
   const pct = (n) => `${(n * 100).toFixed(3)}%`;
   for (const { photo, x, y, w, h } of tiles) {
     const a = document.createElement(photo.roon ? "button" : "a");
     Object.assign(a.style, { left: pct(x), top: pct(y), width: pct(w), height: pct(h) });
-    const credit = [photo.credit, photo.im.naturalWidth && `${photo.im.naturalWidth}×${photo.im.naturalHeight}`].filter(Boolean).join(" · ");
+    const why = photo.artist ? whyOnAlbum(page, photo.artist) : "";
+    const credit = [why, photo.credit, photo.im.naturalWidth && `${photo.im.naturalWidth}×${photo.im.naturalHeight}`].filter(Boolean).join(" · ");
     a.title = credit;
-    if (photo.roon) { a.dataset.action = "open-artist"; a.dataset.name = photo.artist; a.title = `Go to ${photo.artist}`; } // Roon's photo of one of an album's artists
+    if (photo.roon) { a.dataset.action = "open-artist"; a.dataset.name = photo.artist; a.title = `${why}\nGo to ${photo.artist}`; } // Roon's photo of one of an album's artists
     if (/^https:\/\//.test(photo.page || "")) { a.href = photo.page; a.target = "_blank"; a.rel = "noopener noreferrer"; a.setAttribute("aria-label", `${credit}: open the original`); }
     a.append(photo.im.cloneNode()); // a copy: the mosaic before may still be fading out with it
-    if (photo.credit) a.insertAdjacentHTML("beforeend", `<span class="side-credit"><span>${esc(photo.credit)}</span>${a.href ? icon("external") : ""}</span>`);
+    if (why || photo.credit) a.insertAdjacentHTML("beforeend", `<span class="side-credit"><span>${[why, photo.credit].filter(Boolean).map(esc).join("<br>")}</span>${a.href ? icon("external") : ""}</span>`);
     all.append(a);
   }
   return all;

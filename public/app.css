@@ -1105,7 +1105,7 @@ button.sr-name { text-align: left; }
   .side-cover .photo-mosaic img { display: block; object-fit: cover; object-position: 50% 25%; } /* a trim spares the faces */
   .side-credit { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 5px 10px; border-radius: 7px; display: flex; align-items: center; gap: 6px;
     font-size: 12.5px; line-height: 17px; color: #fff; background: rgba(0,0,0,.72); opacity: 0; transition: opacity .15s; }
-  .side-credit span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .side-credit span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
   .side-credit svg { width: 13px; height: 13px; flex: none; }
   .photo-mosaic > :last-child .side-credit { max-width: calc(100% - 48px); } /* beside the corner button */
   .side-cover .photo-mosaic img { transition: filter .15s; }

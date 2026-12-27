@@ -472,6 +472,7 @@ async function loadMore(page) {
     const fresh = r.items || [];
     if (!fresh.length) { page.list.count = page.items.length; }
     page.items = page.items.concat(fresh);
+    if (page.deepRows) matchPlaylistRows(page); // (lists.js)
     if (isWall(page)) {
       growWall(page);
       return pager.added(page, "#sentinel", () => loadMore(page), hasMore(page));

@@ -217,13 +217,16 @@ function withPlays(t, artist, album) {
 
 // A playlist's tracks as the playlist page shows them: album (and whose it
 // is), length, year, plays and last played, in playlist order. Roon's browse
-// rows have only title and artists. Deep Roon gives the first 300 tracks.
+// rows have only title and artists. Without our addition Deep Roon gives the first 300 tracks only, and refuses to be asked for more.
+const PLAYLIST_MOST = 5000;
+const playlistTracks = (key) => deep.call("roon_playlist", { key, limit: PLAYLIST_MOST })
+  .catch((e) => { if (!/limit|300|too.?big/i.test(e.message)) throw e; return deep.call("roon_playlist", { key, limit: 300 }); });
 router.get("/api/deep/playlist", wrap(async (req, res) => {
   const name = asked(req, "name");
   if (!name || !deep.ready) return res.json({ found: false });
   let data;
   try {
-    data = await deep.cached(`playlist:${name.toLowerCase()}`, 5 * 60000, () => deep.call("roon_playlist", { key: name, limit: 300 }));
+    data = await deep.cached(`playlist:${name.toLowerCase()}`, 5 * 60000, () => playlistTracks(name));
   } catch { return res.json({ found: false }); } // renamed or gone: the page shows Roon's rows alone
   res.json({
     found: true,

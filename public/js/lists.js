@@ -291,7 +291,7 @@ function trackTableRowHTML(item, i, x) {
   </div>`;
 }
 // Deep Roon's details for a playlist's tracks, matched to Roon's rows by
-// position and title (Deep Roon gives the first 300).
+// position and title; again when more of the rows are loaded (loadMore).
 async function loadPlaylistInfo(page) {
   if (page.trackInfo || page.infoAsked) return;
   page.infoAsked = true;
@@ -299,19 +299,21 @@ async function loadPlaylistInfo(page) {
   try { d = await api(`/api/deep/playlist?${new URLSearchParams({ name: clean(page.list.title) })}`); } catch { return; }
   if (d.found) page.ownKey = d.own_key || null; // (playlists.js)
   if (!d.found || !d.rows.length) return;
-  const tracks = [];
-  page.items.forEach((it, i) => { if (it !== page.playItem && it.hint === "action_list") tracks.push(i); });
-  const info = new Map();
-  let k = 0;
-  for (const i of tracks) {
-    // Usually row k; allow a little drift (a track Deep Roon left out)
-    const at = [k, k + 1, k + 2, k - 1].find((j) => d.rows[j] && sameTitle(d.rows[j].title, page.items[i].title));
-    if (at === undefined) continue;
-    info.set(i, d.rows[at]);
-    k = at + 1;
-  }
-  page.trackInfo = info;
+  page.deepRows = d.rows;
+  matchPlaylistRows(page);
   if (cur() === page) redrawListBody(page);
+}
+function matchPlaylistRows(page) {
+  const rows = page.deepRows, info = new Map();
+  let k = 0;
+  page.items.forEach((it, i) => {
+    if (it === page.playItem || it.hint !== "action_list") return;
+    // Usually row k; allow a little drift (a track Deep Roon left out, or gives by another title)
+    const at = [k, k + 1, k + 2, k - 1, k - 2, k - 3].find((j) => rows[j] && sameTitle(rows[j].title, it.title));
+    if (at !== undefined) info.set(i, rows[at]);
+    k = (at === undefined ? k : at) + 1;
+  });
+  page.trackInfo = info;
 }
 
 /* ---------- an album's tracks: Length, Plays and Last played ----------

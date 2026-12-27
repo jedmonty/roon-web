@@ -97,6 +97,7 @@ test("the patched Deep Roon starts, and offers what Roon Web uses, with Roon Web
     await ask(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" } });
     child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
     const { tools } = await ask(2, "tools/list", {});
+    assert.equal(tools.find((t) => t.name === "roon_playlist").inputSchema.properties.limit.maximum, 5000);
     const has = new Map(tools.map((t) => [t.name, Object.keys(t.inputSchema.properties || {})]));
     const { ALLOWED } = require("../../deeproon");
     assert.deepEqual([...ALLOWED].filter((n) => !has.has(n)), [], "every tool Roon Web may call is there");

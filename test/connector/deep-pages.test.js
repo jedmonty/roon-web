@@ -89,7 +89,15 @@ test("a playlist's tracks: track artist, the album and whose it is, length, play
   assert.equal(r.total, 2);
   assert.deepEqual(r.rows[0], { key: "t2", title: "Dreams", artist: "Fleetwood Mac", album: "Rumours", album_artist: "Fleetwood Mac", length: "4:14", year: null, plays: 2, last_played: r.rows[0].last_played, format: null, image_src: "/api/dimage/imgr" });
   assert.deepEqual([r.rows[1].artist, r.rows[1].album_artist, r.rows[1].plays], ["The Beatles", "Various Artists", 0]);
-  assert.deepEqual(srv.deep.calls.find((c) => c.tool === "roon_playlist").args, { key: "Road Trip", limit: 300 });
+  assert.deepEqual(srv.deep.calls.find((c) => c.tool === "roon_playlist").args, { key: "Road Trip", limit: 5000 });
+});
+
+test("a playlist from a Deep Roon without our addition: its first 300 tracks", async () => {
+  const asked = [];
+  stubDeep(srv.deep, { ...tools, roon_playlist: (a) => { asked.push(a.limit); if (a.limit > 300) throw new Error("Input validation error: Number must be less than or equal to 300 (limit)"); return { total: 601, rows: [{ key: "t2", title: "Dreams" }] }; } });
+  assert.equal((await api(env.base, "/api/deep/playlist?name=Long")).body.rows.length, 1);
+  assert.deepEqual(asked, [5000, 300]);
+  stubDeep(srv.deep, tools);
 });
 
 test("a playlist Deep Roon doesn't know (or no Deep Roon) is simply not found", async () => {

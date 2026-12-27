@@ -203,3 +203,24 @@ test("a track is removed from a playlist of yours, from its menu, and its row go
   assert.deepEqual(c.$$(".ftable .frow .f-len").map((e) => e.textContent), ["", "4:14"], "the others keep their details");
   assert.deepEqual(JSON.parse(c.run("JSON.stringify(cur().items.map((i) => i.item_key))")), ["new-play", "new-r1", "new-r3"], "Roon's new keys");
 });
+
+test("a long playlist's later tracks get their details too, as they're loaded", async (t) => {
+  const N = 350, name = (n) => `Song ${n}`;
+  const all = [{ title: "Play Playlist", hint: "action_list", item_key: "play" }, ...Array.from({ length: N }, (_, n) => ({ title: name(n), subtitle: "X", hint: "action_list", item_key: `s${n}` }))];
+  const base = playlistRoutes();
+  const c = await bootClient({ zones: [makeZone()], routes: { ...base,
+    "/api/browse": (req) => (req.body.item_key === "pl" ? { action: "list", list: { title: "Road Trip", count: all.length, level: 1 }, items: all.slice(0, 200) } : base["/api/browse"](req)),
+    "/api/load": (req) => ({ offset: req.body.offset, items: all.slice(req.body.offset, req.body.offset + 100) }),
+    // Four in a row that Deep Roon calls something else don't put the rest out of step
+    "/api/deep/playlist": () => ({ found: true, total: N, rows: Array.from({ length: N }, (_, n) => ({ title: n >= 50 && n < 54 ? "Other" : name(n), artist: "X", album: `Album ${n}` })) }),
+  } });
+  t.after(c.close);
+  c.click('[data-action="nav"][data-id="playlists"]');
+  await c.until(() => c.$(".card .art[data-i]"));
+  c.click(".card .art[data-i]");
+  await c.until(() => c.run("!!cur().trackInfo && cur().items.length >= 200"));
+  while (c.run("hasMore(cur())")) await c.run("loadMore(cur())");
+  const album = (n) => c.run(`(cur().trackInfo.get(${n + 1}) || {}).album`);
+  assert.deepEqual([0, 49, 51, 54, 199, 250, N - 1].map(album), ["Album 0", "Album 49", undefined, "Album 54", "Album 199", "Album 250", `Album ${N - 1}`]);
+  assert.equal(c.$(`.frow[data-i="${N}"] .f-album`).textContent, `Album ${N - 1}`);
+});

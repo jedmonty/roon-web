@@ -73,6 +73,8 @@ async function removeFromPlaylist(page, item) {
   // Gone at once; then the page as Roon has it now (its count, and new keys for its rows)
   const i = page.items.indexOf(item);
   if (i >= 0) {
+    const x = page.trackInfo && page.trackInfo.get(i);
+    if (x && page.deepRows) page.deepRows = page.deepRows.filter((r) => r !== x);
     page.items.splice(i, 1);
     if (page.trackInfo) page.trackInfo = new Map([...page.trackInfo].filter(([n]) => n !== i).map(([n, x]) => [n > i ? n - 1 : n, x]));
     if (page.list.count) page.list.count--;

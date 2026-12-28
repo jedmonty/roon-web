@@ -12,7 +12,7 @@ A browser remote for Roon, for desktop and phone, modelled on Roon's own app. A 
 - **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)**: install tips, and what to check when something isn't working
 - **[CHANGELOG.md](CHANGELOG.md)**: what changed, and when
 
-**On this page:** [What it does](#what-it-does) · [What you need](#what-you-need) · [Installing](#installing-step-by-step) · [Settings you can change in the app](#settings-you-can-change-in-the-app) · [How it fits together](#how-it-fits-together) · [Ubuntu service](#running-it-as-a-service-on-ubuntu-recommended) · [Who can open it](#who-can-open-it) · [Configuration](#configuration) · [Project layout](#project-layout) · [Tests](#tests)
+**On this page:** [What it does](#what-it-does) · [What you need](#what-you-need) · [Installing](#installing-step-by-step) · [Settings you can change in the app](#settings-you-can-change-in-the-app) · [How it fits together](#how-it-fits-together) · [Ubuntu service](#running-it-as-a-service-on-ubuntu-recommended) · [Windows or Mac: start by itself](#starting-it-by-itself-on-windows-or-a-mac) · [Who can open it](#who-can-open-it) · [Configuration](#configuration) · [Project layout](#project-layout) · [Tests](#tests)
 
 ---
 
@@ -58,9 +58,9 @@ No accounts are needed. The artist photos and lyrics come from free services (Th
 
 ## Installing (step by step)
 
-These steps run the connector on one computer and open Roon Web from any device on your network. For an always-on Ubuntu box, do steps 1–2 on your PC and then follow [Running it as a service on Ubuntu](#running-it-as-a-service-on-ubuntu-recommended) instead of steps 3–4.
+These steps run the connector on one computer and open Roon Web from any device on your network. For an always-on Ubuntu box, follow [Running it as a service on Ubuntu](#running-it-as-a-service-on-ubuntu-recommended) instead. On Windows or a Mac, do these first, then [make it start by itself](#starting-it-by-itself-on-windows-or-a-mac).
 
-**1. Install Node.js 22 or later.** Download the LTS installer from [nodejs.org](https://nodejs.org) and run it. Then open a **new** terminal (PowerShell on Windows, Terminal on macOS) and check:
+**1. Install Node.js 22 or later.** On Windows and macOS, download the LTS installer from [nodejs.org](https://nodejs.org) and run it. On Linux, use your system's packages if they have 22 or later; Ubuntu's don't: see [Node.js on Ubuntu](TROUBLESHOOTING.md#nodejs-on-ubuntu). Then open a **new** terminal (PowerShell on Windows, Terminal on macOS) and check:
 
 ```
 node -v
@@ -100,6 +100,8 @@ If this is the first run, enable "Roon Web" in Roon → Settings → Extensions.
 [deep-roon] 0.5.23 ready (stdio)
 ```
 
+If Windows or macOS asks whether Node.js may use your network, allow it (on Windows, for **private networks**): see [Firewalls and permissions](TROUBLESHOOTING.md#firewalls-and-permissions).
+
 Leave this terminal open: closing it, or pressing <kbd>Ctrl</kbd>+<kbd>C</kbd>, stops Roon Web.
 
 **5. Enable both extensions in Roon.** In the Roon app, open **Settings → Extensions**. Two new entries appear within a few seconds: click **Enable** next to **Roon Web** *and* next to **Deep Roon MCP**. Without the second one, Roon Web still plays but leaves out history, bios, formats and the rest ([why](#how-it-fits-together)).
@@ -112,7 +114,8 @@ Good to know:
 - Run only **one copy** of the connector at a time. Each copy that pairs registers itself in Roon, and two copies fight over the pairing.
 - The first minute after starting is slower: the connector reads your play history to count plays.
 - To **update**, stop it (<kbd>Ctrl</kbd>+<kbd>C</kbd>), get the new code (`git pull`, or unpack a new ZIP over the old folder), run `npm install` again, then `npm start`. Pairing, history and photo choices are kept (see [files the connector writes](#configuration)).
-- To keep it running without a terminal open, use the [Ubuntu service](#running-it-as-a-service-on-ubuntu-recommended) (or any process manager on other systems).
+- To keep it running without a terminal open: [Ubuntu](#running-it-as-a-service-on-ubuntu-recommended), [Windows or a Mac](#starting-it-by-itself-on-windows-or-a-mac).
+- To **remove** it, stop it (and whatever starts it by itself), delete its folder and Deep Roon's pairing folder (the last of the [files the connector writes](#configuration)), and remove **Roon Web** and **Deep Roon MCP** in Roon → Settings → Extensions.
 - To change the port or other settings, see [Configuration](#configuration).
 
 ---
@@ -187,18 +190,14 @@ Without Deep Roon (`DEEP_ROON=off`, or if it can't run), Roon Web still browses 
 Best on an always-on machine on the same network as the Core, such as the Core's own box.
 
 1. **Install Node.js 22+ system-wide** first. Ubuntu's own package is too old (24.04 ships 18), and a Node installed with **nvm** isn't visible to `sudo` or to the service. See [Install tips](TROUBLESHOOTING.md#nodejs-on-ubuntu).
-2. On your PC, **build the package**:
+2. **Get the code and install it**, on that machine:
+   ```bash
+   git clone https://github.com/jedmonty/roon-web.git
+   cd roon-web
+   sudo bash deploy/install-ubuntu.sh
    ```
-   powershell -ExecutionPolicy Bypass -File deploy\package.ps1
-   ```
-   This creates `roon-web-deploy.tar.gz` with only what the server needs: no `node_modules`, and none of the PC's pairing or history files. It also stamps the page's script and style links with a content fingerprint (`deploy\stamp-site.ps1`), so browsers keep those files until they change.
-3. **Copy it over and install**:
-   ```
-   scp roon-web-deploy.tar.gz you@your-server:~/
-   ssh you@your-server
-   mkdir -p roon-web && tar -xzf roon-web-deploy.tar.gz -C roon-web
-   sudo bash roon-web/deploy/install-ubuntu.sh
-   ```
+   (Or [build a package on a Windows PC](#building-the-package-on-windows) and copy it over.)
+
    The script:
    - creates a `roonweb` system user;
    - copies the code to `/opt/roon-web` and runs `npm ci`;
@@ -207,9 +206,9 @@ Best on an always-on machine on the same network as the Core, such as the Core's
    - opens the port in `ufw` if it's active.
    
    It warns if the Node.js it found is old, or if a newer one exists only in your own setup.
-4. In **Roon → Settings → Extensions**, enable **Roon Web** and **Deep Roon MCP**. They're new entries for this machine.
-5. **Stop any other copy** of the connector, e.g. on your PC.
-6. Open `http://<server>:3000/api/diagnostics` and check `deep_roon` shows no `problem`.
+3. In **Roon → Settings → Extensions**, enable **Roon Web** and **Deep Roon MCP**. They're new entries for this machine.
+4. **Stop any other copy** of the connector, e.g. on your PC.
+5. Open `http://<server>:3000/api/diagnostics` and check `deep_roon` shows no `problem`.
 
 | Task | How |
 |---|---|
@@ -217,9 +216,102 @@ Best on an always-on machine on the same network as the Core, such as the Core's
 | Logs | `journalctl -u roon-web -f` |
 | Status | `systemctl status roon-web --no-pager` |
 | Restart / stop | `sudo systemctl restart roon-web` / `sudo systemctl stop roon-web` |
-| Update | build a new package, unpack it, run the install script again (pairing and history are kept) |
-| Use a specific Node | `sudo NODE_BIN=/usr/bin/node bash roon-web/deploy/install-ubuntu.sh` |
-| Remove | `sudo bash roon-web/deploy/install-ubuntu.sh --uninstall` (keeps `/opt/roon-web` and its data) |
+| Update | `git pull` in the cloned folder (or unpack a new package), then run the install script again (pairing and history are kept) |
+| Use a specific Node | `sudo NODE_BIN=/usr/bin/node bash deploy/install-ubuntu.sh` |
+| Remove | `sudo bash deploy/install-ubuntu.sh --uninstall` (keeps `/opt/roon-web` and its data) |
+
+Run the commands with `deploy/` in them from the folder with the code.
+
+**Other Linux systems:** the script needs `systemd`, so it should also work on Debian and Raspberry Pi OS (64-bit), and on Fedora and the like, but only Ubuntu has been tried. Install Node.js 22+ and npm yourself first. The script opens the port only in `ufw`; with `firewalld`, do it yourself:
+
+```bash
+sudo firewall-cmd --permanent --add-port=3000/tcp && sudo firewall-cmd --reload
+```
+
+### Building the package on Windows
+
+Instead of cloning on the server, you can make a package on a Windows PC:
+
+```
+powershell -ExecutionPolicy Bypass -File deploy\package.ps1
+```
+
+This creates `roon-web-deploy.tar.gz` with only what the server needs: no `node_modules`, and none of the PC's pairing or history files. It also stamps the page's script and style links with a content fingerprint (`deploy\stamp-site.ps1`), so browsers keep those files until they change. Copy it over and install:
+
+```
+scp roon-web-deploy.tar.gz you@your-server:~/
+ssh you@your-server
+mkdir -p roon-web && tar -xzf roon-web-deploy.tar.gz -C roon-web
+sudo bash roon-web/deploy/install-ubuntu.sh
+```
+
+---
+
+## Starting it by itself on Windows or a Mac
+
+`npm start` runs only as long as its terminal is open. With these steps Roon Web starts by itself and keeps running. Do steps 1–7 of [Installing](#installing-step-by-step) first, then stop it with <kbd>Ctrl</kbd>+<kbd>C</kbd>. The computer mustn't go to sleep.
+
+### Windows: a scheduled task
+
+In the Roon Web folder, open PowerShell **as administrator** (with your own account) and paste:
+
+```powershell
+$node = (Get-Command node).Source
+$action = New-ScheduledTaskAction -Execute $node -Argument "server.js" -WorkingDirectory (Get-Location).Path
+$trigger = New-ScheduledTaskTrigger -AtStartup
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+$principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U
+Register-ScheduledTask -TaskName "Roon Web" -Action $action -Trigger $trigger -Settings $settings -Principal $principal
+Start-ScheduledTask -TaskName "Roon Web"
+```
+
+It starts with Windows, before anyone signs in, and has no window.
+
+| Task | How (PowerShell as administrator) |
+|---|---|
+| Stop / start | `Stop-ScheduledTask "Roon Web"` / `Start-ScheduledTask "Roon Web"` |
+| Settings | `[Environment]::SetEnvironmentVariable("PORT", "3123", "User")`, then restart Windows |
+| See what's wrong | Stop it, then run `npm start` in the folder and read what it prints |
+| Update | Stop it, get the new code, `npm install`, start it |
+| Remove | Stop it, then `Unregister-ScheduledTask "Roon Web"` |
+
+### Mac: a launch agent
+
+Keep the Roon Web folder in your home folder, not in Documents, Desktop or Downloads: macOS can keep background programs out of those. In that folder, in Terminal, paste:
+
+```bash
+mkdir -p ~/Library/LaunchAgents ~/Library/Logs
+cat > ~/Library/LaunchAgents/roon-web.plist <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>roon-web</string>
+  <key>ProgramArguments</key><array><string>$(command -v node)</string><string>server.js</string></array>
+  <key>WorkingDirectory</key><string>$PWD</string>
+  <key>EnvironmentVariables</key><dict><key>PORT</key><string>3000</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>$HOME/Library/Logs/roon-web.log</string>
+  <key>StandardErrorPath</key><string>$HOME/Library/Logs/roon-web.log</string>
+</dict>
+</plist>
+EOF
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/roon-web.plist
+```
+
+It starts when you log in, so on a Mac without a screen, turn on automatic login.
+
+| Task | How |
+|---|---|
+| Stop | `launchctl bootout gui/$(id -u)/roon-web` |
+| Start | `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/roon-web.plist` |
+| Settings | Edit `EnvironmentVariables` in that file, then stop and start it |
+| Log | `tail -f ~/Library/Logs/roon-web.log` |
+| Update | Stop it, get the new code, `npm install`, start it |
+| Remove | Stop it, then `rm ~/Library/LaunchAgents/roon-web.plist` |
+
+The Windows and Mac steps above are new and haven't been tried on a real computer yet. If other devices can't open Roon Web, or it can't find the Core, see [Firewalls and permissions](TROUBLESHOOTING.md#firewalls-and-permissions).
 
 ---
 
@@ -289,7 +381,7 @@ Set as environment variables: in `/etc/roon-web.env` for the Ubuntu service, or 
 | `play-counts.json` | How often and when each track, album and artist was last played, counted from Roon's history (counted afresh every 6 hours) | Counted again; *Plays* and *Last played* are blank until then |
 | `album-cache.json` | Album details for History's length, year and format columns, and each track's performer on compilations (kept 30 days; entries saved before performers were kept are looked up again) | Looked up again as History rows appear |
 | `thumbs/` | Small WebP copies of Deep Roon covers for lists and grids (a few KB each; JPEG ones from older versions are removed at start-up) | Made again as covers are shown |
-| `~/.config/deep-roon-mcp` (`/var/lib/roon-web/.config/…` for the service; `%APPDATA%\deep-roon-mcp` on Windows) | Deep Roon's pairing | Enable Deep Roon MCP in Roon again |
+| `~/.config/deep-roon-mcp` (`/var/lib/roon-web/.config/…` for the service; `%APPDATA%\deep-roon-mcp` on Windows; `~/Library/Application Support/deep-roon-mcp` on a Mac) | Deep Roon's pairing | Enable Deep Roon MCP in Roon again |
 
 ---
 

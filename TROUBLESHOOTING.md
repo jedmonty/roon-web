@@ -7,6 +7,7 @@
   - [npm error EALLOWREMOTE](#npm-error-eallowremote)
   - [Windows: npm not recognized](#windows-npm-is-not-recognized)
   - [Windows: running scripts is disabled](#windows-running-scripts-is-disabled)
+  - [Firewalls and permissions](#firewalls-and-permissions)
 - [The service won't start](#the-service-wont-start)
   - [Port already in use](#port-already-in-use)
   - [Removing an old Roon web app that holds the port](#removing-an-old-roon-web-app-that-holds-the-port)
@@ -73,6 +74,20 @@ Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 ```
 
 or skip the policy by typing `npm.cmd` instead of `npm` (e.g. `npm.cmd start`). The repo's own scripts are run with `powershell -ExecutionPolicy Bypass -File …`, which needs no policy change.
+
+### Firewalls and permissions
+
+Roon Web opens on its own computer but not on a phone or tablet, or it doesn't find the Core: the computer's firewall may be blocking Node.js.
+
+- **Windows** asks the first time (*Allow access*, for private networks). If you missed it, check that your network is set to **Private** (Settings → Network & internet → its properties), then in PowerShell as administrator:
+
+  ```powershell
+  New-NetFirewallRule -DisplayName "Roon Web" -Direction Inbound -Program (Get-Command node).Source -Profile Private -Action Allow
+  ```
+
+  If you once refused it, Windows also has a rule that blocks Node.js, and that one wins: delete it in *Windows Defender Firewall with Advanced Security* → *Inbound Rules*.
+- **Mac:** allow it in System Settings → Privacy & Security → **Local Network** (the entry may be called *node* or *Terminal*). If the firewall is on (System Settings → Network → Firewall), allow incoming connections for *node* under *Options*. Then restart Roon Web.
+- **Ubuntu:** the installer opens the port in `ufw`. When you start it by hand: `sudo ufw allow 3000/tcp`.
 
 ---
 

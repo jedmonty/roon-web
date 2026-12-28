@@ -658,3 +658,15 @@ for (const strict of [false, true]) {
     assert.equal(c.callsTo("/api/search-overview").length, 0, "no search page");
   });
 }
+
+test("an artist's page has the class that lets it use the whole width, with or without a photo; an album's doesn't", async (t) => {
+  const c = await bootClient({ zones: [makeZone()], routes });
+  t.after(c.close);
+  const has = () => c.$(".page").classList.contains("artist-page");
+  c.run(artistPage);
+  assert.ok(has());
+  c.run(artistPage.replace('image_key: "b"', "image_key: null"));
+  assert.ok(has());
+  c.run(albumPage);
+  assert.ok(!has());
+});

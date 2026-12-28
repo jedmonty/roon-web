@@ -110,6 +110,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **Auto radio button**: beside the volume control in the player bar. It turns Roon's "keep playing similar music when the queue ends" on or off for the zone, shows its state, and the queue says *Auto playing* instead of *Nothing up next* while it's on.
 
 ### Fixed
+- **An artist's page uses the whole width of the window** when the split view is off: it stopped at 2200 pixels, which left the right of a very wide window empty. More albums fit in a row, and on very wide screens their covers are slowly bigger, as on Albums.
 - **Playlists longer than 300 tracks show the album, year, plays and length of every track**, not of the first 300 only, so also of what was added last; and of the rows that come in as you scroll.
 - **Music map while it's being filled in**: a newer map no longer jumps back to showing everything when an artist is chosen, influences stay with the right artists, a request that fails is made again, members read just before a restart are no longer left out, and two people with the same name are kept apart. An answer that lacks Roon Web's additions to Deep Roon is no longer kept as if it were complete.
 - **Remove from Listen Later** takes off the copy that's on the list when there are others of the same name, at once, and the rest of the page stays when Roon is slow to give the list again.

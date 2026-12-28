@@ -844,6 +844,10 @@ button.tl-day:hover { background: var(--card); }
 .page.home, .page.genre-page, .page.full { max-width: none; padding-left: 24px; padding-right: 24px; }
 /* More covers in a row, and on very wide screens slowly bigger ones (as many as Home's strips have) */
 .page.full .grid { grid-template-columns: repeat(auto-fill, minmax(max(150px, 5.2vw), 1fr)); }
+/* An artist's page too, unless it's beside a large photo (its tables are wide enough as they were) */
+.page.artist-page { max-width: none; }
+.page.artist-page:not(.side-cover-on) .grid { grid-template-columns: repeat(auto-fill, minmax(max(150px, 5.2vw), 1fr)); }
+.page.artist-page .ftable { max-width: 2200px; }
 /* Strips: more covers still, and slowly bigger ones. With fewer than would fit (--count, set by
    the scripts: Daily Mixes are about seven) those share the row, up to 300px each. */
 @media (min-width: 2460px) { .home .strip, .genre-page .strip { --n: 12; } }

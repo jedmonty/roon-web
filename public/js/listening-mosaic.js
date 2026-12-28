@@ -579,7 +579,7 @@ async function drawPlaysMosaic(page) {
   el.innerHTML = `<canvas data-action="lm-open" tabindex="0" role="img" aria-label="Your ${fmtNum(rows.length)} ${units}, each as large as ${how}. Arrow keys go from one to the next, Enter opens its card; plus and minus zoom, 0 shows all of it."></canvas>
     <div class="lm-now" hidden></div><div class="lm-hi" hidden></div><canvas class="lm-lens" hidden aria-hidden="true"></canvas>${K.pics || K.pop ? `<div class="lm-pop" hidden aria-hidden="true"><img alt=""></div>` : ""}<div class="lm-card" hidden></div><div class="lm-at"></div>${zoomControlsHTML()}<p class="lm-live sr-only" aria-live="polite"></p>`;
   const sub = view.querySelector(".page-sub");
-  if (sub) sub.textContent = `${rows.length < all ? `The ${fmtNum(rows.length)} played most of ${fmtNum(all)} ${units}` : `All ${fmtNum(rows.length)} ${mosaicAll(page) ? "" : "favourite "}${units}`}, each as large as ${how.replace("'", "’")}: ${fmtNum(played)} played, ${fmtNum(rows.length - played)} never${K.pics ? "" : " (paler)"}`;
+  if (sub) sub.textContent = `${rows.length < all ? `The ${fmtNum(rows.length)} played most of ${fmtNum(all)} ${units}` : `All ${fmtNum(rows.length)} ${mosaicAll(page) ? "" : "favourite "}${units}`}, each as large as ${how.replaceAll("'", "’")}: ${fmtNum(played)} played, ${fmtNum(rows.length - played)} never${K.pics ? "" : " (paler)"}`;
   watchMosaic(page, el);
   paintMosaic(page);
   if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(() => { if (page.lm) { page.lm.w = 0; paintMosaic(page); } });

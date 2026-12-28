@@ -10,6 +10,9 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ### Fixed
 - **A Core that was still starting is found after all**: if it answered Roon Web's search before it could be connected to, it was never tried again until Roon Web was restarted.
 
+### Security
+- **An artist's name with a very long run of spaces in it could hold up Roon Web** for half a minute or more. Only something on your own network could have sent one. Found by GitHub's code scanning.
+
 ## 1.2.1 (2026-12-28)
 
 ### Added

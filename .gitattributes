@@ -1,6 +1,7 @@
 * text=auto eol=lf
 # The installer runs under bash on Ubuntu: keep Unix line endings.
 *.sh text eol=lf
+*.cmd text eol=crlf
 *.png binary
 *.jpg binary
 *.gz binary

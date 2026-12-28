@@ -24,6 +24,8 @@
 
 ## Installing
 
+With a download from the releases page, only [Firewalls and permissions](#firewalls-and-permissions) matters here: the rest is for installing from the code.
+
 ### Node.js on Ubuntu
 
 **Use Node.js 22 or later.** Roon Web may start on an older one, but covers aren't made smaller (sharp, which does that, needs 20.9) and Deep Roon needs 22: on Node 18 (Ubuntu 24.04's own package) it returned no tools and all its features stopped. The installer and `/api/diagnostics` warn about anything older than 22.
@@ -79,15 +81,15 @@ or skip the policy by typing `npm.cmd` instead of `npm` (e.g. `npm.cmd start`). 
 
 Roon Web opens on its own computer but not on a phone or tablet, or it doesn't find the Core: the computer's firewall may be blocking Node.js.
 
-- **Windows** asks the first time (*Allow access*, for private networks). If you missed it, check that your network is set to **Private** (Settings → Network & internet → its properties), then in PowerShell as administrator:
+- **Windows:** check that your network is set to **Private** (Settings → Network & internet → its properties). The installer lets Roon Web through the firewall there. Without it, Windows asks the first time (*Allow access*, for private networks); if you missed it, in PowerShell as administrator:
 
   ```powershell
   New-NetFirewallRule -DisplayName "Roon Web" -Direction Inbound -Program (Get-Command node).Source -Profile Private -Action Allow
   ```
 
   If you once refused it, Windows also has a rule that blocks Node.js, and that one wins: delete it in *Windows Defender Firewall with Advanced Security* → *Inbound Rules*.
-- **Mac:** allow it in System Settings → Privacy & Security → **Local Network** (the entry may be called *node* or *Terminal*). If the firewall is on (System Settings → Network → Firewall), allow incoming connections for *node* under *Options*. Then restart Roon Web.
-- **Ubuntu:** the installer opens the port in `ufw`. When you start it by hand: `sudo ufw allow 3000/tcp`.
+- **Mac:** the installed Roon Web needs no permission to find the Core. When you start it by hand, allow it in System Settings → Privacy & Security → **Local Network** (the entry may be called *node* or *Terminal*). If the firewall is on (System Settings → Network → Firewall), allow incoming connections for *node* under *Options*. Then restart Roon Web.
+- **Linux:** the installer opens the port in `ufw`. When you start it by hand: `sudo ufw allow 3000/tcp`.
 
 ---
 

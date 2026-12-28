@@ -37,6 +37,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 - **After A–Z, the list scrolls back as well as on**: what comes before the letter loads by itself as you scroll up (or left, scrolling across), with what you're looking at kept still, instead of waiting behind a *Show earlier* button. The letter's covers still start a row of their own.
 
 ### Added
+- **Downloads with everything included**: an installer for Windows and for Mac, a package for Linux and a Docker image, on the releases page. No Node.js or `npm install` needed; Roon Web starts with the computer.
 - **Why someone is in an album's mosaic**: in the wide screen layout, pointing at a photo of one of an album's artists says which track credits them (*Patti Davis · credited on “I Wish You Peace”*), or how many do. Roon's credits can include songwriters.
 - **Remove from this playlist**, in the menu of a track on the page of one of your own Roon playlists. Another copy of the track in the playlist stays.
 - **Back and forward on the Music map**: two buttons at the top left go back along the artists and albums you've chosen, and forward again; pointing at one says where it leads. After closing a card, back opens it again.

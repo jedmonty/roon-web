@@ -1,6 +1,6 @@
 # Roon Web features
 
-Everything Roon Web does, in detail. For installing and running it, see the [README](README.md#installing-step-by-step); for a short list of the settings you can change in the app (banner sizes, cover sizes, quiet mode …), see [Settings you can change in the app](README.md#settings-you-can-change-in-the-app); for problems, [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+Everything Roon Web does, in detail. For installing and running it, see the [README](README.md#installing); for a short list of the settings you can change in the app (banner sizes, cover sizes, quiet mode …), see [Settings you can change in the app](README.md#settings-you-can-change-in-the-app); for problems, [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 Features marked as needing **Deep Roon** use Roon's unofficial internal protocol ([how it fits together](README.md#how-it-fits-together)); without it, Roon Web still browses and plays.
 

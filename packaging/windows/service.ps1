@@ -2,10 +2,12 @@
 #   service.ps1 install | stop | remove
 # It runs as Windows' own Local Service account, which can do very little, and keeps its data in
 # C:\ProgramData\Roon Web, which removing it leaves there.
-param([Parameter(Mandatory)][ValidateSet("install", "stop", "remove")][string]$Do, [string]$App = $PSScriptRoot)
+param([Parameter(Mandatory)][ValidateSet("install", "stop", "remove")][string]$Do, [string]$App)
 
 $ErrorActionPreference = "Stop"
 $name = "Roon Web"
+# (Not as the parameter's default: Windows PowerShell 5.1 leaves $PSScriptRoot empty there)
+if (-not $App) { $App = $PSScriptRoot }
 $node = Join-Path $App "node\node.exe"
 $data = Join-Path $env:ProgramData "Roon Web"
 

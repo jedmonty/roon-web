@@ -157,6 +157,9 @@ function RoonApi(o) {
                                 delete(this._sood_conns[msg.props.unique_id]);
                             },
                             onerror: (moo) => {
+                                // It never opened, so there's no close to come: forget it, or this Core
+                                // would never be tried again (roon-web patch)
+                                if (!moo.transport._isonopencalled) delete(this._sood_conns[msg.props.unique_id]);
                                 if (this.extension_opts.moo_onerror) this.extension_opts.moo_onerror(moo);
                             }
                         });

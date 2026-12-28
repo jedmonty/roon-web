@@ -7,6 +7,9 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ### Changed
 - **Roon's library asks for a current `ws`** (the live connection's package) in its `package.json`. Nothing changes in what's installed; security scanners no longer take it for an old version.
 
+### Fixed
+- **A Core that was still starting is found after all**: if it answered Roon Web's search before it could be connected to, it was never tried again until Roon Web was restarted.
+
 ## 1.2.1 (2026-12-28)
 
 ### Added

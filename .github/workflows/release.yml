@@ -9,7 +9,7 @@ on:
   push:
     tags: ["v*"]
     branches: ["**"]
-    paths: ["packaging/**", ".github/workflows/release.yml", "deploy/install-ubuntu.sh", "deploy/roon-web.service", ".dockerignore"]
+    paths: ["packaging/**", "package-lock.json", "lib/deep-roon-patch.js", "node-roon-api-master/**", ".github/workflows/release.yml", "deploy/install-ubuntu.sh", "deploy/roon-web.service", ".dockerignore"]
   workflow_dispatch:
 
 permissions:

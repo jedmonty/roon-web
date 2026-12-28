@@ -298,7 +298,16 @@ const asksFor = (c) => c.callsTo("/api/artist-images/largest");
 const box = (c) => c.$(".side-cover-box:not(.off)");
 const tiles = (c) => [...box(c).querySelectorAll(".photo-mosaic a")];
 const isRoon = (c) => !tiles(c).length && /^\/api\/image\/b\?w=1500/.test(box(c).querySelector("img").getAttribute("src"));
-const turn = async (c) => { const was = box(c); c.run("nextPhoto(cur())"); await c.until(() => box(c) !== was); };
+// The next picture. A mosaic that happens to get the photos of the one showing is left out, and the turn after
+// brings another (nextPhoto, in side-photos.js): so this asks again, as its timer does.
+const turn = async (c) => {
+  const was = box(c), end = Date.now() + 5000;
+  while (box(c) === was) {
+    if (Date.now() > end) throw new Error("The picture doesn't change");
+    await c.run("nextPhoto(cur())");
+    if (box(c) === was) await settle(5);
+  }
+};
 
 test("an artist's large photo takes turns: Roon's own, then a mosaic of the others, and back", async (t) => {
   const c = await bootClient({ zones: [makeZone()], routes: { ...routes, "/api/artist-images/largest": () => others } });

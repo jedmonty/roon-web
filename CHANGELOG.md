@@ -2,6 +2,11 @@
 
 What changed in Roon Web, newest first. Dates are when the change was committed. The version is in `package.json`; the connector shows it in Roon → Settings → Extensions and in `/api/diagnostics`, so you can tell which build a machine runs.
 
+## Unreleased
+
+### Changed
+- **Roon's library asks for a current `ws`** (the live connection's package) in its `package.json`. Nothing changes in what's installed; security scanners no longer take it for an old version.
+
 ## 1.2.1 (2026-12-28)
 
 ### Added

@@ -6,5 +6,6 @@ Roon Web uses this folder as its `node-roon-api` dependency (`file:./node-roon-a
 - **Removed:** `docs/`, `.travis.yml`, `build-docs*.sh` and `deploy_key.enc` (upstream's docs build and CI; not needed to run).
 - **Patched:** `moo.js` and `sood.js` use `Buffer.alloc()` instead of the deprecated `new Buffer()`, which made Node print `DeprecationWarning: Buffer() is deprecated` (DEP0005) at start-up.
 - **Patched:** `sood.js` makes its random IDs with Node's own `crypto.randomUUID()` instead of the `node-uuid` package, which is deprecated and no longer looked after; `package.json` doesn't ask for it any more.
+- **Patched:** `package.json` asks for `ws` `^8.23.4`, as Roon Web itself does, instead of `>=3.3.1`, which on paper allowed old versions with known security problems (the version installed was already the newest).
 
 To update: download a newer commit from upstream, replace the files here, remove the same files and apply the same patches (search for `new Buffer(` and `node-uuid`).

@@ -1,0 +1,14 @@
+**
+!package.json
+!package-lock.json
+!.npmrc
+!LICENSE
+!server.js
+!history.js
+!deeproon.js
+!lib
+!features
+!public
+!node-roon-api-master
+!packaging/launch.js
+!packaging/THIRD-PARTY.md

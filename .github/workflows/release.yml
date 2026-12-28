@@ -1,0 +1,217 @@
+# Makes the downloads: a Windows installer (and a ZIP), Mac installers, Linux packages and a Docker image.
+# Each is installed on a machine of its kind here, and must answer there, before anything is published.
+#
+# - A tag such as v1.2.0 (the version in package.json) publishes them as a release.
+# - A change to how they're made, or "Run workflow", makes and tries them without publishing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+    branches: ["**"]
+    paths: ["packaging/**", ".github/workflows/release.yml", "deploy/install-ubuntu.sh", "deploy/roon-web.service", ".dockerignore"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  NODE: "24"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE }}
+      - id: version
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but package.json says $version"; exit 1
+          fi
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+  linux:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-22.04 }
+          - { arch: arm64, runner: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      FILE: roon-web-${{ needs.test.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 } # the build number counts the commits
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE }}
+      - run: node packaging/build.js out/roon-web
+      - run: tar -czf "$FILE" -C out --owner=0 --group=0 roon-web
+      - name: Try it, unpacked
+        run: |
+          mkdir try && tar -xzf "$FILE" -C try
+          sh try/roon-web/start.sh & pid=$!
+          node packaging/check.js
+          kill $pid && node packaging/check.js 3000 --gone
+          rm -rf try/roon-web/data
+      - name: Try it, installed as a service (twice, as an update does)
+        run: |
+          sudo bash try/roon-web/deploy/install-ubuntu.sh
+          node packaging/check.js
+          sudo bash try/roon-web/deploy/install-ubuntu.sh
+          node packaging/check.js
+          sudo bash try/roon-web/deploy/install-ubuntu.sh --uninstall
+          node packaging/check.js 3000 --gone
+      - if: failure()
+        run: sudo journalctl -u roon-web -n 50 --no-pager
+      - uses: actions/upload-artifact@v7
+        with: { name: "linux-${{ matrix.arch }}", path: "${{ env.FILE }}", if-no-files-found: error }
+
+  mac:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      FILE: roon-web-${{ needs.test.outputs.version }}-mac-${{ matrix.arch }}.pkg
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE }}
+      - run: node packaging/build.js out/roon-web
+      - run: bash packaging/mac/make-pkg.sh out/roon-web "${{ needs.test.outputs.version }}" ${{ matrix.arch }} "$FILE"
+      - name: Try it (twice, as an update does)
+        run: |
+          sudo installer -pkg "$FILE" -target /
+          node packaging/check.js
+          sudo installer -pkg "$FILE" -target /
+          node packaging/check.js
+          sudo bash /usr/local/lib/roon-web/uninstall.sh
+          node packaging/check.js 3000 --gone
+      - if: failure()
+        run: |
+          sudo cat "/Library/Application Support/Roon Web/roon-web.log" || true
+          sudo launchctl print system/com.roonweb.connector || true
+          tail -50 /var/log/install.log || true
+      - uses: actions/upload-artifact@v7
+        with: { name: "mac-${{ matrix.arch }}", path: "${{ env.FILE }}", if-no-files-found: error }
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run: { shell: pwsh }
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE }}
+      - run: node packaging/build.js out/roon-web
+      - name: Make the ZIP and the installer
+        run: |
+          & "$env:SystemRoot\System32\tar.exe" -a -cf "roon-web-$env:VERSION-windows-x64.zip" -C out roon-web
+          if ($LASTEXITCODE) { throw "tar failed" }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DVersion=$env:VERSION" "/DFrom=$PWD\out\roon-web" "/O$PWD" packaging\windows\setup.iss
+          if ($LASTEXITCODE) { throw "The installer couldn't be made" }
+      - name: Try the installer (twice, as an update does)
+        run: |
+          $setup = "$PWD\roon-web-$env:VERSION-windows-x64-setup.exe"
+          foreach ($n in 1, 2) {
+            $p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=$PWD\setup.log" -Wait -PassThru
+            if ($p.ExitCode) { throw "The installer ended with $($p.ExitCode)" }
+            node packaging/check.js; if ($LASTEXITCODE) { throw "It doesn't run" }
+          }
+          if (-not (Get-NetFirewallRule -DisplayName "Roon Web")) { throw "No firewall rule" }
+          Start-Process "$env:ProgramFiles\Roon Web\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+          node packaging/check.js 3000 --gone; if ($LASTEXITCODE) { throw "It's still there" }
+          if (Get-ScheduledTask "Roon Web" -ErrorAction SilentlyContinue) { throw "Its task is still there" }
+      - name: Try the ZIP
+        run: |
+          Expand-Archive "roon-web-$env:VERSION-windows-x64.zip" try
+          $p = Start-Process "$PWD\try\roon-web\node\node.exe" "`"$PWD\try\roon-web\launch.js`"" -PassThru
+          node packaging/check.js; $bad = $LASTEXITCODE
+          Stop-Process $p
+          if ($bad) { throw "It doesn't run" }
+      - if: failure()
+        run: |
+          Get-Content setup.log -Tail 40 -ErrorAction SilentlyContinue
+          Get-Content "$env:ProgramData\Roon Web\roon-web.log" -Tail 40 -ErrorAction SilentlyContinue
+          Get-ScheduledTaskInfo "Roon Web" -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v7
+        with: { name: windows-x64, path: "roon-web-*-windows-x64*", if-no-files-found: error }
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - run: node lib/build.js && docker build -f packaging/Dockerfile -t roon-web .
+      - name: Try it
+        run: |
+          docker run -d --name roon-web --network host -v roon-web:/data roon-web
+          node packaging/check.js || { docker logs roon-web; exit 1; }
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [test, linux, mac, windows, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # the release
+      packages: write # the Docker image
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v8
+        with: { path: files, merge-multiple: true }
+      - uses: docker/setup-qemu-action@v4 # for the arm64 image
+      - name: The Docker image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          node lib/build.js
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          docker buildx build -f packaging/Dockerfile --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            -t "$image:$VERSION" -t "$image:latest" --push .
+      - name: The release
+        run: |
+          (cd files && sha256sum * > SHA256SUMS.txt)
+          sed -e "s|@VERSION@|$VERSION|g" -e "s|@REPO@|$GITHUB_REPOSITORY|g" -e "s|@IMAGE@|ghcr.io/${GITHUB_REPOSITORY,,}|g" packaging/release-notes.md > notes.md
+          # One made by hand on GitHub's website (which made the tag) keeps its text
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then gh release upload "$GITHUB_REF_NAME" files/* --clobber
+          else gh release create "$GITHUB_REF_NAME" files/* --title "Roon Web $VERSION" --notes-file notes.md; fi

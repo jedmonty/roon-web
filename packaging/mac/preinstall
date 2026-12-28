@@ -1,0 +1,5 @@
+#!/bin/bash
+# Before a new version is copied: stop the one that's running, and take its files away.
+launchctl bootout system/com.roonweb.connector 2>/dev/null
+rm -rf /usr/local/lib/roon-web
+exit 0

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.roonweb.connector</string>
+  <key>UserName</key><string>_roonweb</string>
+  <key>GroupName</key><string>_roonweb</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/lib/roon-web/node/bin/node</string>
+    <string>/usr/local/lib/roon-web/launch.js</string>
+    <string>--service</string>
+    <string>--log</string>
+    <string>--data</string>
+    <string>/Library/Application Support/Roon Web</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>Umask</key><integer>63</integer>
+</dict>
+</plist>

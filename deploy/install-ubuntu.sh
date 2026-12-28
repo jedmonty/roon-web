@@ -18,6 +18,10 @@ ENV_FILE=/etc/roon-web.env
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CODE=(server.js history.js deeproon.js lib features package.json package-lock.json .npmrc public node-roon-api-master deploy)
 
+# A download from the releases page brings its own Node.js and packages: nothing else is needed then.
+BUNDLED=0
+if [[ -x "$SRC_DIR/node/bin/node" && -d "$SRC_DIR/node_modules" ]]; then BUNDLED=1; CODE+=(node node_modules); fi
+
 say()  { printf '\033[1;35m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31mxx\033[0m %s\n' "$*" >&2; exit 1; }
@@ -38,6 +42,7 @@ fi
 # --- Node.js -------------------------------------------------------------------
 # Pick the node binary the service will run. NODE_BIN=/path/to/node overrides
 # the search (sudo doesn't see Node installed per-user, e.g. with nvm).
+if [[ $BUNDLED -eq 1 ]]; then NODE_BIN="$SRC_DIR/node/bin/node"; fi
 major_of() { "$1" -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; }
 NODE_BIN="${NODE_BIN:-$(command -v node || true)}"
 if [[ -z "$NODE_BIN" ]]; then
@@ -51,7 +56,7 @@ NODE_MAJOR="$(major_of "$NODE_BIN")"
 say "Using Node.js $("$NODE_BIN" -v) at $NODE_BIN"
 
 # A newer Node in the invoking user's own setup (nvm etc.) isn't visible to sudo.
-if [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != root ]]; then
+if [[ $BUNDLED -eq 0 && -n "${SUDO_USER:-}" && "$SUDO_USER" != root ]]; then
   USER_NODE="$(sudo -u "$SUDO_USER" -i bash -ic 'command -v node' 2>/dev/null | tail -n1 || true)"
   if [[ -n "$USER_NODE" && "$USER_NODE" != "$NODE_BIN" ]]; then
     USER_MAJOR="$(major_of "$USER_NODE")"
@@ -69,9 +74,11 @@ if [[ "$NODE_MAJOR" -lt 22 ]]; then
   warn "Node.js $("$NODE_BIN" -v) is older than 22. Roon Web may start on it, but Deep Roon (history, bios, formats, waveform, signal path) needs Node.js 22 or later: install it system-wide (see the README) and run this again."
 fi
 # npm from the same installation as that node.
-NPM_BIN="$(dirname "$NODE_BIN")/npm"
-[[ -x "$NPM_BIN" ]] || NPM_BIN="$(command -v npm || true)"
-[[ -n "$NPM_BIN" ]] || die "Can't find npm next to $NODE_BIN."
+if [[ $BUNDLED -eq 0 ]]; then
+  NPM_BIN="$(dirname "$NODE_BIN")/npm"
+  [[ -x "$NPM_BIN" ]] || NPM_BIN="$(command -v npm || true)"
+  [[ -n "$NPM_BIN" ]] || die "Can't find npm next to $NODE_BIN."
+fi
 
 # --- service user --------------------------------------------------------------
 if ! id "$SVC_USER" >/dev/null 2>&1; then
@@ -83,7 +90,7 @@ chown "$SVC_USER:$SVC_USER" "$HOME_DIR"
 
 # The service user must be able to run that node (a node inside someone's home
 # folder usually isn't reachable for other users).
-if ! sudo -u "$SVC_USER" "$NODE_BIN" -v >/dev/null 2>&1; then
+if [[ $BUNDLED -eq 0 ]] && ! sudo -u "$SVC_USER" "$NODE_BIN" -v >/dev/null 2>&1; then
   die "The '$SVC_USER' user can't run $NODE_BIN (it's probably inside a home folder, e.g. installed with nvm). Install Node.js 22+ system-wide and run this again."
 fi
 
@@ -114,8 +121,13 @@ sudo -u "$SVC_USER" bash -c 'umask 077; app=$1 home=$2; shift 2
     chmod -R go-rwx "$f"
   done' _ "$APP_DIR" "$HOME_DIR" "${CODE[@]}"
 
-say "Installing dependencies (needs internet access)"
-sudo -u "$SVC_USER" -H env PATH="$(dirname "$NODE_BIN"):/usr/bin:/bin" bash -c "cd '$APP_DIR' && '$NPM_BIN' ci --omit=dev --no-audit --no-fund"
+if [[ $BUNDLED -eq 1 ]]; then
+  NODE_BIN="$APP_DIR/node/bin/node" # the copy the service runs
+else
+  rm -rf "${APP_DIR:?}/node" # from a download installed before
+  say "Installing dependencies (needs internet access)"
+  sudo -u "$SVC_USER" -H env PATH="$(dirname "$NODE_BIN"):/usr/bin:/bin" bash -c "cd '$APP_DIR' && '$NPM_BIN' ci --omit=dev --no-audit --no-fund"
+fi
 
 # --- settings file -------------------------------------------------------------
 if [[ ! -f "$ENV_FILE" ]]; then

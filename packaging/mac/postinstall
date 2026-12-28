@@ -1,0 +1,29 @@
+#!/bin/bash
+# Roon Web runs as a user of its own, who can't log in and owns nothing but the data folder.
+set -euo pipefail
+NAME=_roonweb
+DATA="/Library/Application Support/Roon Web"
+PLIST=/Library/LaunchDaemons/com.roonweb.connector.plist
+
+if ! dscl . -read "/Users/$NAME" >/dev/null 2>&1; then
+  id=300 # one that's free, both as a user and as a group
+  while dscl . -list /Users UniqueID | awk '{print $2}' | grep -qx "$id" || dscl . -list /Groups PrimaryGroupID | awk '{print $2}' | grep -qx "$id"; do id=$((id + 1)); done
+  dscl . -create "/Groups/$NAME"
+  dscl . -create "/Groups/$NAME" PrimaryGroupID "$id"
+  dscl . -create "/Users/$NAME"
+  dscl . -create "/Users/$NAME" UniqueID "$id"
+  dscl . -create "/Users/$NAME" PrimaryGroupID "$id"
+  dscl . -create "/Users/$NAME" UserShell /usr/bin/false
+  dscl . -create "/Users/$NAME" RealName "Roon Web"
+  dscl . -create "/Users/$NAME" NFSHomeDirectory "$DATA"
+  dscl . -create "/Users/$NAME" IsHidden 1
+fi
+mkdir -p "$DATA"
+chown -R "$NAME:$NAME" "$DATA"
+chmod 700 "$DATA"
+chown root:wheel "$PLIST"
+chmod 644 "$PLIST"
+launchctl bootout system/com.roonweb.connector 2>/dev/null || true
+# The one before may still be ending
+for _ in 1 2 3 4 5; do launchctl bootstrap system "$PLIST" && exit 0; sleep 2; done
+exit 1

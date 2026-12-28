@@ -299,7 +299,7 @@ The connector answers only its own page, and checks every request:
 
 ## Configuration
 
-Where they go, and where the data is, depends on how you installed it. Restart Roon Web after a change.
+Where the settings go, and where the data is, depends on how you installed it. Restart Roon Web after a change.
 
 | Installed with | Settings | Data | Restart |
 |---|---|---|---|

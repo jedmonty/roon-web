@@ -2,7 +2,7 @@
 
 What changed in Roon Web, newest first. Dates are when the change was committed. The version is in `package.json`; the connector shows it in Roon → Settings → Extensions and in `/api/diagnostics`, so you can tell which build a machine runs.
 
-## Unreleased
+## 1.2.1 (2026-12-28)
 
 ### Added
 - **`ROON_HOST`: the Core's address, where it can't be found**, as in a Chromebook's Linux, WSL or over a VPN. Before, only Deep Roon went by it, and Roon Web itself could only search the network.

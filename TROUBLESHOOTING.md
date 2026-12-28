@@ -148,18 +148,45 @@ Symptoms:
 - no bios, reviews, formats, waveform, signal path, DSP presets or favourites filter;
 - genre photos are missing;
 - Daily Mixes and Genres for you are absent;
-- Discover and Folders say they need Deep Roon, and so do *Clear* and moving tracks in the queue;
+- Discover, Folders, the Timeline, the Music map and Listen Later say they need Deep Roon, and so do *Clear* and moving tracks in the queue, the sleep timer, and adding a track to a playlist or removing one;
+- Live Radio lists only your own stations;
 - the sidebar shows **"⚠ Deep Roon isn't working"**.
 
-Click **Why?** in the sidebar, or open `/api/diagnostics` and read `deep_roon`:
+Click **Why?** in the sidebar, or open `/api/diagnostics` and read `deep_roon` (`roon_status` in it is Deep Roon's own report). If the page says only *Not paired with a Roon Core yet*, see [Roon pairing](#roon-pairing) first.
 
 | `deep_roon` shows | Fix |
 |---|---|
 | `enabled_in_roon` isn't `true` / problem says *isn't enabled in Roon* | Roon → Settings → Extensions → **Enable** next to Deep Roon MCP |
-| `warning` about the Node.js version, `tools: 0` or a `tools_error` | Install Node.js 22+ system-wide ([Node.js on Ubuntu](#nodejs-on-ubuntu)), then rerun the installer |
-| `internal_protocol` says Roon was *just updated* or isn't tested yet | Nothing: it tests itself again a few minutes after a Roon update |
-| `internal_protocol` says anything else but `works` | The connector can't reach the Core's port 9332: run it on the Core's machine or open that port on your network |
-| `running: false` | Check `journalctl -u roon-web -g deep-roon`, and that `DEEP_ROON` isn't `off` |
+| `warning` about the Node.js version, or a `tools_error` | Install Node.js 22+ system-wide ([Node.js on Ubuntu](#nodejs-on-ubuntu)), then rerun the installer. With Node.js 22 or later already, restart the connector |
+| `internal_protocol` says the Core *just updated*, or *not tested yet* | Nothing: it tests itself again about 3 minutes after a Roon update |
+| `internal_protocol` says *partly broken* | Look at `self_test`, below it: each test has `ok`, what went wrong (`detail`) and what it `affects`. **If all of them failed**, the connector probably can't reach the Core's port 9332: run it on the Core's machine, or allow that port in the Core's firewall (on your own network only). **If only some did**, a Roon update may have changed something: those features wait for a newer Deep Roon, which comes with an update of Roon Web. Restart the connector to test again |
+| `internal_protocol` says *switched off* | `DEEP_ROON_INTERNAL=off` is set on this machine: remove it and restart the connector |
+| problem says *is turned off* | Remove `DEEP_ROON=off` from the settings and restart the connector |
+| problem says *is not installed* | Run `npm install` again (for the service, rerun the installer) |
+| problem says *exited* or *couldn't start* | The connector starts it again by itself, waiting longer each time (up to a minute). If it goes on, the log says why: `journalctl -u roon-web -g deep-roon` |
+| problem says *didn't answer* | Restart the connector. If it comes back, restart the Core |
+
+**One feature is missing while the rest works.** Some need small additions that Roon Web makes to Deep Roon when it's installed and each time the connector starts. If one doesn't fit the installed Deep Roon, the log has a line starting *Roon Web’s additions:* that names it with `unrecognised`:
+
+| Addition | Without it |
+|---|---|
+| `artist filter` | *Favourites only* on Artists and Composers |
+| `hearts` | Hearts on artists and composers |
+| `listen later artists` | Putting an artist on Listen Later |
+| `earlier queue` | *Played earlier* in the queue |
+| `discover` | Discover |
+| `popularity` | An artist's top tracks by Roon's popularity |
+| `file size` | The *Size* column |
+| `credits` | The Music map's links |
+| `seconds played` | Exact listening times on Home and the Timeline: they're worked out from the tracks' lengths instead |
+| `play details` | *Genres* and *Composers* on the Timeline |
+| `radio filters` | Local and popular stations in Live Radio |
+| `influences`, `band members` | Those lines on the Music map; *Influenced by* on artist pages |
+| `long playlists` | Details for a playlist's tracks after the first 300 |
+
+Roon Web is made for one exact version of Deep Roon (in its `package.json`), so run `npm install` after every update and don't update Deep Roon by itself, also when the Settings page says a newer one is out: it comes with a newer Roon Web.
+
+**Slow, or failing now and then, with another Deep Roon in use** (in Claude Desktop, for example): Roon keeps one connection for both, so they take turns. See [How it fits together](README.md#how-it-fits-together).
 
 Deep Roon has no network port of its own (the connector talks to it directly), so ask through the connector, from the connector machine:
 
@@ -167,7 +194,7 @@ Deep Roon has no network port of its own (the connector talks to it directly), s
 curl -s http://localhost:3000/api/diagnostics
 ```
 
-Deep Roon ends when the connector does, even after a hard kill. One left running by a Roon Web from before this change still holds port 3101, where any program on the machine can use it; the connector's log says so at start (*An older Deep Roon is still running on port 3101*). End that `node … deep-roon-mcp.js` process: Task Manager on Windows, `pkill -f deep-roon-mcp` on Linux (the connector starts its own again within seconds).
+Deep Roon ends when the connector does, even after a hard kill. One left running by a Roon Web from before this change still holds port 3101, where any program on the machine can use it; the connector's log says so at start (*An older Deep Roon is still running on port 3101*). To end it, end that `node … deep-roon-mcp.js` process: Task Manager on Windows, `sudo pkill -f deep-roon-mcp` on Linux (the connector starts its own again within seconds).
 
 ---
 
@@ -213,7 +240,7 @@ Reload the page; if that doesn't help, hard refresh with <kbd>Ctrl</kbd>+<kbd>Sh
 
 - **Music keeps going after the queue ends, with Auto radio off.** That's a **radio session**, started by *Start Radio* on a track, album or artist (in Roon Web or Roon). A session keeps choosing tracks whatever the switch says; that only decides what happens when a normal queue runs out. Use **Play now** on something else, or pause, to end it. (*Auto radio*, beside the volume control, is the setting Roon's own app calls *Roon Radio*.)
 - **Signal path says "Start playback in this zone to see it".** Roon only reports the signal path while audio is playing. After that it stays shown while paused on the same track.
-- **The DSP popup says Deep Roon is running read-only.** Older versions could pick up a Deep Roon left on port 3101 by an earlier Roon Web (started read-only); the connector now always starts its own. Restart Roon Web, and end any leftover `deep-roon-mcp` node process the log mentions (see [Deep Roon features missing](#deep-roon-features-missing)). `/api/diagnostics` shows `dsp_presets_available: true` once it's right.
+- **The DSP popup says Deep Roon is running read-only.** Deep Roon is offering only some of its tools. Roon Web always turns its read-only mode off, so look for `DEEP_ROON_TOOLS` or `DEEP_ROON_ESSENTIALS` in the machine's settings (they cut it down to a few tools, and many other features go too): remove it and restart the connector. `/api/diagnostics` shows `dsp_presets_available: true` once it's right.
 - **The DSP popup has no presets.** Presets are saved in Roon (the zone's DSP Engine, *Presets* menu); Roon Web only lists and loads them. A ticked preset marked *edited* has been changed in Roon since it was loaded; loading it again resets those changes.
 - **An artist's page says "Loading artist info…" for a while.** Deep Roon answers one request at a time; for about a minute after the connector starts it's also counting plays (pages go first, but a request can still wait a second or two). If it never arrives, check Deep Roon in `/api/diagnostics`. "Roon has no biography for this artist" means Roon itself has none; Appearances and Similar artists still show if Roon has them.
 - **The seek bar is a plain line instead of a waveform.** Roon hasn't analysed that track yet: local files once analysed, streams after their first play. Roon Web checks again while it plays.

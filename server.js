@@ -24,6 +24,7 @@ const deep = require("./deeproon");
 const { ROOT, PORT, TLS, PUBLIC_URL, VERSION, state, broadcast, statusPayload } = require("./lib/context");
 const { flushAll } = require("./lib/json-store");
 const live = require("./lib/live");
+const { findCore } = require("./lib/roon-host");
 const { staticFiles } = require("./lib/static-files");
 const { inSession, restoreAndReload } = require("./lib/browse");
 
@@ -187,7 +188,7 @@ function startServer() {
   server.listen(PORT, () => {
     deep.start();
     deep.checkForOldInstance(); // one left on a local port by an older version: say so
-    roon.start_discovery();
+    findCore(roon);
     images.pruneThumbs().catch(() => {});
     // Every 10 minutes; until Roon's history has been read once (Deep Roon still starting, say), every 30 s
     // (and the composers' plays, once the plays have been counted afresh)

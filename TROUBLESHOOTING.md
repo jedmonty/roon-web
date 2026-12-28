@@ -90,6 +90,26 @@ Roon Web opens on its own computer but not on a phone or tablet, or it doesn't f
   If you once refused it, Windows also has a rule that blocks Node.js, and that one wins: delete it in *Windows Defender Firewall with Advanced Security* → *Inbound Rules*.
 - **Mac:** the installed Roon Web needs no permission to find the Core. When you start it by hand, allow it in System Settings → Privacy & Security → **Local Network** (the entry may be called *node* or *Terminal*). If the firewall is on (System Settings → Network → Firewall), allow incoming connections for *node* under *Options*. Then restart Roon Web.
 - **Linux:** the installer opens the port in `ufw`. When you start it by hand: `sudo ufw allow 3000/tcp`.
+- **Somewhere the Core can't be found from** (a Chromebook's Linux, WSL, another network over a VPN): set `ROON_HOST` to the Core's address, as below.
+
+### On a Chromebook
+
+ChromeOS keeps its Linux on a small network of its own. Roon Web can reach your home network from there, but can't search it for the Core, and nothing on your network can reach Roon Web. So tell each where the other is. You need two addresses: the Core's (in Roon, on the Core's own computer, or in your router's list of devices) and the Chromebook's (Settings → Network → your Wi-Fi; not the `100.115.…` address that Linux shows).
+
+1. Install the Linux download as usual, then add both to the settings, with your own addresses:
+
+   ```bash
+   printf 'ROON_HOST=192.168.1.10\nPUBLIC_URL=http://192.168.1.20:3000\n' | sudo tee -a /etc/roon-web.env
+   ```
+
+   ```bash
+   sudo systemctl restart roon-web
+   ```
+
+2. Enable **Roon Web** and **Deep Roon MCP** in Roon → Settings → Extensions. On the Chromebook itself, Roon Web is now at `http://localhost:3000`.
+3. For your phone and other devices, let them in: ChromeOS Settings → About ChromeOS → Linux development environment → **Port forwarding** → *Add*, port `3000`, TCP. They open it at the Chromebook's address, the one in `PUBLIC_URL`.
+
+It only runs while the Chromebook is on and its Linux is started (opening the Terminal starts it), and port forwarding may have to be switched on again after a restart. A computer that's always on is a better home for it. If an address changes, change it here too: a fixed address for both in your router saves that.
 
 ---
 
@@ -150,7 +170,7 @@ Then remove its now-inactive entry in Roon → Settings → Extensions.
 ## Roon pairing
 
 - **Roon Web doesn't appear in Settings → Extensions:**
-  - The connector must be on the same network as the Core.
+  - The connector must be on the same network as the Core. If it can reach the Core but not find it, set [`ROON_HOST`](README.md#configuration) to the Core's address.
   - The firewall must allow its outgoing connections to the Core (UDP 9003 to discover it, TCP 9100–9339 to connect).
   - Restart the connector and wait a few seconds.
 - **Two entries each for Roon Web / Deep Roon MCP:** each machine that has run the connector registers its own. Enable the ones for the machine that's running now, and remove the inactive ones.

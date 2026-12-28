@@ -139,6 +139,9 @@ if [[ ! -f "$ENV_FILE" ]]; then
 # Web and API port
 #PORT=3000
 #
+# The Roon Core's address, if it isn't found by itself (a Chromebook's Linux, WSL, a VPN)
+#ROON_HOST=192.168.1.10
+#
 # Extra names on your network you open this connector's page by (its IP
 # addresses, localhost and this machine's name always work).
 #ALLOWED_HOSTS=roon.lan

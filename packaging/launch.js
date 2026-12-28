@@ -17,6 +17,12 @@ const SETTINGS = `# Roon Web's settings. Take away the # in front of a line to u
 # Web and API port
 #PORT=3000
 #
+# The Roon Core's address, if it isn't found by itself (a Chromebook's Linux, WSL, a VPN)
+#ROON_HOST=192.168.1.10
+#
+# The address you open Roon Web by, if that isn't this computer's own
+#PUBLIC_URL=http://192.168.1.20:3000
+#
 # Extra names on your network you open Roon Web by (its IP addresses, localhost and this machine's name always work)
 #ALLOWED_HOSTS=roon.lan
 #

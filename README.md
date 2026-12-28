@@ -90,6 +90,8 @@ It becomes a service that starts with the machine: see [Looking after it on Linu
 
 To run it without installing: `sh roon-web/start.sh`.
 
+In a Chromebook's Linux it needs [two settings more](TROUBLESHOOTING.md#on-a-chromebook).
+
 ### Docker
 
 On Linux (a NAS, for instance), where a container can be on the host's own network. It has to be, to find the Core:
@@ -315,6 +317,7 @@ The log is `roon-web.log` in the data folder on Windows and Mac, and `journalctl
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `3000` | Web and API port |
+| `ROON_HOST` | found by itself | The Core's address, such as `192.168.1.10`, if Roon Web and Deep Roon can't find it on their own: [on a Chromebook](TROUBLESHOOTING.md#on-a-chromebook), in WSL, over a VPN |
 | `PUBLIC_URL` | detected | Address shown in Roon's Extensions screen, if the one found isn't the one you use |
 | `TLS_CERT`, `TLS_KEY` | – | Serve over HTTPS (paths to PEM files), which browsers want before they [install Roon Web as an app](FEATURES.md#browsing) |
 | `ALLOWED_HOSTS` | – | Extra names (comma-separated) you open the connector's own page by, e.g. `roon.lan`; `.example.lan` covers its subdomains. Its IP addresses, `localhost`, the machine's name (and `name.local`) and `PUBLIC_URL`'s host always work. See [Can't open Roon Web at this address](TROUBLESHOOTING.md#cant-open-roon-web-at-this-address) |

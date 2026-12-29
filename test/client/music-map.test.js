@@ -112,6 +112,42 @@ test("the wheel zooms around the pointer, dragging moves it and chooses nothing,
   assert.deepEqual(M(c, "[MusicMap.z.k, MusicMap.z.x]"), [14, 248], "not beyond the map, nor in for ever");
 });
 
+test("dragged past its edge it comes back at once, and a zoom while it's held stays", async (t) => {
+  const c = await open(t, () => ready());
+  await c.until(() => c.$(".mmap canvas"));
+  const z = () => JSON.parse(c.run("JSON.stringify(MusicMap.z)"));
+  c.run("moveMap({ k: 4, x: 0, y: 0 })");
+  send(c, "pointerdown", [300, 300]); send(c, "pointermove", [300, 5000]);
+  const top = z().y;
+  assert.equal(top, M(c, "MusicMap.data.box.y0"));
+  send(c, "pointermove", [300, 4980]);
+  assert.ok(Math.abs(z().y - top - 5) < 1e-6, "20 pixels back is 20 pixels on the map");
+  c.run(`mapCanvas().dispatchEvent(new WheelEvent("wheel", { deltaY: -200, clientX: 300, clientY: 300, bubbles: true, cancelable: true }))`);
+  const { k } = z();
+  assert.ok(k > 4);
+  send(c, "pointermove", [300, 4978]);
+  assert.equal(z().k, k);
+  send(c, "pointerup", [300, 4978]);
+});
+
+test("two fingers on a trackpad move it, their pinch and a mouse's wheel zoom", async (t) => {
+  const c = await open(t, () => ready());
+  await c.until(() => c.$(".mmap canvas"));
+  const z = () => JSON.parse(c.run("JSON.stringify(MusicMap.z)"));
+  const wheel = (o, ticks, at) => c.run(`(() => { const e = new WheelEvent("wheel", { clientX: 300, clientY: 300, bubbles: true, cancelable: true, ...${JSON.stringify(o)} });
+    Object.defineProperties(e, { wheelDeltaY: { value: ${ticks} }, timeStamp: { value: ${at} } }); mapCanvas().dispatchEvent(e); })()`);
+  c.run("moveMap({ k: 4, x: 0, y: 0 })");
+  wheel({ deltaY: 12 }, -36, 1000);
+  assert.deepEqual(z(), { k: 4, x: 0, y: 3 });
+  wheel({ deltaY: -40 }, 120, 1016);
+  assert.deepEqual(z(), { k: 4, x: 0, y: -7 }, "still the trackpad, though it's as far as a wheel's step");
+  wheel({ deltaY: -10, ctrlKey: true }, 30, 1032);
+  const { k } = z();
+  assert.ok(k > 4);
+  wheel({ deltaY: -100 }, 120, 3000);
+  assert.ok(z().k > k);
+});
+
 test("a newer map takes the old one's place, with what was chosen still chosen", async (t) => {
   let r = ready();
   const c = await open(t, () => r);

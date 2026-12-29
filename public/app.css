@@ -2129,7 +2129,7 @@ body.np-ambient .player { opacity: .35; filter: saturate(.4); }
 .page.map-page { height: 100%; min-height: 440px; display: flex; flex-direction: column; padding-bottom: 16px; }
 .map-page .home-tools .lib-filter { width: 220px; height: 38px; margin: 0; flex: 0 1 auto; }
 .mmap { position: relative; flex: 1; min-height: 280px; margin-top: 8px; overflow: hidden; border-radius: var(--r); }
-.mmap > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; border-radius: var(--r); }
+.mmap > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; border-radius: var(--r); }
 .mmap.dragging > canvas { cursor: grabbing !important; }
 .mmap > canvas:focus-visible { outline-offset: -2px; }
 .mmap > .empty { position: absolute; inset: 0; display: grid; place-items: center; }

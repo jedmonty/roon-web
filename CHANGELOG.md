@@ -2,6 +2,14 @@
 
 What changed in Roon Web, newest first. Dates are when the change was committed. The version is in `package.json`; the connector shows it in Roon → Settings → Extensions and in `/api/diagnostics`, so you can tell which build a machine runs.
 
+## Unreleased
+
+### Changed
+- **Two fingers on a trackpad move the Music map**, up and down as well as sideways; pinch to zoom. Before, up and down zoomed. A mouse's wheel still zooms.
+
+### Fixed
+- **The Music map no longer sticks when you move it**: dragged past its edge, it moves again as soon as you turn back. A zoom while you're dragging stays, and dragging works when text on the page is selected.
+
 ## 1.2.2 (2026-12-28)
 
 ### Changed

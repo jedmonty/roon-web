@@ -773,15 +773,25 @@ function setMapBy(by) {
 
 /* ---------- the pointer and the keys ---------- */
 
+// A mouse's wheel turns in steps (120 each), or in lines; a Mac's mouse in fractions of a pixel, its trackpad in whole ones
+function fromTrackpad(e) {
+  if (e.deltaMode !== 0 || (/Mac/.test(navigator.platform) && !Number.isInteger(e.deltaY))) return false;
+  return !!((e.wheelDeltaX || 0) % 120 || (e.wheelDeltaY || 0) % 120);
+}
 function watchMap(el) {
   const M = MusicMap, canvas = el.querySelector("canvas"), spot = (e) => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   if (M.watch) M.watch.disconnect();
   M.watch = new ResizeObserver(() => { if (el.isConnected) sizeMap(); else M.watch.disconnect(); });
   M.watch.observe(el);
+  // A mouse's wheel zooms; two fingers on a trackpad move it, and their pinch (which comes with Ctrl) zooms
+  let pad = false, turned = -1e9;
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     if (!M.z) return;
+    pad = (pad && e.timeStamp - turned < 200) || fromTrackpad(e);
+    turned = e.timeStamp;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? M.h : 1, dx = e.deltaX * unit, dy = e.deltaY * unit;
+    if (!e.ctrlKey && pad) return moveMap({ ...M.z, x: M.z.x + dx / M.z.k, y: M.z.y + dy / M.z.k });
     if (!e.ctrlKey && Math.abs(dx) > Math.abs(dy)) return moveMap({ ...M.z, x: M.z.x + dx / M.z.k, y: M.z.y });
     zoomMap(Math.max(.5, Math.min(2, Math.exp(-dy * (e.ctrlKey ? ZOOM.pinch : ZOOM.wheel)))), ...spot(e));
   }, { passive: false });
@@ -792,7 +802,7 @@ function watchMap(el) {
     const p = [...pts.values()], moved = !!(grip && grip.moved);
     if (!p.length) return null;
     const [a, b = a] = p;
-    return { mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], apart: p.length > 1 ? Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 : 0, z: { ...M.z }, moved };
+    return { mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], apart: p.length > 1 ? Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 : 0, moved };
   };
   canvas.addEventListener("pointerdown", (e) => {
     if (!M.z || (e.pointerType === "mouse" && e.button !== 0)) return;
@@ -806,13 +816,15 @@ function watchMap(el) {
       const now = hold();
       if (!grip.moved && !grip.apart && Math.hypot(now.mid[0] - grip.mid[0], now.mid[1] - grip.mid[1]) < ZOOM.drag) return;
       if (!grip.moved) {
-        grip.moved = true;
+        grip.moved = now.moved = true;
         try { canvas.setPointerCapture(e.pointerId); } catch { /* (gone already) */ }
         el.classList.add("dragging");
         pointAt(-1);
       }
-      const k = keepMap({ ...grip.z, k: grip.z.k * (grip.apart ? now.apart / grip.apart : 1) }).k;
-      moveMap({ k, x: grip.z.x + (grip.mid[0] - M.w / 2) / grip.z.k - (now.mid[0] - M.w / 2) / k, y: grip.z.y + (grip.mid[1] - M.h / 2) / grip.z.k - (now.mid[1] - M.h / 2) / k });
+      // From where it is now, not from where the drag began: so turning back at an edge moves it at once, and a zoom meanwhile stays
+      const z = M.z, k = keepMap({ ...z, k: z.k * (grip.apart ? now.apart / grip.apart : 1) }).k;
+      moveMap({ k, x: z.x + (grip.mid[0] - M.w / 2) / z.k - (now.mid[0] - M.w / 2) / k, y: z.y + (grip.mid[1] - M.h / 2) / z.k - (now.mid[1] - M.h / 2) / k });
+      grip = now;
       return;
     }
     if (e.pointerType !== "touch") { const [x, y] = spot(e); pointAt(mapDotAt(x, y), [x, y]); }
@@ -825,6 +837,7 @@ function watchMap(el) {
   };
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("dragstart", (e) => e.preventDefault()); // (with text on the page selected, the browser would drag that)
   canvas.addEventListener("pointerleave", () => { pointAt(-1); if (!grip || !grip.moved) { pts.clear(); grip = null; } });
   canvas.addEventListener("dblclick", (e) => { const i = mapDotAt(...spot(e)); if (i >= 0) openMapDot(i); });
   canvas.addEventListener("keydown", (e) => {

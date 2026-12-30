@@ -57,6 +57,7 @@ function renderSettings(page) {
   if (!$("#setVersions")) {
     view.innerHTML = `<div class="page wide settings"><h1 class="page-title">Settings</h1>
       <h2 class="section-title">Versions</h2><div id="setVersions"></div>${choicesHTML()}</div>`;
+    loadVolPresets(); // volume-presets.js
   }
   showChoices();
   patch($("#setVersions"), `${page.data ? versionsHTML(page.data, page.updates) : page.error ? `<p class="page-sub">Couldn’t read the versions: ${esc(page.error)}</p>` : '<div class="spinner"></div>'}`);

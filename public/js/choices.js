@@ -118,6 +118,7 @@ function choicesHTML() {
   return `<h2 class="section-title" id="set-shared">For every device</h2>
     <p class="set-intro">Kept by Roon Web itself, so the same in all your browsers.</p>
     <div class="set-shared">${SHARED.map((c) => choiceRowHTML(c, "set-shared")).join("")}</div>
+    ${volPresetsHTML()}
     <h2 class="section-title">Your choices</h2>
     <p class="set-intro">Remembered in this browser. Your other devices keep their own.</p>
     <div class="choice-groups">${CHOICES.map((g, i) =>

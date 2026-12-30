@@ -8,6 +8,7 @@ const { state, broadcast } = require("../lib/context");
 const { requireCore, wrap, HttpError, needDeep, zoneOf, outputOf } = require("../lib/http");
 const { cb2p } = require("../lib/browse");
 const { undoable } = require("./undo");
+const { ladderOf } = require("../lib/volume-ladders");
 
 const router = express.Router();
 
@@ -83,6 +84,7 @@ function dspView(zone, r) {
     on: !!row.dsp_on, preset: row.preset || null, modified: !!row.preset_modified,
     presets: Array.isArray(row.presets) ? row.presets : [],
     parts: (row.parts || []).map(dspPartView),
+    ...((ladderOf(zone) || {}).on ? { by_volume: true } : {}), // (volume-presets.js)
   };
 }
 // Every open tab checks its zone's DSP once a minute (changes made in Roon's
@@ -90,7 +92,10 @@ function dspView(zone, r) {
 // however many tabs are open, Deep Roon is asked at most twice a minute; when
 // the answer changes, every tab is told at once.
 const DSP_TTL = 30000;
-const readDsp = (zone) => deep.cached(`dsp:${zone.zone_id}`, DSP_TTL, async () => dspView(zone, await deep.call("roon_dsp", { zone: zone.display_name })));
+function readDsp(zone, afresh = false) {
+  if (afresh) deep.cache.delete(`dsp:${zone.zone_id}`);
+  return deep.cached(`dsp:${zone.zone_id}`, DSP_TTL, async () => dspView(zone, await deep.call("roon_dsp", { zone: zone.display_name })));
+}
 const dspSent = new Map(); // zone_id -> the last answer (JSON) tabs were given
 function shareDsp(view) {
   const s = JSON.stringify(view);
@@ -99,6 +104,12 @@ function shareDsp(view) {
   if (before !== undefined && before !== s) broadcast({ type: "dsp", zone_id: view.zone_id, dsp: view });
   return view;
 }
+// what: { preset } or { enabled, part }. Other tabs showing this zone are told straight away
+async function changeDsp(zone, what) {
+  const done = await deep.call("roon_dsp_set", { zone: zone.display_name, ...what });
+  return { ...await refreshDsp(zone), changed: done.ok !== false, note: done.note || null };
+}
+const refreshDsp = async (zone) => shareDsp(await readDsp(zone, true));
 router.get("/api/dsp", requireCore, wrap(async (req, res) => {
   const zone = zoneOf(req.query.zone_id);
   if (!deep.ready) return res.json({ zone_id: zone.zone_id, available: false, reason: "DSP presets need Deep Roon, which isn’t running" });
@@ -109,7 +120,7 @@ router.post("/api/dsp", requireCore, wrap(async (req, res) => {
   const b = req.body || {};
   const zone = zoneOf(b.zone_id);
   needDeep("DSP presets need");
-  const args = { zone: zone.display_name };
+  const args = {};
   if (typeof b.preset === "string" && b.preset.trim()) args.preset = b.preset.trim().slice(0, 200);
   else if (typeof b.enabled === "boolean") {
     args.enabled = b.enabled;
@@ -119,11 +130,7 @@ router.post("/api/dsp", requireCore, wrap(async (req, res) => {
       args.part = b.part.trim().slice(0, 100);
     }
   } else return res.status(400).json({ error: "Give a preset name or enabled: true/false" });
-  const done = await deep.call("roon_dsp_set", args);
-  deep.cache.delete(`dsp:${zone.zone_id}`);
-  const view = await readDsp(zone);
-  shareDsp(view); // other tabs showing this zone update straight away
-  res.json({ ...view, changed: done.ok !== false, note: done.note || null });
+  res.json(await changeDsp(zone, args));
 }));
 
-module.exports = { router, dspView };
+module.exports = { router, dspView, readDsp, refreshDsp, changeDsp };

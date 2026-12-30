@@ -2,6 +2,11 @@
 
 What changed in Roon Web, newest first. Dates are when the change was committed. The version is in `package.json`; the connector shows it in Roon → Settings → Extensions and in `/api/diagnostics`, so you can tell which build a machine runs.
 
+## Unreleased
+
+### Added
+- **DSP presets by volume**: Roon Web can load another of a zone's DSP presets as its volume changes, in up to eight steps, for more bass the softer you play (equal loudness). Off until you turn it on for a zone, under *Settings → DSP presets by volume*. [LOUDNESS.md](LOUDNESS.md) has the presets to make in Roon.
+
 ## 1.2.3 (2026-12-30)
 
 ### Changed

@@ -303,8 +303,9 @@ function dspPanelHTML(z, d, busy) {
     !d.on && d.presets.length ? "Loading a preset turns DSP on in Roon if the preset has it on." : "",
     d.grouped ? `Grouped zone: this is ${esc(d.output || "the first output")}’s DSP.` : "",
   ].filter(Boolean).map((t) => `<div class="dsp-note">${t}</div>`).join("");
+  const ladder = d.grouped ? "" : `<button class="menu-item dsp-toggle" data-dsp-by-volume="1"><span>Change with the volume …</span><span class="dsp-pill${d.by_volume ? " on" : ""}">${d.by_volume ? "On" : "Off"}</span></button>`;
   // (The two sit side by side in a wide window: app.css)
-  return `${head}<div class="dsp-cols"><div>${toggle}${presets}</div>${dspPartsHTML(d, dis)}</div>${notes}`;
+  return `${head}<div class="dsp-cols"><div>${toggle}${presets}${ladder}</div>${dspPartsHTML(d, dis)}</div>${notes}`;
 }
 function refreshDspPanel(z, busy) {
   if (S.pop && S.pop.kind === "dsp" && zone() === z && patch(popEl, dspPanelHTML(z, Player.dsp[z.zone_id], busy))) positionPopover(S.pop.anchor);
@@ -316,6 +317,7 @@ function openDsp(anchor) {
     onPick: async (btn) => {
       const d = Player.dsp[z.zone_id];
       if (!d || !d.available || btn.disabled) return;
+      if (btn.dataset.dspByVolume) { closePopover(true); return openVolPresets(); }
       let body;
       const part = btn.dataset.dspPart && d.parts.find((p) => p.part === btn.dataset.dspPart);
       if (part) body = { zone_id: z.zone_id, part: part.part, enabled: !part.on };

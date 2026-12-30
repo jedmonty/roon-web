@@ -272,6 +272,21 @@ svg { display: block; flex: none; }
 .choice select { border-right: 12px solid transparent; } /* room beside the arrow */
 .choice select option { background: var(--raise); color: var(--text); }
 .set-btn:hover { background: var(--line); }
+/* DSP presets by volume */
+.vol-ladder { padding: 12px 0; border-top: 1px solid var(--line); }
+.vol-ladder ol { list-style: none; margin: 0 0 12px; padding: 0; }
+.vol-step { display: flex; align-items: center; gap: 12px; padding: 4px 8px; border-radius: 22px; }
+.vol-step.now { box-shadow: inset 0 0 0 1px var(--accent); }
+.vol-step-n { flex: 0 0 1ch; color: var(--muted); }
+.vol-step select { flex: 1 1 0; min-width: 0; max-width: 340px; font: inherit; font-size: 14px; color: var(--text); background: var(--card); border: 0; border-right: 12px solid transparent; border-radius: 19px; height: 38px; padding: 0 14px; cursor: pointer; }
+.vol-step select option { background: var(--raise); color: var(--text); }
+.vol-ladder .actions-row { margin-bottom: 12px; }
+@media (max-width: 760px) { /* the room is for the preset's name */
+  .vol-step { gap: 8px; padding: 4px 6px; }
+  .vol-step .num-field { gap: 4px; padding: 0 10px; }
+  .vol-step .num-field span:first-child { display: none; }
+  .vol-step .num-field input { width: 48px; }
+}
 .set-btn[disabled] { opacity: .4; pointer-events: none; }
 
 /* buttons */

@@ -45,6 +45,7 @@ const composerPlays = require("./features/composer-plays");
 const hearts = require("./features/hearts");
 const folders = require("./features/folders");
 const transport = require("./features/transport");
+const volumePresets = require("./features/volume-presets");
 const rooms = require("./features/rooms");
 const mixes = require("./features/mixes");
 const listening = require("./features/listening");
@@ -66,11 +67,12 @@ const { history, HISTORY_NOTIFY } = historyPages;
 // ---------------------------------------------------------------------------
 
 // Each zone update: history records plays, Now Playing looks up formats,
-// waveforms and artist photos.
+// waveforms and artist photos, and the DSP preset can follow the volume.
 const observeZone = (z) => {
   state.zones.set(z.zone_id, z);
   history.observeZone(z);
   nowPlaying.watchZone(z);
+  volumePresets.observeZone(z);
 };
 // Roon's word about the zones: all of them once paired, then what changes.
 function zonesChanged(cmd, data) {
@@ -88,6 +90,7 @@ function zonesChanged(cmd, data) {
       live.dropQueue(id);
       state.zones.delete(id);
       history.forgetZone(id);
+      volumePresets.forgetZone(id);
     }
     if (changed.length || removed.length) tellZones();
     if (data.zones_seek_changed) {
@@ -158,7 +161,7 @@ app.use(compression());
 app.use(express.json({ limit: "1mb" })); // (Play From Here in a long playlist, sorted by a column, sends every later track)
 app.use(external.page);
 app.use(staticFiles(path.join(ROOT, "public")));
-for (const f of [system, external, browse, search, images, historyPages, genres, nowPlaying, outsideImages, albumPictures, deepPages, extras, library, hearts, folders, transport, rooms, queue, queueEarlier, undo, playlists, mixes, listening, timeline, radio, later, discover, lyrics, musicMap]) {
+for (const f of [system, external, browse, search, images, historyPages, genres, nowPlaying, outsideImages, albumPictures, deepPages, extras, library, hearts, folders, transport, volumePresets, rooms, queue, queueEarlier, undo, playlists, mixes, listening, timeline, radio, later, discover, lyrics, musicMap]) {
   app.use(f.router);
 }
 app.use("/api", (req, res) => res.status(404).json({ error: "The connector has nothing at this address" }));

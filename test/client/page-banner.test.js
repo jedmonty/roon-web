@@ -493,7 +493,7 @@ test("a compilation with many photos shows its own cover every fifth time only, 
   c.run(room(500, 1200));
   c.run("cur().mosaic = null");
   assert.equal(await covers(10), "mmmmCmmmmC", "in a narrow space");
-  assert.ok(tiles(c).length > 1);
+  assert.ok(box(c).querySelectorAll(".photo-mosaic > *").length > 1); // (Roon's photos of its artists are buttons, the others links)
   c.run("cur().photos = cur().photos.slice(0, 6); cur().mosaic = null");
   assert.equal(await covers(2), "CC", "with few photos it's in each");
 });

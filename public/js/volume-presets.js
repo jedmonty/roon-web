@@ -7,7 +7,12 @@ const VolPresets = {
   zoneId: null, // the zone being set up
   data: null,   // the connector's answer for it
   busy: false,
+  devices: "",  // that zone's, as they were when it was asked for
+  asked: 0,     // counts the questions: only the last one's answer is shown
+  again: null,  // the timer that asks again after an error
 };
+const volDevices = (id) => ((S.zones.get(id) || {}).outputs || []).map((o) => o.output_id).join();
+const volZonesHTML = () => zonesByName().map((z) => `<option value="${esc(z.zone_id)}"${z.zone_id === VolPresets.zoneId ? " selected" : ""}>${esc(z.display_name)}</option>`).join("") || "<option>No zones</option>";
 const volUnit = (v) => (v && v.type === "db" ? "dB" : "");
 const volPresetsHTML = () => `<h2 class="section-title" id="set-ladder">DSP presets by volume</h2>
     <p class="set-intro">Roon Web can load another DSP preset as a zone’s volume changes: for more bass the softer it plays, say. Make the presets in Roon first (the zone’s DSP Engine). The music pauses for a moment each time one is loaded.</p>
@@ -33,11 +38,11 @@ function volStepsHTML(d) {
 function drawVolPresets() {
   const el = $("#volPresets"), d = VolPresets.data;
   if (!el) return;
-  const zones = zonesByName(), on = !!(d && d.on);
+  const on = !!(d && d.on);
   const pick = `<div class="choice"><div class="choice-name"><span id="vp-zone">Zone</span></div>
-    <select data-vol-zone aria-labelledby="set-ladder vp-zone">${zones.length ? zones.map((z) => `<option value="${esc(z.zone_id)}"${z.zone_id === VolPresets.zoneId ? " selected" : ""}>${esc(z.display_name)}</option>`).join("") : "<option>No zones</option>"}</select></div>`;
+    <select data-vol-zone aria-labelledby="set-ladder vp-zone">${volZonesHTML()}</select></div>`;
   if (!d || !d.available) {
-    el.innerHTML = `${pick}${!zones.length ? "" : d ? `<p class="set-intro">${esc(d.reason || "")}${on ? " (The steps set up for it are kept.)" : ""}</p>` : '<div class="spinner"></div>'}`;
+    el.innerHTML = `${pick}${!S.zones.size ? "" : d ? `<p class="set-intro">${esc(d.reason || "")}${on ? " (The steps set up for it are kept.)" : ""}</p>` : '<div class="spinner"></div>'}`;
     return;
   }
   const toggle = `<div class="choice"><div class="choice-name"><span id="vp-on">Presets follow the volume</span></div>
@@ -66,20 +71,28 @@ const readVolSteps = () => [...view.querySelectorAll(".vol-step")].map((el) => {
 });
 async function loadVolPresets(zoneId = VolPresets.zoneId) {
   const id = S.zones.has(zoneId) ? zoneId : S.zoneId;
-  Object.assign(VolPresets, { zoneId: id, data: null });
+  const n = ++VolPresets.asked;
+  clearTimeout(VolPresets.again);
+  Object.assign(VolPresets, { zoneId: id, data: null, devices: volDevices(id) });
   drawVolPresets();
   if (!id || !S.zones.has(id)) return;
   let d;
-  try { d = await api(`/api/volume-presets?zone_id=${encodeURIComponent(id)}`); } catch (e) { d = { available: false, reason: e.message }; }
-  if (VolPresets.zoneId !== id) return; // another zone by now
+  try { d = await api(`/api/volume-presets?zone_id=${encodeURIComponent(id)}`); } catch (e) { d = { available: false, reason: e.message, failed: true }; }
+  if (VolPresets.asked !== n) return; // asked again since, perhaps for another zone
+  if (d.failed) VolPresets.again = setTimeout(() => { if ($("#volPresets")) loadVolPresets(); }, 5000); // Deep Roon may still be starting
   VolPresets.data = d;
   drawVolPresets();
 }
-// The zones changed: only the volume shown here moves, so that nothing typed is lost
+// The zones changed (or have only just come, after the page was loaded). While it's the same zone with the same
+// devices, only the volume and the list of zones move, so that nothing typed is lost.
 function volPresetsZones() {
-  if (!$("#volPresets")) return;
-  if (S.zones.has(VolPresets.zoneId) && VolPresets.data) showVolNow();
-  else if (S.zones.size && !VolPresets.busy && (!VolPresets.zoneId || !S.zones.has(VolPresets.zoneId))) loadVolPresets();
+  const list = $("#volPresets [data-vol-zone]");
+  if (!list || VolPresets.busy) return;
+  const id = VolPresets.zoneId;
+  if (!S.zones.has(id) || volDevices(id) !== VolPresets.devices) { loadVolPresets(); return; }
+  patch(list, volZonesHTML());
+  if (list.value !== id) list.value = id;
+  showVolNow();
 }
 async function saveVolPresets(on) {
   const d = VolPresets.data, id = VolPresets.zoneId;
@@ -100,6 +113,7 @@ async function saveVolPresets(on) {
   }
   VolPresets.busy = false;
   box.inert = false;
+  volPresetsZones(); // what changed meanwhile
 }
 
 view.addEventListener("change", (e) => {
@@ -122,5 +136,6 @@ Object.assign(ACTIONS, {
 function openVolPresets() {
   VolPresets.zoneId = S.zoneId;
   openSettings();
+  loadVolPresets(S.zoneId); // (Settings may have been showing already, with another zone)
   $("#set-ladder").scrollIntoView();
 }

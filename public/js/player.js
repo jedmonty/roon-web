@@ -305,7 +305,7 @@ function dspPanelHTML(z, d, busy) {
   ].filter(Boolean).map((t) => `<div class="dsp-note">${t}</div>`).join("");
   const ladder = d.grouped ? "" : `<button class="menu-item dsp-toggle" data-dsp-by-volume="1"><span>Change with the volume …</span><span class="dsp-pill${d.by_volume ? " on" : ""}">${d.by_volume ? "On" : "Off"}</span></button>`;
   // (The two sit side by side in a wide window: app.css)
-  return `${head}<div class="dsp-cols"><div>${toggle}${presets}${ladder}</div>${dspPartsHTML(d, dis)}</div>${notes}`;
+  return `${head}<div class="dsp-cols"><div>${toggle}${ladder}${presets}</div>${dspPartsHTML(d, dis)}</div>${notes}`;
 }
 function refreshDspPanel(z, busy) {
   if (S.pop && S.pop.kind === "dsp" && zone() === z && patch(popEl, dspPanelHTML(z, Player.dsp[z.zone_id], busy))) positionPopover(S.pop.anchor);

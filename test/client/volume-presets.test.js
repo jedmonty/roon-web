@@ -80,3 +80,44 @@ test("the DSP popup says whether the presets follow the volume, and leads there"
   assert.equal(c.text(".page-title"), "Settings");
   assert.ok(c.$("#popover").hidden);
 });
+
+test("the page loaded again on Settings: the zone and its steps are there once the zones are known", async (t) => {
+  const c = await bootClient({ url: "http://192.168.5.133:3000/#/settings", storage: { "roonweb.zone": "z1" }, routes: { "GET /api/volume-presets": () => info({ on: true, steps: [{ from: -10, preset: "Loudness 0" }] }), "/api/versions": () => ({}) }, zones: [] });
+  t.after(c.close);
+  await c.until(() => /No zones/.test(c.text("#volPresets")));
+  c.push({ type: "zones", zones: [zoneAt(-20), zoneAt(-30, { zone_id: "z2", display_name: "Kitchen", outputs: [] })] });
+  await c.until(() => c.$(".vol-step"));
+  assert.equal(c.$("[data-vol-zone]").value, "z1");
+  assert.deepEqual(steps(c)[0], ["-10", "Loudness 0"]);
+  assert.equal(c.$('[data-vol-on][value="on"]').checked, true);
+});
+
+test("the list of zones keeps up, and a zone that's grouped or gone is asked about again", async (t) => {
+  const c = await open(t);
+  await c.until(() => c.$(".vol-step"));
+  const asked = () => c.callsTo("/api/volume-presets").map((x) => x.query.zone_id);
+  type(c, 0, "-19");
+  const other = zoneAt(-30, { zone_id: "z2", display_name: "Kitchen", outputs: [{ output_id: "o2", volume: { type: "db", value: -30 } }] });
+  c.push({ type: "zones", zones: [zoneAt(-20), other] });
+  assert.deepEqual([...c.$("[data-vol-zone]").options].map((o) => o.textContent), ["Kitchen", "Office"]);
+  assert.equal(c.$("[data-vol-zone]").value, "z1");
+  assert.equal(steps(c)[0][0], "-19", "what's typed stays");
+  assert.equal(asked().length, 1);
+  c.push({ type: "zones", zones: [zoneAt(-20, { outputs: [...zoneAt(-20).outputs, ...other.outputs] })] });
+  assert.deepEqual(asked(), ["z1", "z1"]);
+  c.push({ type: "zones", zones: [other] });
+  assert.equal(asked().at(-1), "z2");
+});
+
+test("from the DSP popup with another zone showing on Settings, it's the playing bar's zone", async (t) => {
+  const c = await open(t, info(), { "/api/dsp": () => ({ zone_id: "z1", available: true, on: true, presets: PRESETS, parts: [] }) });
+  await c.until(() => c.$(".vol-step"));
+  c.push({ type: "zones", zones: [zoneAt(-20), zoneAt(-30, { zone_id: "z2", display_name: "Kitchen" })] });
+  const list = c.$("[data-vol-zone]");
+  list.value = "z2"; list.dispatchEvent(new c.window.Event("change", { bubbles: true }));
+  await c.until(() => c.run("VolPresets.zoneId") === "z2");
+  c.run("openVolPresets()");
+  await c.until(() => c.$(".vol-step"));
+  assert.equal(c.$("[data-vol-zone]").value, "z1");
+  assert.equal(c.callsTo("/api/volume-presets").at(-1).query.zone_id, "z1");
+});

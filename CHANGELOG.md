@@ -2,7 +2,7 @@
 
 What changed in Roon Web, newest first. Dates are when the change was committed. The version is in `package.json`; the connector shows it in Roon → Settings → Extensions and in `/api/diagnostics`, so you can tell which build a machine runs.
 
-## Unreleased
+## 1.2.3 (2026-12-30)
 
 ### Changed
 - **Deep Roon 0.5.24**, the newest; run `npm install` when you update Roon Web. The DSP popup and the sleep timer read Roon's latest settings, also when they were changed in another app. Hearting an artist now uses Deep Roon's own code; Roon Web adds only composers. Favourites and hearts work as before.

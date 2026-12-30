@@ -48,7 +48,7 @@ Included, nothing to download separately (from the code, `npm install` gets all 
 |---|---|
 | **[Node.js](https://nodejs.org)** | Runs the connector and Deep Roon |
 | **Roon's extension API** (`node-roon-api`, `-browse`, `-transport`, `-image`, `-status`) | Roon's official way for extensions to see zones, play, browse and fetch artwork. The base library ships in `node-roon-api-master/`; the others are pinned to exact versions |
-| **[Deep Roon](https://github.com/renebouwmeester/deep-roon-mcp)** (`deep-roon-mcp` 0.5.23) | Reaches what the official API can't: real play history, bios and reviews, file formats, the waveform, signal path, DSP presets, favourites and folders. The connector starts and stops it; it shows in Roon as a second extension, **Deep Roon MCP** |
+| **[Deep Roon](https://github.com/renebouwmeester/deep-roon-mcp)** (`deep-roon-mcp` 0.5.24) | Reaches what the official API can't: real play history, bios and reviews, file formats, the waveform, signal path, DSP presets, favourites and folders. The connector starts and stops it; it shows in Roon as a second extension, **Deep Roon MCP** |
 | **[sharp](https://sharp.pixelplumbing.com)** | Shrinks covers for fast lists, and compares the Now Playing photos |
 | **express**, **ws**, **compression** | The connector's web server and live updates |
 
@@ -160,7 +160,7 @@ It prints the address to open, for example:
 Roon Web listening on http://192.168.1.20:3000
 If this is the first run, enable "Roon Web" in Roon → Settings → Extensions.
 [deep-roon] internal protocol on
-[deep-roon] 0.5.23 ready (stdio)
+[deep-roon] 0.5.24 ready (stdio)
 ```
 
 If Windows or macOS asks whether Node.js may use your network, allow it (on Windows, for **private networks**): see [Firewalls and permissions](TROUBLESHOOTING.md#firewalls-and-permissions).

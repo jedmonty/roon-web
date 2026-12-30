@@ -5,6 +5,7 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ## Unreleased
 
 ### Changed
+- **Deep Roon 0.5.24**, the newest; run `npm install` when you update Roon Web. The DSP popup and the sleep timer read Roon's latest settings, also when they were changed in another app. Hearting an artist now uses Deep Roon's own code; Roon Web adds only composers. Favourites and hearts work as before.
 - **Two fingers on a trackpad move the Music map**, up and down as well as sideways; pinch to zoom. Before, up and down zoomed. A mouse's wheel still zooms.
 
 ### Fixed

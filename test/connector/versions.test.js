@@ -70,6 +70,10 @@ test("Roon Web's patch fits the installed Deep Roon (favourite artists, and hear
   assert.match(code, /r\.popularity = field2\(o, "Popularity"\); \/\/ roon-web patch/);
   assert.match(code, /r\.file_size = Number\(field2\(o, "FileSize"\)\); \/\/ roon-web patch/);
   assert.match(code, /enum\(\["album", "track", "artist", "composer"\]\)/);
+  // Favourite artists: asked for once, and main artists only, as without it
+  const artists = code.slice(code.indexOf("async function artists("), code.indexOf('m.push(text("TextFilter"', code.indexOf("async function artists(")));
+  assert.equal(artists.split('yes("RequireIsFavorite")').length, 2);
+  assert.match(artists, /\n    else m\.push\(yes\("RequireIsMainPerformer"\)\);/);
   execFileSync(process.execPath, ["--check", copy]); // still a valid program
 });
 

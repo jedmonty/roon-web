@@ -134,17 +134,17 @@ test("two fingers on a trackpad move it, their pinch and a mouse's wheel zoom", 
   const c = await open(t, () => ready());
   await c.until(() => c.$(".mmap canvas"));
   const z = () => JSON.parse(c.run("JSON.stringify(MusicMap.z)"));
-  const wheel = (o, ticks, at) => c.run(`(() => { const e = new WheelEvent("wheel", { clientX: 300, clientY: 300, bubbles: true, cancelable: true, ...${JSON.stringify(o)} });
+  const wheel = (dy, ticks, at, pinch = false) => c.run(`(() => { const e = new WheelEvent("wheel", { clientX: 300, clientY: 300, bubbles: true, cancelable: true, deltaY: ${dy}, ctrlKey: ${pinch} });
     Object.defineProperties(e, { wheelDeltaY: { value: ${ticks} }, timeStamp: { value: ${at} } }); mapCanvas().dispatchEvent(e); })()`);
   c.run("moveMap({ k: 4, x: 0, y: 0 })");
-  wheel({ deltaY: 12 }, -36, 1000);
+  wheel(12, -36, 1000);
   assert.deepEqual(z(), { k: 4, x: 0, y: 3 });
-  wheel({ deltaY: -40 }, 120, 1016);
+  wheel(-40, 120, 1016);
   assert.deepEqual(z(), { k: 4, x: 0, y: -7 }, "still the trackpad, though it's as far as a wheel's step");
-  wheel({ deltaY: -10, ctrlKey: true }, 30, 1032);
+  wheel(-10, 30, 1032, true);
   const { k } = z();
   assert.ok(k > 4);
-  wheel({ deltaY: -100 }, 120, 3000);
+  wheel(-100, 120, 3000);
   assert.ok(z().k > k);
 });
 

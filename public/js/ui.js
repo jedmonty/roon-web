@@ -188,6 +188,10 @@ document.addEventListener("keydown", (e) => {
   // Media keys on keyboards that send them to the page
   const media = { MediaPlayPause: "playpause", MediaTrackNext: "next", MediaTrackPrevious: "previous", MediaStop: "stop" }[e.key];
   if (media) { e.preventDefault(); return control(media); }
+  // Ctrl + and Ctrl − change the volume, as in Roon's own app, also while typing. (They'd be the browser's zoom.
+  // "=" and "_" are the same keys with and without Shift; with Alt it's AltGr, which types something.)
+  const louder = e.ctrlKey && !e.altKey && !e.metaKey && { "+": 1, "=": 1, "-": -1, _: -1 }[e.key];
+  if (louder) { e.preventDefault(); return stepVolume(louder); }
   // (A volume slider takes the arrow keys; Space and M still work as anywhere else.)
   const typing = e.target.closest("input, textarea, [contenteditable]");
   if (typing && (typing.type !== "range" || /^(Arrow|Backspace)/.test(e.key))) return;
@@ -199,8 +203,6 @@ document.addEventListener("keydown", (e) => {
   else if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); ACTIONS.forward(); }
   else if (plainShift && e.key === "ArrowRight") { e.preventDefault(); control("next"); }
   else if (plainShift && e.key === "ArrowLeft") { e.preventDefault(); control("previous"); }
-  else if (plainShift && e.key === "ArrowUp") { e.preventDefault(); stepVolume(1); }
-  else if (plainShift && e.key === "ArrowDown") { e.preventDefault(); stepVolume(-1); }
   else if ((e.key === "m" || e.key === "M") && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); toggleMute(); }
 });
 

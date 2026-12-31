@@ -7,6 +7,9 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 ### Added
 - **DSP presets by volume**: Roon Web can load another of a zone's DSP presets as its volume changes, in up to eight steps, for more bass the softer you play (equal loudness). Off until you turn it on for a zone, under *Settings → DSP presets by volume*. [LOUDNESS.md](LOUDNESS.md) has the presets to make in Roon.
 
+### Changed
+- **<kbd>Ctrl</kbd>+<kbd>+</kbd> and <kbd>Ctrl</kbd>+<kbd>−</kbd> change the volume**, as in Roon's own app, in place of <kbd>Shift</kbd>+<kbd>↑</kbd> and <kbd>Shift</kbd>+<kbd>↓</kbd>. They no longer zoom the page: use the browser's menu for that, or <kbd>Ctrl</kbd> and the mouse's wheel.
+
 ## 1.2.3 (2026-12-30)
 
 ### Changed

@@ -241,7 +241,7 @@ svg { display: block; flex: none; }
 .set-row dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .set-row small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
 .set-row .set-update { color: var(--text); }
-.set-update a { color: var(--accent); text-decoration: underline; }
+.set-update a, .set-intro a { color: var(--accent); text-decoration: underline; }
 
 /* Your choices */
 .set-intro { margin: 0 0 8px; color: var(--muted); }

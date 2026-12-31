@@ -15,7 +15,7 @@ const volDevices = (id) => ((S.zones.get(id) || {}).outputs || []).map((o) => o.
 const volZonesHTML = () => zonesByName().map((z) => `<option value="${esc(z.zone_id)}"${z.zone_id === VolPresets.zoneId ? " selected" : ""}>${esc(z.display_name)}</option>`).join("") || "<option>No zones</option>";
 const volUnit = (v) => (v && v.type === "db" ? "dB" : "");
 const volPresetsHTML = () => `<h2 class="section-title" id="set-ladder">DSP presets by volume</h2>
-    <p class="set-intro">Roon Web can load another DSP preset as a zone’s volume changes: for more bass the softer it plays, say. Make the presets in Roon first (the zone’s DSP Engine). The music pauses for a moment each time one is loaded.</p>
+    <p class="set-intro">Roon Web can load another DSP preset as a zone’s volume changes: for more bass the softer it plays, say. Make the presets in Roon first (the zone’s DSP Engine). The music pauses for a moment each time one is loaded. <a href="https://github.com/jedmonty/roon-web/blob/main/LOUDNESS.md" target="_blank" rel="noopener noreferrer">The low and high shelf settings for equal loudness</a> are in the guide.</p>
     <div class="set-shared" id="volPresets"></div>`;
 
 // What to start with: down from the volume it's at now, each step reaching half a step to either side of the

@@ -176,6 +176,29 @@ $("#searchForm").addEventListener("submit", (e) => {
   openSearch(q);
 });
 
+// Roon's own shortcuts, with Ctrl. They come before what the page does with the arrow keys itself (search
+// suggestions, the listening mosaic, the queue). typing: also in a text box, where the others have a meaning already.
+const ROON_KEYS = {
+  ArrowUp: { typing: true, held: true, run: () => stepVolume(1) },
+  ArrowDown: { typing: true, held: true, run: () => stepVolume(-1) },
+  m: { typing: true, run: () => toggleMute() },
+  k: { typing: true, run: () => control("next") },
+  j: { typing: true, run: () => control("previous") },
+  e: { typing: true, run: () => ($("#nowPlaying").hidden ? openNowPlaying() : closeNowPlaying()) },
+  y: { run: () => { closeNowPlaying({ leaving: true }); openNav("history"); } },
+  ArrowLeft: { run: () => back() },
+  ArrowRight: { run: () => ACTIONS.forward() },
+};
+document.addEventListener("keydown", (e) => {
+  if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key; // (Caps Lock)
+  const does = Object.hasOwn(ROON_KEYS, key) && ROON_KEYS[key];
+  if (!does || (!does.typing && e.target.closest && e.target.closest("input:not([type=range], [type=radio]), textarea, [contenteditable]"))) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (!e.repeat || does.held) does.run();
+}, true);
+
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (S.pop) return closePopover();
@@ -188,10 +211,6 @@ document.addEventListener("keydown", (e) => {
   // Media keys on keyboards that send them to the page
   const media = { MediaPlayPause: "playpause", MediaTrackNext: "next", MediaTrackPrevious: "previous", MediaStop: "stop" }[e.key];
   if (media) { e.preventDefault(); return control(media); }
-  // Ctrl + and Ctrl − change the volume, as in Roon's own app, also while typing. (They'd be the browser's zoom.
-  // "=" and "_" are the same keys with and without Shift; with Alt it's AltGr, which types something.)
-  const louder = e.ctrlKey && !e.altKey && !e.metaKey && { "+": 1, "=": 1, "-": -1, _: -1 }[e.key];
-  if (louder) { e.preventDefault(); return stepVolume(louder); }
   // (A volume slider takes the arrow keys; Space and M still work as anywhere else.)
   const typing = e.target.closest("input, textarea, [contenteditable]");
   if (typing && (typing.type !== "range" || /^(Arrow|Backspace)/.test(e.key))) return;

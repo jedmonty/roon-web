@@ -122,8 +122,22 @@ function choicesHTML() {
     <h2 class="section-title">Your choices</h2>
     <p class="set-intro">Remembered in this browser. Your other devices keep their own.</p>
     <div class="choice-groups">${CHOICES.map((g, i) =>
-      `<section class="choice-group" aria-labelledby="set-g${i}"><h3 id="set-g${i}">${esc(g.title)}</h3>${g.rows.map((c) => choiceRowHTML(c, `set-g${i}`)).join("")}</section>`).join("")}</div>`;
+      `<section class="choice-group" aria-labelledby="set-g${i}"><h3 id="set-g${i}">${esc(g.title)}</h3>${g.rows.map((c) => choiceRowHTML(c, `set-g${i}`)).join("")}</section>`).join("")}</div>
+    ${shortcutsHTML()}`;
 }
+
+// The keyboard shortcuts (ui.js), listed at the end of the page
+const SHORTCUTS = [
+  ["Play or pause", "Space"], ["Next track", "Ctrl+K", "Shift+→"], ["Previous track", "Ctrl+J", "Shift+←"],
+  ["Volume up", "Ctrl+↑"], ["Volume down", "Ctrl+↓"], ["Mute or unmute", "Ctrl+M", "M"],
+  ["Now Playing, open or close", "Ctrl+E"], ["History", "Ctrl+Y"], ["Search", "/"],
+  ["Back", "Ctrl+←", "Alt+←", "Backspace"], ["Forward", "Ctrl+→", "Alt+→"],
+  ["Undo, while it’s offered", "Ctrl+Z"], ["Close what’s open", "Esc"],
+];
+const shortcutsHTML = () => `<section class="shortcuts"><h2 class="section-title">Keyboard shortcuts</h2>
+    <p class="set-intro">Those with Ctrl are Roon’s own, but for Undo. They work while this page is in front. On a Mac, macOS may keep Ctrl with an arrow for itself.</p>
+    <dl class="keys-list">${SHORTCUTS.map(([what, ...keys]) =>
+      `<div><dt>${esc(what)}</dt><dd>${keys.map((k) => k.split("+").map((p) => `<kbd>${esc(p)}</kbd>`).join("+")).join(" or ")}</dd></div>`).join("")}</dl></section>`;
 
 // Show every choice as it is now. The controls stay in place (only what's
 // picked changes), so the keyboard's place and an open drop-down survive.

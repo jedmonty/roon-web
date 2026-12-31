@@ -300,7 +300,7 @@ test("a zone that can't seek ignores the seek keys", async (t) => {
   assert.equal(c.callsTo("/api/transport/seek").length, 0);
 });
 
-test("shortcuts: Shift+→ / Shift+← next and previous, Ctrl + / Ctrl − volume, M mute, media keys", async (t) => {
+test("shortcuts: Shift+→ / Shift+← next and previous, Ctrl+↑ / Ctrl+↓ volume, M mute, media keys", async (t) => {
   const c = await boot();
   t.after(c.close);
   const key = keyOn(c, c.document.body);
@@ -310,11 +310,11 @@ test("shortcuts: Shift+→ / Shift+← next and previous, Ctrl + / Ctrl − volu
   await c.until(() => c.callsTo("/api/transport/control").length === 3);
   assert.deepEqual(c.callsTo("/api/transport/control").map((x) => x.body.control), ["next", "previous", "playpause"]);
 
-  key("+", { ctrlKey: true });
+  key("ArrowUp", { ctrlKey: true });
   assert.equal(c.text("#toast"), "Volume 42");
-  key("+", { ctrlKey: true });
+  key("ArrowUp", { ctrlKey: true });
   assert.equal(c.text("#toast"), "Volume 44", "quick presses add up");
-  key("-", { ctrlKey: true });
+  key("ArrowDown", { ctrlKey: true });
   await c.until(() => c.callsTo("/api/transport/volume").length === 3);
   assert.deepEqual(c.callsTo("/api/transport/volume").map((x) => x.body), [
     { output_id: "o1", how: "relative_step", value: 2 },
@@ -338,7 +338,7 @@ test("shortcuts: Shift+→ / Shift+← next and previous, Ctrl + / Ctrl − volu
 test("volume keys on a fixed-volume zone say so", async (t) => {
   const c = await boot({ zones: [makeZone({ outputs: [{ output_id: "o2", display_name: "DAC", volume: null }] })] });
   t.after(c.close);
-  keyOn(c, c.document.body)("+", { ctrlKey: true });
+  keyOn(c, c.document.body)("ArrowUp", { ctrlKey: true });
   assert.equal(c.text("#toast"), "This zone’s volume is fixed");
   assert.equal(c.callsTo("/api/transport/volume").length, 0);
 });
@@ -360,17 +360,33 @@ test("at 125% scaling the whole progress bar is wiped before it's drawn again, s
   assert.ok(area[0] >= size[0] && area[1] >= size[1], `wiped ${area} of ${size}`);
 });
 
-test("Ctrl with + or − is the volume, also while typing and without Shift, and doesn't zoom the page; other keys aren't", async (t) => {
-  const c = await bootClient({ zones: [makeZone()] });
+test("Roon's own shortcuts with Ctrl; the browser keeps its others", async (t) => {
+  const c = await boot();
   t.after(c.close);
   const press = (el, key, over = {}) => { const e = new c.window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ctrlKey: true, ...over }); el.dispatchEvent(e); return e.defaultPrevented; };
-  const steps = () => c.callsTo("/api/transport/volume").map((x) => Math.sign(x.body.value));
-  for (const key of ["+", "=", "-", "_"]) assert.equal(press(c.document.body, key), true, key);
-  assert.deepEqual(steps(), [1, 1, -1, -1]);
-  assert.equal(press(c.$("#searchInput"), "+"), true);
-  assert.equal(steps().length, 5);
-  for (const over of [{ altKey: true }, { ctrlKey: false }, { metaKey: true }]) assert.equal(press(c.document.body, "+", over), false);
-  assert.equal(press(c.document.body, "0"), false, "the browser's own zoom back to normal");
-  assert.equal(press(c.document.body, "ArrowUp", { ctrlKey: false, shiftKey: true }), false);
-  assert.equal(steps().length, 5);
+  const body = c.document.body, search = c.$("#searchInput"), did = () => c.callsTo("/api/transport/control").map((x) => x.body.control);
+  const volumes = () => c.callsTo("/api/transport/volume").length;
+  for (const k of ["k", "J", "ArrowUp", "ArrowDown", "m"]) assert.equal(press(body, k), true, k);
+  await c.until(() => did().length === 2 && volumes() === 2 && c.callsTo("/api/transport/mute").length === 1);
+  assert.deepEqual(did(), ["next", "previous"]);
+  press(body, "k", { repeat: true }); press(body, "ArrowUp", { repeat: true });
+  assert.equal(did().length, 2, "held down, it doesn't skip on");
+  assert.equal(volumes(), 3, "but the volume goes on");
+  press(body, "e");
+  assert.equal(c.$("#nowPlaying").hidden, false);
+  press(body, "e");
+  await c.until(() => c.$("#nowPlaying").hidden);
+  press(body, "y");
+  await c.until(() => c.run("cur().kind") === "history");
+  c.run("window.went = []; back = () => went.push('back'); ACTIONS.forward = () => went.push('forward');");
+  press(body, "ArrowLeft"); press(body, "ArrowRight");
+  assert.deepEqual([...c.run("went")], ["back", "forward"]);
+  // Typing: the volume still, but not what moves by word or does again
+  assert.equal(press(search, "ArrowUp"), true);
+  assert.equal(volumes(), 4);
+  for (const k of ["ArrowLeft", "ArrowRight", "y"]) assert.equal(press(search, k), false, k);
+  // Not taken: page zoom, find, and the same keys with Shift, Alt or Cmd as well
+  for (const k of ["+", "=", "-", "0", "f", "t"]) assert.equal(press(body, k), false, k);
+  for (const over of [{ shiftKey: true }, { altKey: true }, { metaKey: true }]) assert.equal(press(body, "k", over), false);
+  assert.equal(volumes(), 4); assert.equal(did().length, 2);
 });

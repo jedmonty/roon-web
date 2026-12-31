@@ -166,7 +166,7 @@ Object.assign(ACTIONS, {
 // what: volume or mute
 const setOutput = (what, output_id, how, value) => api(`/api/transport/${what}`, { output_id, how, ...(value === undefined ? {} : { value }) }).catch((e) => toast(e.message));
 
-// From the keyboard (ui.js): Ctrl + / Ctrl − change the volume of every
+// From the keyboard (ui.js): Ctrl+↑ / Ctrl+↓ change the volume of every
 // output in this tab's zone; M mutes or unmutes them. A toast says what changed.
 const VOLUME_KEY_STEPS = 2; // steps of the output's own size per key press (one for up/down-only devices)
 const keyOutputs = () => ((zone() || {}).outputs || []).filter((o) => o.volume);

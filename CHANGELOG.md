@@ -6,9 +6,10 @@ What changed in Roon Web, newest first. Dates are when the change was committed.
 
 ### Added
 - **DSP presets by volume**: Roon Web can load another of a zone's DSP presets as its volume changes, in up to eight steps, for more bass the softer you play (equal loudness). Off until you turn it on for a zone, under *Settings → DSP presets by volume*. [LOUDNESS.md](LOUDNESS.md) has the presets to make in Roon.
+- **Roon's own keyboard shortcuts**: <kbd>Ctrl</kbd>+<kbd>K</kbd> / <kbd>Ctrl</kbd>+<kbd>J</kbd> next and previous track, <kbd>Ctrl</kbd>+<kbd>M</kbd> mute, <kbd>Ctrl</kbd>+<kbd>E</kbd> Now Playing, <kbd>Ctrl</kbd>+<kbd>Y</kbd> History, <kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>Ctrl</kbd>+<kbd>→</kbd> back and forward. The Settings page lists all the shortcuts.
 
 ### Changed
-- **<kbd>Ctrl</kbd>+<kbd>+</kbd> and <kbd>Ctrl</kbd>+<kbd>−</kbd> change the volume**, as in Roon's own app, in place of <kbd>Shift</kbd>+<kbd>↑</kbd> and <kbd>Shift</kbd>+<kbd>↓</kbd>. They no longer zoom the page: use the browser's menu for that, or <kbd>Ctrl</kbd> and the mouse's wheel.
+- **The volume is on <kbd>Ctrl</kbd>+<kbd>↑</kbd> and <kbd>Ctrl</kbd>+<kbd>↓</kbd>**, as in Roon's own app, in place of <kbd>Shift</kbd>+<kbd>↑</kbd> and <kbd>Shift</kbd>+<kbd>↓</kbd>.
 
 ## 1.2.3 (2026-12-30)
 

@@ -272,6 +272,12 @@ svg { display: block; flex: none; }
 .choice select { border-right: 12px solid transparent; } /* room beside the arrow */
 .choice select option { background: var(--raise); color: var(--text); }
 .set-btn:hover { background: var(--line); }
+/* Keyboard shortcuts */
+.keys-list { columns: 320px; column-gap: 48px; margin: 12px 0 0; }
+.keys-list > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--line); break-inside: avoid; }
+.keys-list dd { margin: 0; color: var(--muted); font-size: 13px; text-align: right; }
+.keys-list kbd { display: inline-block; min-width: 24px; padding: 2px 7px; border-radius: 6px; background: var(--card); color: var(--text); font: inherit; text-align: center; }
+@media (max-width: 760px) { .shortcuts { display: none; } } /* a phone */
 /* DSP presets by volume */
 .vol-ladder { padding: 12px 0; border-top: 1px solid var(--line); }
 .vol-ladder ol { list-style: none; margin: 0 0 12px; padding: 0; }
